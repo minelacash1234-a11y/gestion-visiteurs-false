@@ -1,0 +1,3 @@
+@echo off
+echo Demarrage du serveur FCPB...
+php -S 127.0.0.1:8000 server.php

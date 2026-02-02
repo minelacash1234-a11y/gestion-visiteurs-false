@@ -1,0 +1,19 @@
+@media print {
+    @page {
+        size: 54mm 86mm; /* Format ID-1 standard */
+        margin: 0;
+    }
+    body {
+        margin: 0;
+        -webkit-print-color-adjust: exact;
+    }
+    .no-print {
+        display: none !important;
+    }
+    #badge-print-area {
+        width: 54mm;
+        height: 86mm;
+        border: none !important;
+        box-shadow: none !important;
+    }
+}
