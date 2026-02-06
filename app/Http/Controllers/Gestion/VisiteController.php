@@ -3,26 +3,31 @@
 namespace App\Http\Controllers\Gestion;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Visite, Visiteur, RendezVous, Badge, Salle};
+use App\Models\{Visite, Visiteur, RendezVous, Badge, Salle, Agent};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{DB, Auth, Log, Storage};
+use Illuminate\Support\Facades\{DB, Auth, Log};
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 
 class VisiteController extends Controller
 {
+    // Constantes de statut
+    const STATUT_EN_COURS = 'en_cours';
+    const STATUT_TERMINE = 'terminee';
+
     /**
-     * 1. Liste des visites avec filtres et recherche.
+     * 1. Liste des visites avec recherche et filtres
      */
     public function index(Request $request)
     {
-        $query = Visite::with(['visiteur', 'user', 'salle']);
+        $query = Visite::with(['visiteur', 'user', 'agent', 'salle']);
 
-        // Filtrage par statut
+        // Filtre par statut
         if ($request->filled('statut')) {
             $query->where('statut', $request->statut);
         }
 
-        // Recherche globale (Nom, Prénom, Badge, Code, Agent)
+        // Recherche globale
         if ($request->filled('search')) {
             $search = trim($request->search);
             $query->where(function($q) use ($search) {
@@ -31,9 +36,9 @@ class VisiteController extends Controller
                        ->orWhere('prenom', 'like', "%{$search}%")
                        ->orWhere('telephone', 'like', "%{$search}%");
                 })
+                ->orWhere('agent_visite', 'like', "%{$search}%")
                 ->orWhere('numero_badge', 'like', "%{$search}%")
-                ->orWhere('code_visite', 'like', "%{$search}%")
-                ->orWhere('agent_visite', 'like', "%{$search}%");
+                ->orWhere('code_visite', 'like', "%{$search}%");
             });
         }
 
@@ -44,184 +49,167 @@ class VisiteController extends Controller
     }
 
     /**
-     * 2. Formulaire de création.
+     * 2. Formulaire de création
      */
     public function create()
     {
         return view('visites.create', [
             'badgesDisponibles' => Badge::where('statut', 'disponible')->orderBy('code')->get(),
-            'sallesDisponibles' => Salle::where('statut', 'disponible')->orderBy('nom')->get()
+            'sallesDisponibles' => Salle::whereRaw('places_occupees < capacite')->orderBy('nom')->get(),
+            'agents'            => Agent::where('statut', 'Actif')->orderBy('nom_complet')->get()
         ]);
     }
 
     /**
-     * 3. Affiche les détails d'une visite (AJOUTÉ).
+     * 3. Affichage des détails
      */
-    public function show(Visite $visite)
+    public function show($id)
     {
-        // On charge les relations nécessaires pour la vue show
-        $visite->load(['visiteur', 'user', 'salle', 'badge']);
-        
+        $visite = Visite::with(['visiteur', 'agent', 'salle', 'user', 'badge'])->findOrFail($id);
         return view('visites.show', compact('visite'));
     }
 
     /**
-     * 4. Recherche AJAX pour Select2 (Visiteurs).
+     * 4. API AJAX : Récupération des infos de l'agent pour le formulaire
      */
-    public function searchVisiteur(Request $request)
+    public function getAgentDetails($id)
     {
-        $search = $request->get('q');
-        if (!$search || strlen($search) < 2) return response()->json([]);
-
-        $visiteurs = Visiteur::where('statut', 'actif') 
-            ->where(function($q) use ($search) {
-                $q->where('nom', 'like', "%{$search}%")
-                  ->orWhere('prenom', 'like', "%{$search}%")
-                  ->orWhere('numero_piece', 'like', "%{$search}%")
-                  ->orWhere('telephone', 'like', "%{$search}%");
-            })
-            ->limit(10)
-            ->get();
-
-        $results = $visiteurs->map(function ($v) {
-            return [
-                'id'    => $v->id,
-                'text'  => strtoupper($v->nom) . " " . $v->prenom . " (" . $v->telephone . ")",
-                'piece' => $v->numero_piece ?? 'N/A',
-                'photo' => ($v->photo && Storage::disk('public')->exists($v->photo)) 
-                            ? asset('storage/' . $v->photo) 
-                            : asset('images/default-avatar.png')
-            ];
-        });
-
-        return response()->json($results);
+        $agent = Agent::with('salle')->find($id);
+        if ($agent) {
+            return response()->json([
+                'salle_id'  => $agent->salle_id,
+                'nom_salle' => $agent->salle->nom ?? 'N/A',
+                'etage'     => $agent->salle->etage ?? 'N/A',
+                'service'   => $agent->fonction ?? $agent->service ?? 'N/A'
+            ]);
+        }
+        return response()->json(['error' => 'Agent non trouvé'], 404);
     }
 
     /**
-     * 5. Enregistrement d'une visite.
+     * 5. Enregistrement d'une nouvelle visite
      */
     public function store(Request $request)
     {
         $validated = $request->validate([
             'visiteur_id'    => 'required|exists:visiteurs,id',
-            'salle_id'       => 'required|exists:salles,id',
+            'agent_id'       => 'required|exists:agents,id',
+            'salle_id'       => 'nullable|exists:salles,id',
             'numero_badge'   => 'required|exists:badges,code', 
-            'service_visite' => 'required|string|max:255',
-            'agent_visite'   => 'required|string|max:255',
             'motif'          => 'required|string|max:255',
             'rendez_vous_id' => 'nullable|exists:rendez_vous,id',
         ]);
 
-        // Sécurité : Empêcher les doublons de présence
+        // Vérification si le visiteur n'est pas déjà présent
         $dejaPresent = Visite::where('visiteur_id', $validated['visiteur_id'])
-            ->where('statut', Visite::STATUT_EN_COURS)
-            ->exists();
+                            ->where('statut', self::STATUT_EN_COURS)
+                            ->exists();
 
         if ($dejaPresent) {
-            return back()->withInput()->with('error', "Ce visiteur est déjà présent dans les locaux.");
+            return back()->withInput()->with('error', "Ce visiteur est déjà enregistré comme étant présent.");
         }
 
         try {
-            DB::transaction(function () use ($validated, $request) {
-                $badge = Badge::where('code', $validated['numero_badge'])->firstOrFail();
+            DB::transaction(function () use ($validated) {
+                // Verrouillage du badge pour éviter les réservations simultanées
+                $badge = Badge::where('code', $validated['numero_badge'])->lockForUpdate()->firstOrFail();
+                $agent = Agent::findOrFail($validated['agent_id']);
+                
+                $salleId = $validated['salle_id'] ?: $agent->salle_id;
 
                 // Création de la visite
                 Visite::create([
                     'visiteur_id'    => $validated['visiteur_id'],
-                    'salle_id'       => $validated['salle_id'],
+                    'agent_id'       => $validated['agent_id'],
+                    'agent_visite'   => $agent->nom_complet,
+                    'service_visite' => $agent->fonction ?? $agent->service, 
+                    'salle_id'       => $salleId,
                     'user_id'        => Auth::id(),
-                    'service_visite' => $validated['service_visite'],
-                    'agent_visite'   => $validated['agent_visite'],
                     'motif'          => $validated['motif'],
                     'badge_id'       => $badge->id,
                     'numero_badge'   => $badge->code,
-                    'statut'         => Visite::STATUT_EN_COURS,
+                    'statut'         => self::STATUT_EN_COURS,
                     'heure_entree'   => now(),
-                    'rendez_vous_id' => $request->input('rendez_vous_id'), 
+                    'rendez_vous_id' => $validated['rendez_vous_id'] ?? null,
+                    'code_visite'    => 'VIS-' . date('Y') . '-' . strtoupper(Str::random(6)), 
                 ]);
 
-                // Mise à jour des statuts des ressources
+                // Mise à jour des états
                 $badge->update(['statut' => 'occupe']);
-                Salle::where('id', $validated['salle_id'])->update(['statut' => 'occupee']);
+                
+                if ($salleId) {
+                    $salle = Salle::lockForUpdate()->find($salleId);
+                    if ($salle) {
+                        $salle->increment('places_occupees');
+                    }
+                }
 
-                // Clôture automatique du RDV si applicable
-                if ($request->filled('rendez_vous_id')) {
-                    RendezVous::where('id', $request->rendez_vous_id)->update(['statut' => 'termine']);
+                // Clôture automatique du rendez-vous si existant
+                if (!empty($validated['rendez_vous_id'])) {
+                    RendezVous::where('id', $validated['rendez_vous_id'])->update(['statut' => 'termine']);
                 }
             });
 
-            return redirect()->route('visites.index')->with('success', "Visite enregistrée avec succès.");
+            return redirect()->route('visites.index')->with('success', "Arrivée du visiteur enregistrée.");
             
         } catch (\Exception $e) {
             Log::error("Erreur Store Visite: " . $e->getMessage());
-            return back()->withInput()->with('error', "Échec de l'enregistrement : " . $e->getMessage());
+            return back()->withInput()->with('error', "Impossible d'enregistrer la visite : " . $e->getMessage());
         }
     }
 
     /**
-     * 6. Clôture de la visite (Sortie).
+     * 6. Validation de la sortie (Clôture)
      */
-    public function terminer(Visite $visite)
+    public function terminer($id)
     {
-        if ($visite->statut !== Visite::STATUT_EN_COURS) {
-            return back()->with('error', "Action impossible : cette visite n'est plus en cours.");
+        $visite = Visite::findOrFail($id);
+
+        if ($visite->statut === self::STATUT_TERMINE) {
+            return back()->with('error', "Cette visite est déjà clôturée.");
         }
 
         try {
             DB::transaction(function () use ($visite) {
+                // Mise à jour de la visite
                 $visite->update([
-                    'heure_sortie'      => now(),
-                    'badge_restitue_at' => now(),
-                    'statut'            => Visite::STATUT_TERMINEE
+                    'heure_sortie' => now(),
+                    'statut'       => self::STATUT_TERMINE 
                 ]);
 
-                // Libération immédiate des ressources
-                if ($visite->badge_id) {
-                    Badge::where('id', $visite->badge_id)->update(['statut' => 'disponible']);
+                // Libération du badge
+                $badgeId = $visite->badge_id;
+                if ($badgeId) {
+                    Badge::where('id', $badgeId)->update(['statut' => 'disponible']);
+                } else {
+                    Badge::where('code', $visite->numero_badge)->update(['statut' => 'disponible']);
                 }
 
+                // Mise à jour de la salle
                 if ($visite->salle_id) {
-                    Salle::where('id', $visite->salle_id)->update(['statut' => 'disponible']);
+                    $salle = Salle::lockForUpdate()->find($visite->salle_id);
+                    if ($salle && $salle->places_occupees > 0) {
+                        $salle->decrement('places_occupees');
+                    }
                 }
             });
 
-            return redirect()->route('visites.index')->with('success', "Sortie validée. Badge et salle libérés.");
+            return redirect()->route('visites.index')->with('success', "Sortie validée avec succès.");
         } catch (\Exception $e) {
             Log::error("Erreur Terminer Visite: " . $e->getMessage());
-            return back()->with('error', "Erreur technique lors de la clôture.");
+            return back()->with('error', "Une erreur est survenue lors de la validation de la sortie.");
         }
     }
 
     /**
-     * 7. Annulation.
-     */
-    public function annuler(Visite $visite)
-    {
-        try {
-            DB::transaction(function () use ($visite) {
-                $visite->update(['statut' => Visite::STATUT_ANNULEE]);
-                
-                Badge::where('id', $visite->badge_id)->update(['statut' => 'disponible']);
-                if ($visite->salle_id) {
-                    Salle::where('id', $visite->salle_id)->update(['statut' => 'disponible']);
-                }
-            });
-            return back()->with('success', "La visite a été annulée.");
-        } catch (\Exception $e) {
-            Log::error("Erreur Annuler Visite: " . $e->getMessage());
-            return back()->with('error', "Échec de l'annulation.");
-        }
-    }
-
-    /**
-     * 8. Statistiques simplifiées.
+     * Statistiques rapides pour le journal
      */
     private function getStats()
     {
         return [
             'visites_jour' => Visite::whereDate('heure_entree', Carbon::today())->count(),
-            'en_cours'     => Visite::where('statut', Visite::STATUT_EN_COURS)->count(),
-            'terminees'    => Visite::where('statut', Visite::STATUT_TERMINEE)->count(),
+            'en_cours'     => Visite::where('statut', self::STATUT_EN_COURS)->count(),
+            'terminees'    => Visite::where('statut', self::STATUT_TERMINE)->count(),
         ];
     }
 }

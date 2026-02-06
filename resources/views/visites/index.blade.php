@@ -154,18 +154,19 @@
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow border-0">
                                     <li><a class="dropdown-item" href="{{ route('visites.show', $v->id) }}"><i class="bi bi-eye me-2 text-primary"></i>Détails</a></li>
-                                    
-                                    @if($v->statut == 'en_cours')
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li>
-                                        <form action="{{ route('visites.terminer', $v->id) }}" method="POST" onsubmit="return confirm('Confirmer la sortie du visiteur ?')">
-                                            @csrf @method('PATCH')
-                                            <button type="submit" class="dropdown-item text-danger fw-bold">
-                                                <i class="bi bi-check2-circle me-2"></i>Marquer Sortie
-                                            </button>
-                                        </form>
-                                    </li>
+                                    {{-- REMPLACEZ VOTRE @IF PAR CELUI-CI --}}
+                                    @if($v->statut === \App\Models\Visite::STATUT_EN_COURS)
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <form action="{{ route('visites.terminer', $v->id) }}" method="POST">
+                                                @csrf @method('PATCH')
+                                                <button type="submit" class="dropdown-item text-danger fw-bold">
+                                                    <i class="bi bi-check2-circle me-2"></i>Marquer Sortie
+                                                </button>
+                                            </form>
+                                        </li>
                                     @endif
+                                    
                                 </ul>
                             </div>
                         </td>

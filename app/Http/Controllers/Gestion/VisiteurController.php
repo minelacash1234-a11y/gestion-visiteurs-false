@@ -12,13 +12,45 @@ use Carbon\Carbon;
 class VisiteurController extends Controller
 {
     /**
-     * Liste des visiteurs (le plus récent en haut).
+     * 1. RECHERCHE AJAX pour Select2 (La pièce manquante)
+     */
+    public function search(Request $request)
+    {
+        $term = $request->q;
+
+        if (empty($term)) {
+            return response()->json(['results' => []]);
+        }
+
+        $visiteurs = Visiteur::where(function($query) use ($term) {
+                $query->where('nom', 'like', "%{$term}%")
+                      ->orWhere('prenom', 'like', "%{$term}%")
+                      ->orWhere('telephone', 'like', "%{$term}%")
+                      ->orWhere('numero_piece', 'like', "%{$term}%");
+            })
+            ->where('statut', 'actif') // Uniquement les visiteurs non bloqués
+            ->limit(10)
+            ->get();
+
+        $results = $visiteurs->map(function ($v) {
+            return [
+                'id' => $v->id,
+                'text' => Str::upper($v->nom) . " " . $v->prenom . " (" . $v->telephone . ")",
+                'type' => $v->type,
+                'entreprise' => $v->entreprise ?? 'Particulier'
+            ];
+        });
+
+        return response()->json(['results' => $results]);
+    }
+
+    /**
+     * 2. Liste des visiteurs.
      */
     public function index(Request $request)
     {
         $query = Visiteur::query();
 
-        // Recherche multicritère
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function($q) use ($search) {
@@ -29,21 +61,16 @@ class VisiteurController extends Controller
             });
         }
 
-        // Filtre par type
         if ($request->filled('type')) {
             $query->where('type', Str::lower($request->type));
         }
 
-        /** * TRI : Le plus récent en haut (ID décroissant).
-         * Garantit que le visiteur n°1 est le premier créé (en bas de liste).
-         */
         $visiteurs = $query->orderBy('id', 'desc')->paginate(10);
         
-        // Statistiques pour le Dashboard
         $stats = [
-            'total'      => Visiteur::count(),
-            'aujourdhui' => Visiteur::whereDate('created_at', Carbon::today())->count(),
-            'entreprises'=> Visiteur::whereNotNull('entreprise')
+            'total'       => Visiteur::count(),
+            'aujourdhui'  => Visiteur::whereDate('created_at', Carbon::today())->count(),
+            'entreprises' => Visiteur::whereNotNull('entreprise')
                                     ->where('entreprise', '!=', '')
                                     ->distinct()
                                     ->count('entreprise')
@@ -57,12 +84,15 @@ class VisiteurController extends Controller
         return view('visiteurs.create');
     }
 
+    /**
+     * 3. Enregistrement.
+     */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nom'              => 'required|string|max:255',
             'prenom'           => 'required|string|max:255',
-            'sexe'             => 'required|string|in:M,F',
+            'sexe'             => 'required|string|in:M,F,A',
             'type_piece'       => 'required|string',
             'numero_piece'     => 'required|string|unique:visiteurs,numero_piece',
             'telephone'        => 'required|string|unique:visiteurs,telephone',
@@ -70,14 +100,10 @@ class VisiteurController extends Controller
             'type'             => 'required|string',
             'photo_base64'     => 'nullable|string',
             'signature_base64' => 'nullable|string',
-        ], [
-            'numero_piece.unique' => 'Ce numéro de pièce appartient déjà à un visiteur.',
-            'telephone.unique'    => 'Ce numéro de téléphone est déjà utilisé.',
-            'email.unique'        => 'Cette adresse email est déjà utilisée.',
         ]);
 
         try {
-            return DB::transaction(function () use ($request) {
+            return DB::transaction(function () use ($request, $validated) {
                 $data = $request->except(['photo_base64', 'signature_base64']);
                 
                 $data['nom']    = Str::upper($request->nom);
@@ -85,23 +111,21 @@ class VisiteurController extends Controller
                 $data['statut'] = 'actif';
                 $data['type']   = Str::lower($request->type);
 
-                // Traitement Photo
                 if ($request->filled('photo_base64')) {
                     $data['photo'] = $this->storeBase64($request->photo_base64, 'visiteurs');
                 }
 
-                // Traitement Signature
                 if ($request->filled('signature_base64')) {
                     $data['signature'] = $this->storeBase64($request->signature_base64, 'signatures');
                 }
 
                 Visiteur::create($data);
 
-                return redirect()->route('visiteurs.index')->with('success', 'Visiteur enregistré avec succès.');
+                return redirect()->route('visiteurs.index')->with('success', 'Visiteur enregistré.');
             });
         } catch (\Exception $e) {
-            Log::error("Erreur store visiteur: " . $e->getMessage());
-            return back()->withInput()->with('error', 'Erreur technique : ' . $e->getMessage());
+            Log::error("Store Visiteur Exception: " . $e->getMessage());
+            return back()->withInput()->with('error', 'Erreur : ' . $e->getMessage());
         }
     }
 
@@ -115,6 +139,9 @@ class VisiteurController extends Controller
         return view('visiteurs.edit', compact('visiteur'));
     }
 
+    /**
+     * 4. Mise à jour.
+     */
     public function update(Request $request, Visiteur $visiteur)
     {
         $request->validate([
@@ -122,7 +149,6 @@ class VisiteurController extends Controller
             'prenom'       => 'required|string|max:255',
             'numero_piece' => 'required|string|unique:visiteurs,numero_piece,' . $visiteur->id,
             'telephone'    => 'required|string|unique:visiteurs,telephone,' . $visiteur->id,
-            'type'         => 'required|string',
         ]);
 
         try {
@@ -130,15 +156,12 @@ class VisiteurController extends Controller
                 $data = $request->except(['photo_base64', 'signature_base64']);
                 $data['nom'] = Str::upper($request->nom);
                 $data['prenom'] = Str::title($request->prenom);
-                $data['type'] = Str::lower($request->type);
 
-                // Mise à jour Photo
                 if ($request->filled('photo_base64')) {
                     if ($visiteur->photo) Storage::disk('public')->delete($visiteur->photo);
                     $data['photo'] = $this->storeBase64($request->photo_base64, 'visiteurs');
                 }
 
-                // Mise à jour Signature
                 if ($request->filled('signature_base64')) {
                     if ($visiteur->signature) Storage::disk('public')->delete($visiteur->signature);
                     $data['signature'] = $this->storeBase64($request->signature_base64, 'signatures');
@@ -148,49 +171,32 @@ class VisiteurController extends Controller
                 return redirect()->route('visiteurs.index')->with('success', 'Visiteur mis à jour.');
             });
         } catch (\Exception $e) {
-            Log::error("Erreur update visiteur: " . $e->getMessage());
-            return back()->withInput()->with('error', 'Erreur lors de la mise à jour.');
+            Log::error("Update Visiteur Error: " . $e->getMessage());
+            return back()->withInput()->with('error', 'Erreur de mise à jour.');
         }
     }
 
-    /**
-     * Correction de l'erreur SQL : Utilisation de 'bloque' sans accent.
-     */
     public function toggleBlock(Visiteur $visiteur)
     {
-        try {
-            $nouveauStatut = ($visiteur->statut === 'actif') ? 'bloque' : 'actif';
-            
-            $visiteur->update([
-                'statut' => $nouveauStatut
-            ]);
-
-            $label = ($nouveauStatut === 'bloque') ? 'bloqué' : 'réactivé';
-            return back()->with('success', "Le visiteur a été $label avec succès.");
-        } catch (\Exception $e) {
-            Log::error("Erreur toggleBlock: " . $e->getMessage());
-            return back()->with('error', "Impossible de modifier le statut.");
-        }
+        $visiteur->update(['statut' => ($visiteur->statut === 'actif') ? 'bloque' : 'actif']);
+        return back()->with('success', "Statut mis à jour.");
     }
 
     public function destroy(Visiteur $visiteur)
     {
-        try {
-            if ($visiteur->photo) Storage::disk('public')->delete($visiteur->photo);
-            if ($visiteur->signature) Storage::disk('public')->delete($visiteur->signature);
-            
-            $visiteur->delete();
-            return redirect()->route('visiteurs.index')->with('success', 'Visiteur supprimé.');
-        } catch (\Exception $e) {
-            return back()->with('error', 'Erreur lors de la suppression.');
-        }
+        if ($visiteur->photo) Storage::disk('public')->delete($visiteur->photo);
+        if ($visiteur->signature) Storage::disk('public')->delete($visiteur->signature);
+        
+        $visiteur->delete();
+        return redirect()->route('visiteurs.index')->with('success', 'Visiteur supprimé.');
     }
 
+    /**
+     * 5. Utilitaire de stockage Base64
+     */
     private function storeBase64($base64String, $folder)
     {
-        if (empty($base64String) || !Str::contains($base64String, ';base64,')) {
-            return null;
-        }
+        if (empty($base64String) || !Str::contains($base64String, ';base64,')) return null;
 
         try {
             $parts = explode(',', $base64String);
@@ -202,7 +208,7 @@ class VisiteurController extends Controller
             Storage::disk('public')->put($fileName, $data);
             return $fileName;
         } catch (\Exception $e) {
-            Log::error("Erreur Base64 [$folder] : " . $e->getMessage());
+            Log::error("Base64 Storage Error: " . $e->getMessage());
             return null;
         }
     }

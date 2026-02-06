@@ -87,6 +87,7 @@
                                 <option value="" selected disabled>Choisir...</option>
                                 <option value="M" {{ old('sexe') == 'M' ? 'selected' : '' }}>Masculin</option>
                                 <option value="F" {{ old('sexe') == 'F' ? 'selected' : '' }}>Féminin</option>
+                                <option value="A" {{ old('sexe') == 'A' ? 'selected' : '' }}>Autre</option>
                             </select>
                         </div>
                     </div>

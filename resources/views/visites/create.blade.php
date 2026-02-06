@@ -7,6 +7,8 @@
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
 <style>
+    :root { --fcpb-primary: #0d6efd; --fcpb-light: #f1f4f9; }
+    
     .select2-container--bootstrap-5 .select2-selection {
         border: 1px solid #dee2e6 !important;
         background-color: #f8f9fa !important;
@@ -14,10 +16,28 @@
         border-radius: 0.8rem !important;
         display: flex; 
         align-items: center;
+        transition: border-color 0.2s ease-in-out;
     }
-    .select2-container { z-index: 1060 !important; } /* S'assure que le menu est au-dessus de tout */
+    .select2-container--bootstrap-5.select2-container--focus .select2-selection {
+        border-color: var(--fcpb-primary) !important;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.15) !important;
+    }
+    .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+        line-height: 3.5rem !important;
+        padding-left: 1rem !important;
+        color: #495057;
+    }
+    .select2-container { z-index: 1060 !important; }
     .transition-all { transition: all 0.3s ease; }
     .transition-all:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.1); }
+    .bg-light-custom { background-color: var(--fcpb-light); }
+    .card-step { border-left: 4px solid var(--fcpb-primary); }
+    
+    .highlight-input {
+        border: 2px solid #0d6efd !important;
+        background-color: #e7f1ff !important;
+        transition: all 0.5s ease;
+    }
 </style>
 @endpush
 
@@ -25,33 +45,28 @@
 <div class="container-fluid py-4">
     {{-- ENTÊTE --}}
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h4 class="fw-bold text-dark">
-            <i class="bi bi-person-plus-fill me-2 text-primary"></i>Enregistrer une Visite
-        </h4>
-        <a href="{{ route('visites.index') }}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm bg-white border-0">
-            <i class="bi bi-arrow-left me-1"></i> Retour au journal
+        <div>
+            <h4 class="fw-bold text-dark mb-1">
+                <i class="bi bi-person-plus-fill me-2 text-primary"></i>Enregistrer une Visite
+            </h4>
+            <p class="text-muted small mb-0">Interface de gestion des flux d'accueil FCPB</p>
+        </div>
+        <a href="{{ route('visites.index') }}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm bg-white border">
+            <i class="bi bi-arrow-left me-1"></i> Retour au Journal
         </a>
     </div>
 
-    {{-- ALERTES RESSOURCES MANQUANTES --}}
+    {{-- ALERTES RESSOURCES --}}
     @if($badgesDisponibles->isEmpty() || $sallesDisponibles->isEmpty())
-        <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4">
-            <i class="bi bi-exclamation-octagon-fill me-2"></i>
-            <strong>Attention :</strong> 
-            @if($badgesDisponibles->isEmpty()) Aucun badge disponible. @endif
-            @if($sallesDisponibles->isEmpty()) Aucune salle libre. @endif
-            L'enregistrement est temporairement bloqué.
-        </div>
-    @endif
-
-    {{-- AFFICHAGE DES ERREURS LARAVEL --}}
-    @if ($errors->any())
         <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4">
-            <ul class="mb-0 small">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
+            <div class="d-flex align-items-center">
+                <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
+                <div>
+                    <h6 class="alert-heading fw-bold mb-1">Blocage opérationnel</h6>
+                    @if($badgesDisponibles->isEmpty()) <span class="badge bg-white text-danger me-2">Stock Badges : Épuisé</span> @endif
+                    @if($sallesDisponibles->isEmpty()) <span class="badge bg-white text-danger">Stock Salles : Épuisé</span> @endif
+                </div>
+            </div>
         </div>
     @endif
 
@@ -59,83 +74,91 @@
         @csrf
 
         {{-- 1. SÉLECTION DU VISITEUR --}}
-        <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card border-0 shadow-sm rounded-4 mb-4 card-step">
             <div class="card-body p-4">
                 <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h6 class="fw-bold m-0 text-primary">
-                        <span class="badge bg-primary rounded-circle me-2">1</span> 
-                        Sélection du Visiteur
+                    <h6 class="fw-bold m-0 text-primary text-uppercase small">
+                        <span class="badge bg-primary rounded-circle me-2">1</span> Identification du Visiteur
                     </h6>
-                    <a href="{{ route('visiteurs.create') }}" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm">
-                        <i class="bi bi-plus-lg me-1"></i> Nouveau visiteur
+                    <a href="{{ route('visiteurs.create') }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                        <i class="bi bi-plus-circle me-1"></i> Nouveau profil
                     </a>
                 </div>
                 
-                <div class="form-group" id="visiteur_container">
-                    <label class="small fw-bold text-muted mb-2">Rechercher par nom, téléphone ou pièce d'identité</label>
-                    <select name="visiteur_id" id="visiteur_select" class="form-select">
+                <div class="form-group position-relative">
+                    <select name="visiteur_id" id="visiteur_select" class="form-select @error('visiteur_id') is-invalid @enderror" required>
                         <option value=""></option>
                     </select>
-                    <div id="visiteur-error" class="text-danger small mt-1 d-none">Veuillez sélectionner un visiteur.</div>
+                    @error('visiteur_id') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                 </div>
             </div>
         </div>
 
         {{-- 2. DÉTAILS DE LA DESTINATION --}}
-        <div class="card border-0 shadow-sm rounded-4">
+        <div class="card border-0 shadow-sm rounded-4 card-step">
             <div class="card-body p-4">
-                <h6 class="fw-bold mb-4 text-primary">
-                    <span class="badge bg-primary rounded-circle me-2">2</span> 
-                    Détails de la destination & Attribution
+                <h6 class="fw-bold mb-4 text-primary text-uppercase small">
+                    <span class="badge bg-primary rounded-circle me-2">2</span> Destination & Attribution
                 </h6>
                 
                 <div class="row g-4">
+                    {{-- Agent Pro --}}
                     <div class="col-md-6">
-                        <label class="small fw-bold text-muted mb-1">Direction / Service visité</label>
-                        <select name="service_visite" class="form-select border-0 bg-light py-2" required>
-                            <option value="" disabled selected>-- Choisir un service --</option>
-                            @foreach(['DIRECTION INFORMATIQUE (DSI)', 'COMPTABILITÉ & FINANCES', 'RESSOURCES HUMAINES', 'DIRECTION GÉNÉRALE', 'SERVICE TECHNIQUE', 'COMMUNICATION'] as $service)
-                                <option value="{{ $service }}" {{ old('service_visite') == $service ? 'selected' : '' }}>{{ $service }}</option>
+                        <label class="small fw-bold text-muted mb-1"><i class="bi bi-person-badge me-1"></i>Agent à rencontrer *</label>
+                        <select name="agent_id" id="agent_select" class="form-select border-0 bg-light-custom py-2" required>
+                            <option value="">-- Choisir un collaborateur --</option>
+                            @foreach($agents as $agent)
+                                <option value="{{ $agent->id }}" {{ old('agent_id') == $agent->id ? 'selected' : '' }}>
+                                    {{ $agent->nom_complet }} — {{ $agent->fonction }}
+                                </option>
                             @endforeach
                         </select>
                     </div>
 
+                    {{-- Salle --}}
                     <div class="col-md-6">
-                        <label class="small fw-bold text-muted mb-1">Agent visité</label>
-                        <input type="text" name="agent_visite" value="{{ old('agent_visite') }}" class="form-control border-0 bg-light py-2" placeholder="Ex: MR OUEDRAOGO" required>
-                    </div>
-
-                    <div class="col-md-12">
-                        <label class="small fw-bold text-muted mb-1">Motif de la visite</label>
-                        <input type="text" name="motif" value="{{ old('motif') }}" class="form-control border-0 bg-light py-2" placeholder="Ex: RÉUNION DE TRAVAIL" required>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="small fw-bold text-muted mb-1">Lieu de la visite (Salle)</label>
-                        <select name="salle_id" class="form-select border-0 bg-light py-2 fw-bold" required>
-                            <option value="">-- Sélectionner une salle --</option>
+                        <label class="small fw-bold text-muted mb-1"><i class="bi bi-door-open me-1"></i>Bureau / Salle *</label>
+                        <select name="salle_id" id="salle_select" class="form-select border-0 bg-light-custom py-2 fw-bold" required>
+                            <option value="">-- Sélectionner un lieu --</option>
                             @foreach($sallesDisponibles as $salle)
-                                <option value="{{ $salle->id }}" {{ old('salle_id') == $salle->id ? 'selected' : '' }}>{{ $salle->nom }} (Étage {{ $salle->etage }})</option>
+                                @php $dispo = $salle->capacite - $salle->places_occupees; @endphp
+                                <option value="{{ $salle->id }}" 
+                                        data-dispo="{{ $dispo }}" 
+                                        data-etage="{{ $salle->etage }}"
+                                        {{ old('salle_id') == $salle->id ? 'selected' : '' }}>
+                                    {{ $salle->nom }} (Étage: {{ $salle->etage }} | {{ $dispo }} places)
+                                </option>
                             @endforeach
                         </select>
+                        <div id="salle_status_msg" class="small mt-1 fw-bold"></div>
                     </div>
 
+                    {{-- Motif --}}
+                    <div class="col-md-12">
+                        <label class="small fw-bold text-muted mb-1"><i class="bi bi-chat-left-text me-1"></i>Motif de la visite *</label>
+                        <textarea name="motif" rows="2" class="form-control border-0 bg-light-custom" placeholder="Décrivez l'objet de la visite..." required>{{ old('motif') }}</textarea>
+                    </div>
+
+                    {{-- Badge --}}
                     <div class="col-md-6">
-                        <label class="small fw-bold text-muted mb-1">Badge à assigner</label>
-                        <select name="numero_badge" class="form-select border-0 bg-light py-2 text-primary fw-bold" required>
-                            <option value="">-- Sélectionner un badge --</option>
-                            @foreach($badgesDisponibles as $badge)
-                                <option value="{{ $badge->code }}" {{ old('numero_badge') == $badge->code ? 'selected' : '' }}>{{ $badge->code }} ({{ $badge->type }})</option>
-                            @endforeach
-                        </select>
+                        <div class="p-3 rounded-4 bg-primary bg-opacity-10 border border-primary border-opacity-25">
+                            <label class="small fw-bold text-primary mb-1"><i class="bi bi-pci-card me-1"></i>Badge Physique *</label>
+                            <select name="numero_badge" class="form-select border-0 bg-white py-2 text-primary fw-bold" required>
+                                <option value="">-- Assigner un badge --</option>
+                                @foreach($badgesDisponibles as $badge)
+                                    <option value="{{ $badge->code }}">{{ $badge->code }} [{{ strtoupper($badge->type) }}]</option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
-                </div>
 
-                <div class="text-center mt-5">
-                    <button type="submit" id="btnSubmit" class="btn btn-success btn-lg rounded-pill px-5 py-3 fw-bold shadow-sm transition-all" 
-                        {{ ($badgesDisponibles->isEmpty() || $sallesDisponibles->isEmpty()) ? 'disabled' : '' }}>
-                        <i class="bi bi-check2-circle me-2"></i>CONFIRMER L'ENREGISTREMENT
-                    </button>
+                    {{-- Bouton Submit --}}
+                    <div class="col-md-6 d-flex align-items-end">
+                        <button type="submit" id="btnSubmit" class="btn btn-success btn-lg w-100 rounded-pill py-3 fw-bold shadow-sm transition-all" 
+                            {{ ($badgesDisponibles->isEmpty() || $sallesDisponibles->isEmpty()) ? 'disabled' : '' }}>
+                            <i class="bi bi-shield-check me-2"></i>CONFIRMER L'ARRIVÉE
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -144,59 +167,100 @@
 @endsection
 
 @push('scripts')
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
     $(document).ready(function() {
-        // Template pour l'affichage dans la liste déroulante
-        function formatVisiteurResult(v) {
-            if (!v.id) return v.text;
-            let photoUrl = v.photo ? v.photo : "{{ asset('images/default-avatar.png') }}";
-            return $(`
-                <div class="d-flex align-items-center py-1">
-                    <img src="${photoUrl}" class="rounded-circle me-3" style="width:35px; height:35px; object-fit:cover; border: 1px solid #ddd;" />
-                    <div>
-                        <div class="fw-bold text-dark" style="font-size: 0.9rem;">${v.text}</div>
-                        <div class="text-muted" style="font-size: 0.75rem;"><i class="bi bi-card-text me-1"></i>${v.piece || 'Pas de pièce'}</div>
-                    </div>
-                </div>
-            `);
-        }
+        // Configuration globale AJAX
+        $.ajaxSetup({
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
+        });
 
-        // Template pour l'affichage une fois sélectionné
-        function formatVisiteurSelection(v) {
-            return v.text || "Rechercher un visiteur...";
-        }
-
+        // 1. Initialisation Select2 Visiteur (Recherche AJAX)
         $('#visiteur_select').select2({
             theme: 'bootstrap-5',
-            placeholder: 'Commencez à taper un nom ou un numéro...',
+            placeholder: '🔍 Rechercher un visiteur (Nom ou Téléphone)...',
             allowClear: true,
-            dropdownParent: $('#visiteur_container'), // Fixe le bug du clic sur certains layouts
             ajax: {
-                url: "{{ route('visites.search') }}",
+                url: "{{ route('visiteurs.search') }}", 
                 dataType: 'json',
                 delay: 300,
                 data: function (params) { return { q: params.term }; },
-                processResults: function (data) { return { results: data }; },
+                processResults: function (data) { return { results: data.results }; },
                 cache: true
             },
-            templateResult: formatVisiteurResult,
-            templateSelection: formatVisiteurSelection
+            minimumInputLength: 2
         });
 
-        // Validation et effet de chargement au submit
+        // 2. Initialisation Select2 Agent
+        $('#agent_select').select2({
+            theme: 'bootstrap-5',
+            placeholder: '-- Choisir un collaborateur --'
+        });
+
+        // 3. AUTOMATISATION : Récupérer le bureau de l'agent
+        $('#agent_select').on('change', function() {
+            let agentId = $(this).val();
+            let salleSelect = $('#salle_select');
+            
+            if (agentId) {
+                // Appel vers l'API du contrôleur (Route : /visites/agent-details/{id})
+                $.get(`/visites/agent-details/${agentId}`, function(data) {
+                    if (data.salle_id) {
+                        salleSelect.val(data.salle_id).trigger('change');
+                        
+                        // Animation visuelle
+                        salleSelect.addClass('highlight-input');
+                        setTimeout(() => { salleSelect.removeClass('highlight-input'); }, 1500);
+                        
+                        $('#salle_status_msg').html(`<i class="bi bi-info-circle me-1"></i> Bureau par défaut affecté à cet agent.`).attr('class', 'small text-primary mt-1 d-block');
+                    } else {
+                        salleSelect.val("").trigger('change');
+                        $('#salle_status_msg').html(`<i class="bi bi-exclamation-circle me-1"></i> Aucun bureau par défaut.`).attr('class', 'small text-warning mt-1 d-block');
+                    }
+                }).fail(function() {
+                    console.error("Erreur lors de la récupération des détails de l'agent.");
+                });
+            }
+        });
+
+        // 4. Gestion dynamique des capacités & Étage
+        $('#salle_select').on('change', function() {
+            let selected = $(this).find(':selected');
+            let dispo = selected.data('dispo');
+            let etage = selected.data('etage');
+            let msg = $('#salle_status_msg');
+            let btn = $('#btnSubmit');
+
+            if ($(this).val() !== "") {
+                if (dispo <= 0) {
+                    msg.text("⚠️ Cette salle est actuellement complète !").attr('class', 'fw-bold mt-1 d-block text-danger');
+                    btn.prop('disabled', true).addClass('btn-secondary').removeClass('btn-success');
+                } else {
+                    let etageText = (etage == 0) ? "RDC" : etage + "er étage";
+                    msg.html(`<i class="bi bi-check-circle me-1"></i> ${dispo} places libres (${etageText})`).attr('class', 'fw-bold mt-1 d-block text-success');
+                    btn.prop('disabled', false).addClass('btn-success').removeClass('btn-secondary');
+                }
+            } else {
+                msg.text("");
+            }
+        });
+
+        // 5. Sécurité au Submit
         $('#formVisite').on('submit', function(e) {
-            if (!$('#visiteur_select').val()) {
+            let visiteur = $('#visiteur_select').val();
+            let agent = $('#agent_select').val();
+            let badge = $('select[name="numero_badge"]').val();
+
+            if (!visiteur || !agent || !badge) {
                 e.preventDefault();
-                $('#visiteur-error').removeClass('d-none');
-                $('html, body').animate({ scrollTop: 0 }, 'fast');
+                alert('Veuillez sélectionner le visiteur, l\'agent et assigner un badge.');
                 return false;
             }
 
-            if (this.checkValidity()) {
-                $('#btnSubmit').prop('disabled', true)
-                             .html('<span class="spinner-border spinner-border-sm me-2"></span>Traitement en cours...');
-            }
+            // Éviter les doubles clics
+            $('#btnSubmit').prop('disabled', true)
+                           .html('<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement en cours...');
         });
     });
 </script>

@@ -13,9 +13,9 @@ class Visite extends Model
 {
     use HasFactory;
 
-    // 1. Constantes de statut pour éviter les erreurs de frappe
+    // 1. Statuts harmonisés (Valeurs exactes en base de données)
     const STATUT_EN_COURS = 'en_cours';
-    const STATUT_TERMINEE = 'terminee';
+    const STATUT_TERMINE  = 'terminee'; 
     const STATUT_ANNULEE  = 'annulee';
 
     protected $table = 'visites';
@@ -27,6 +27,7 @@ class Visite extends Model
         'salle_id', 
         'service_visite',
         'agent_visite', 
+        'agent_id',     
         'motif', 
         'badge_id',
         'numero_badge',
@@ -42,32 +43,51 @@ class Visite extends Model
         'heure_sortie'      => 'datetime',
         'badge_restitue_at' => 'datetime',
         'rendez_vous_id'    => 'integer',
+        'agent_id'          => 'integer',
+        'salle_id'          => 'integer',
+        'visiteur_id'       => 'integer',
     ];
 
     /**
-     * Boot logic pour automatiser les données à la création
+     * Boot logic : Automatisation et Sécurité des données
      */
     protected static function boot()
     {
         parent::boot();
 
         static::creating(function ($visite) {
-            // Génération du code unique
+            // 1. Génération du Code unique
             $visite->code_visite = $visite->code_visite ?? self::genererCodeUnique();
             
-            // Attribution de l'utilisateur connecté
+            // 2. Attribution auto du réceptionniste
             if (auth()->check()) {
                 $visite->user_id = $visite->user_id ?? auth()->id();
             }
 
-            // Valeurs par défaut
+            // 3. Statut et Heure par défaut
             $visite->statut = $visite->statut ?? self::STATUT_EN_COURS;
             $visite->heure_entree = $visite->heure_entree ?? now();
 
-            // Normalisation des textes (Majuscules et nettoyage)
-            $visite->service_visite = Str::upper(trim($visite->service_visite));
-            $visite->agent_visite = Str::upper(trim($visite->agent_visite));
-            $visite->motif = Str::upper(trim($visite->motif));
+            // 4. RÉSOLUTION AUTO (AGENT & SALLE)
+            if ($visite->agent_id) {
+                // Utilisation du namespace complet pour éviter les erreurs de boot
+                $agent = \App\Models\Agent::find($visite->agent_id);
+                if ($agent) {
+                    // Backup textuel pour l'historique (au cas où l'agent est supprimé un jour)
+                    $visite->agent_visite = $visite->agent_visite ?? $agent->nom_complet;
+                    $visite->service_visite = $visite->service_visite ?? ($agent->fonction ?? $agent->service);
+                    
+                    // Si aucune salle n'est forcée, on prend celle de l'agent
+                    if (empty($visite->salle_id)) {
+                        $visite->salle_id = $agent->salle_id;
+                    }
+                }
+            }
+
+            // 5. Normalisation des textes
+            $visite->service_visite = $visite->service_visite ? Str::upper(trim($visite->service_visite)) : 'SECRETARIAT';
+            $visite->agent_visite   = $visite->agent_visite ? Str::upper(trim($visite->agent_visite)) : 'INCONNU';
+            $visite->motif          = $visite->motif ? Str::upper(trim($visite->motif)) : 'VISITE PROFESSIONNELLE';
         });
     }
 
@@ -83,11 +103,56 @@ class Visite extends Model
         return $code;
     }
 
-    // --- ACCESSORS ---
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONS
+    |--------------------------------------------------------------------------
+    */
+
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Agent::class, 'agent_id')->withDefault([
+            'nom_complet' => $this->agent_visite ?? 'AGENT SUPPRIMÉ',
+            'fonction'    => $this->service_visite ?? 'N/A'
+        ]);
+    }
+
+    public function salle(): BelongsTo
+    {
+        return $this->belongsTo(Salle::class, 'salle_id')->withDefault([
+            'nom' => 'BUREAU NON SPÉCIFIÉ',
+            'etage' => 'RDC'
+        ]);
+    }
+
+    public function visiteur(): BelongsTo
+    {
+        return $this->belongsTo(Visiteur::class, 'visiteur_id')->withDefault([
+            'nom' => 'VISITEUR',
+            'prenom' => 'ANONYME'
+        ]);
+    }
+
+    public function user(): BelongsTo 
+    {
+        return $this->belongsTo(User::class, 'user_id')->withDefault([
+            'name' => 'Système'
+        ]);
+    }
+
+    public function badge(): BelongsTo 
+    {
+        return $this->belongsTo(Badge::class, 'badge_id');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACCESSEURS (Calculs et Affichage)
+    |--------------------------------------------------------------------------
+    */
 
     /**
-     * Calcule la durée formatée (ex: 16m 4s)
-     * Utilise l'heure de sortie si elle existe, sinon l'heure actuelle.
+     * Calcule le temps passé dans les locaux
      */
     protected function dureeFormatee(): Attribute
     {
@@ -95,19 +160,17 @@ class Visite extends Model
             get: function () {
                 if (!$this->heure_entree) return '--';
                 
-                // Si la visite est terminée, on fige le temps avec heure_sortie
+                $debut = $this->heure_entree;
                 $fin = $this->heure_sortie ?? now();
-                $totalSeconds = $this->heure_entree->diffInSeconds($fin);
-
-                $h = floor($totalSeconds / 3600);
-                $m = floor(($totalSeconds % 3600) / 60);
-                $s = $totalSeconds % 60;
-
-                if ($h > 0) {
-                    return "{$h}h {$m}m {$s}s";
-                }
                 
-                return "{$m}m {$s}s";
+                // On s'assure que ce sont des objets Carbon
+                $debut = is_string($debut) ? Carbon::parse($debut) : $debut;
+                $fin = is_string($fin) ? Carbon::parse($fin) : $fin;
+                
+                $diff = $debut->diff($fin);
+
+                if ($diff->h > 0) return "{$diff->h}h {$diff->i}m";
+                return "{$diff->i}m";
             }
         );
     }
@@ -120,49 +183,19 @@ class Visite extends Model
         return Attribute::make(
             get: function () {
                 $config = [
-                    self::STATUT_EN_COURS => ['class' => 'bg-info',    'label' => 'En cours'],
-                    self::STATUT_TERMINEE => ['class' => 'bg-success', 'label' => 'Terminée'],
-                    self::STATUT_ANNULEE  => ['class' => 'bg-danger',  'label' => 'Annulée'],
+                    self::STATUT_EN_COURS => ['class' => 'bg-warning text-dark', 'label' => 'En cours'],
+                    self::STATUT_TERMINE  => ['class' => 'bg-success', 'label' => 'Terminée'],
+                    self::STATUT_ANNULEE  => ['class' => 'bg-danger', 'label' => 'Annulée'],
                 ];
-
-                $current = $config[$this->statut] ?? ['class' => 'bg-secondary', 'label' => 'Inconnu'];
+                
+                $current = $config[$this->statut] ?? ['class' => 'bg-secondary', 'label' => $this->statut];
 
                 return sprintf(
-                    '<span class="badge %s shadow-sm px-3 rounded-pill">%s</span>',
+                    '<span class="badge %s px-3 rounded-pill shadow-sm">%s</span>',
                     $current['class'],
                     $current['label']
                 );
             }
         );
-    }
-
-    // --- RELATIONS ---
-
-    public function salle(): BelongsTo
-    {
-        return $this->belongsTo(Salle::class)->withDefault(['nom' => 'N/A']);
-    }
-
-    public function visiteur(): BelongsTo
-    {
-        return $this->belongsTo(Visiteur::class)->withDefault([
-            'nom' => 'Visiteur',
-            'prenom' => 'Inconnu'
-        ]);
-    }
-
-    public function user(): BelongsTo 
-    {
-        return $this->belongsTo(User::class);
-    }
-
-    public function badge(): BelongsTo 
-    {
-        return $this->belongsTo(Badge::class);
-    }
-
-    public function rendezVous(): BelongsTo
-    {
-        return $this->belongsTo(RendezVous::class, 'rendez_vous_id');
     }
 }

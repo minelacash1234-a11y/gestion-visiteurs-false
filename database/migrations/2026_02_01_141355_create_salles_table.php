@@ -11,18 +11,24 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // On vérifie si la table existe déjà pour éviter les conflits
         if (!Schema::hasTable('salles')) {
             Schema::create('salles', function (Blueprint $table) {
                 $table->id();
 
-                // Informations descriptives
+                // 1. Informations descriptives
                 $table->string('nom')->unique(); 
                 $table->string('etage'); 
-                $table->integer('capacite')->default(0); 
                 
-                // État de la salle (Indexé pour les performances du Dashboard)
-                $table->string('statut')->default('disponible')->index();
+                // 2. Gestion de la capacité (AJOUTÉ/CORRIGÉ)
+                // On met une capacité par défaut de 1 au lieu de 0 pour éviter les divisions par zéro
+                $table->integer('capacite')->default(1); 
+                
+                // Nouveau champ pour suivre le nombre de personnes actuellement dans la salle
+                $table->integer('places_occupees')->default(0); 
+
+                // 3. État de la salle
+                // Changement du défaut à 'Libre' pour correspondre à votre logique de contrôleur
+                $table->string('statut')->default('Libre')->index();
 
                 $table->timestamps();
             });

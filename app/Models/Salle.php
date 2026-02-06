@@ -9,52 +9,110 @@ class Salle extends Model
 {
     use HasFactory;
 
-    /**
-     * La table associée au modèle.
-     * (Optionnel si votre table s'appelle bien 'salles')
-     */
     protected $table = 'salles';
 
     /**
-     * Les attributs qui peuvent être assignés en masse.
-     * Permet à Salle::create($data) de fonctionner.
+     * 1. Les attributs assignables en masse.
      */
     protected $fillable = [
         'nom',
         'etage',
         'capacite',
+        'places_occupees',
         'statut',
     ];
 
     /**
-     * Valeurs par défaut pour les attributs du modèle.
+     * 2. Valeurs par défaut.
      */
     protected $attributes = [
-        'statut' => 'disponible',
-        'capacite' => 0,
+        'statut' => 'Libre', 
+        'capacite' => 1,
+        'places_occupees' => 0,
     ];
 
-    /**
-     * Casts des attributs.
-     * Garantit que la capacité est toujours un entier.
-     */
     protected $casts = [
         'capacite' => 'integer',
+        'places_occupees' => 'integer',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
 
-    /**
-     * --- SCOPES (Optionnel mais recommandé) ---
-     * Permet de faire Salle::disponible()->get()
-     */
-    public function scopeDisponible($query)
+    /*
+    |--------------------------------------------------------------------------
+    | LOGIQUE AUTOMATIQUE
+    |--------------------------------------------------------------------------
+    */
+    protected static function boot()
     {
-        return $query->where('statut', 'disponible');
+        parent::boot();
+
+        // Met à jour le statut automatiquement avant chaque sauvegarde
+        static::saving(function ($salle) {
+            if ($salle->statut !== 'Maintenance') {
+                if ($salle->places_occupees >= $salle->capacite) {
+                    $salle->statut = 'Occupée';
+                } elseif ($salle->places_occupees > 0) {
+                    $salle->statut = 'Partielle';
+                } else {
+                    $salle->statut = 'Libre';
+                }
+            }
+        });
     }
 
-    public function scopeOccupee($query)
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONS (Crucial pour vos nouvelles colonnes)
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Relation vers les agents affectés à ce bureau
+     */
+    public function agents()
     {
-        return $query->where('statut', 'occupee');
+        return $this->hasMany(Agent::class, 'salle_id');
+    }
+
+    /**
+     * Relation vers les visites en cours dans cette salle
+     */
+    public function visites()
+    {
+        return $this->hasMany(Visite::class);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SCOPES & ACCESSEURS
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Scope pour récupérer les salles prêtes à recevoir des visiteurs
+     */
+    public function scopeDisponibles($query)
+    {
+        return $query->where('statut', '!=', 'Maintenance')
+                     ->whereColumn('places_occupees', '<', 'capacite');
+    }
+
+    /**
+     * Calcul des places restantes
+     */
+    public function getPlacesRestantesAttribute()
+    {
+        return max(0, $this->capacite - $this->places_occupees);
+    }
+
+    /**
+     * Vérifie si le nombre d'agents dépasse la capacité du bureau
+     */
+    public function getEstEnSurchargeAttribute()
+    {
+        // On utilise loadCount si ce n'est pas déjà fait pour la performance
+        $count = $this->agents_count ?? $this->agents()->count();
+        return $count > $this->capacite;
     }
 }
