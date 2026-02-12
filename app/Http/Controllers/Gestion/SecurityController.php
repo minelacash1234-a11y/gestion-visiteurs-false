@@ -13,35 +13,26 @@ class SecurityController extends Controller
 {
     /**
      * 1. Toggle le statut du visiteur (Actif <-> Bloqué)
-     * Enregistre également une trace dans la table visiteur_logs.
      */
     public function toggleVisiteur(Request $request, $id)
     {
-        // Récupération du visiteur ou erreur 404
         $visiteur = Visiteur::findOrFail($id);
 
-        // Utilisation d'une transaction pour garantir que le log est créé 
-        // SEULEMENT si le statut est mis à jour (et vice versa).
         DB::transaction(function () use ($visiteur, $request) {
-            
-            // Déterminer le nouveau statut
             $nouveauStatut = ($visiteur->statut === 'actif') ? 'bloque' : 'actif';
 
-            // Mise à jour du visiteur
             $visiteur->update([
                 'statut' => $nouveauStatut
             ]);
 
-            // Création du log de sécurité
             VisiteurLog::create([
                 'visiteur_id' => $visiteur->id,
-                'user_id'     => Auth::id(), // L'agent connecté
+                'user_id'     => Auth::id(),
                 'action'      => $nouveauStatut,
                 'motif'       => $request->input('motif', 'Action effectuée via le répertoire des visiteurs'),
             ]);
         });
 
-        // Préparation du message flash
         $message = ($visiteur->statut === 'bloque') 
             ? "⚠️ Le visiteur {$visiteur->nom} est désormais sur liste noire."
             : "✅ Le visiteur {$visiteur->nom} a été réhabilité.";
@@ -50,13 +41,26 @@ class SecurityController extends Controller
     }
 
     /**
-     * 2. Affiche le journal d'audit de sécurité
+     * 2. Affiche les logs d'UN visiteur spécifique (demandé par votre erreur Route)
+     */
+    public function logs(Visiteur $visiteur)
+    {
+        // On récupère les logs spécifiques à ce visiteur
+        $logs = VisiteurLog::with(['user'])
+            ->where('visiteur_id', $visiteur->id)
+            ->latest()
+            ->paginate(10);
+
+        return view('visiteurs.securite_logs', compact('visiteur', 'logs'));
+    }
+
+    /**
+     * 3. Affiche le journal d'audit GLOBAL
      */
     public function indexLogs()
     {
-        // On récupère les logs avec 'eager loading' pour éviter les requêtes N+1
         $logs = VisiteurLog::with(['visiteur', 'user'])
-            ->latest() // Du plus récent au plus ancien
+            ->latest()
             ->paginate(15);
 
         return view('gestion.securite.logs', compact('logs'));

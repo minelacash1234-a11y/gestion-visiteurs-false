@@ -14,9 +14,18 @@
         </div>
     @endif
 
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
+            <div class="d-flex align-items-center">
+                <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+                <div>{{ session('error') }}</div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
     {{-- SECTION DES STATISTIQUES --}}
     <div class="row g-3 mb-4">
-        {{-- Total --}}
         <div class="col-md-4">
             <div class="card border-0 shadow-sm rounded-4 text-white h-100" style="background: linear-gradient(135deg, #084298, #0d6efd);">
                 <div class="card-body p-4">
@@ -33,7 +42,6 @@
             </div>
         </div>
 
-        {{-- Aujourd'hui --}}
         <div class="col-md-4">
             <div class="card border-0 shadow-sm rounded-4 text-white h-100" style="background: linear-gradient(135deg, #0f5132, #198754);">
                 <div class="card-body p-4">
@@ -50,7 +58,6 @@
             </div>
         </div>
 
-        {{-- Organisations --}}
         <div class="col-md-4">
             <div class="card border-0 shadow-sm rounded-4 text-white h-100" style="background: linear-gradient(135deg, #f59e0b, #fbbf24);">
                 <div class="card-body p-4">
@@ -74,8 +81,9 @@
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                 <h4 class="fw-bold mb-0 text-dark">Répertoire des Visiteurs</h4>
                 <div class="d-flex gap-2">
-                    <a href="{{ route('visiteurs.securite.logs') }}" class="btn btn-outline-dark rounded-pill px-4 bg-white shadow-sm">
-                        <i class="bi bi-shield-ruled me-2"></i>Journal Sécurité
+                    {{-- Note: Assurez-vous que cette route existe ou pointe vers index avec un filtre --}}
+                    <a href="{{ route('visiteurs.index') }}" class="btn btn-outline-dark rounded-pill px-4 bg-white shadow-sm">
+                        <i class="bi bi-shield-ruled me-2"></i>Journal
                     </a>
                     <a href="{{ route('visiteurs.create') }}" class="btn btn-primary rounded-pill px-4 shadow-sm">
                         <i class="bi bi-plus-lg me-2"></i>Nouveau visiteur
@@ -113,7 +121,7 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="bg-light text-muted small text-uppercase">
                     <tr>
-                        <th class="ps-4">1. N°</th>
+                        <th class="ps-4">N°</th>
                         <th>Photo</th>
                         <th>Identité</th>
                         <th>Contacts</th>
@@ -162,13 +170,13 @@
                                     <i class="bi bi-eye text-primary"></i>
                                 </a>
                                 
-                                {{-- BOUTON TOGGLE SECURITY --}}
-                                <form action="{{ route('visiteurs.securite.toggle', $visiteur->id) }}" method="POST" class="d-inline">
+                                {{-- ACTION TOGGLE BLOCK (Route corrigée selon le contrôleur) --}}
+                                <form action="{{ route('visiteurs.toggle-block', $visiteur->id) }}" method="POST" class="d-inline">
                                     @csrf
                                     @method('PATCH')
                                     <button type="submit" class="btn btn-light btn-sm rounded-circle action-btn" 
-                                            onclick="return confirm('Confirmer cette action de sécurité pour {{ $visiteur->prenom }} ?')"
-                                            title="{{ $estActif ? 'Mettre sur liste noire' : 'Réhabiliter' }}">
+                                            onclick="return confirm('Changer le statut de {{ $visiteur->prenom }} ?')"
+                                            title="{{ $estActif ? 'Bloquer' : 'Activer' }}">
                                         <i class="bi {{ $estActif ? 'bi-shield-slash text-danger' : 'bi-shield-check text-success' }}"></i>
                                     </button>
                                 </form>

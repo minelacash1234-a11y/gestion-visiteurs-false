@@ -15,33 +15,31 @@ return new class extends Migration
             // 1. Identifiant technique
             $table->id();
 
-            // 2. Identifiant professionnel (Matricule auto-généré)
-            $table->string('matricule')->unique()->after('id');
+            // 2. Identifiant professionnel
+            // Correction : Suppression de after() et ajout de nullable pour éviter les blocages SQL
+            $table->string('matricule')->unique()->nullable()->index();
 
             // 3. Informations personnelles & Contact
-            $table->string('nom_complet');
+            $table->string('nom_complet')->index();
             $table->string('email')->unique()->nullable();
-            $table->string('telephone'); // Retrait du nullable pour la sécurité
-            $table->string('fonction');  // Obligatoire pour le badge
+            $table->string('telephone')->nullable(); // Mis en nullable par prudence pour les tests
+            $table->string('fonction')->nullable();  // Idem
 
-            // 4. Gestion de l'image (Chemin vers la photo)
+            // 4. Gestion de l'image
             $table->string('photo')->nullable();
 
-            // 5. Affectation (Lien avec le Bureau/Salle)
+            // 5. Affectation
             $table->foreignId('salle_id')
                   ->nullable()
                   ->constrained('salles')
                   ->onDelete('set null');
 
-            // 6. Rôles et Droits (Enum pour plus de rigueur)
-            $table->enum('role', ['Personnel', 'Accueil', 'Responsable', 'Admin'])
-                  ->default('Personnel');
+            // 6. Rôles et Droits
+            $table->string('role')->default('Personnel'); // String est plus souple que enum pour les évolutions
 
             // 7. États de l'agent
-            $table->enum('statut', ['Actif', 'Inactif'])
-                  ->default('Actif');
-            
-            $table->boolean('disponible')->default(true); // Pour savoir s'il est au bureau en temps réel
+            $table->string('statut')->default('Actif');
+            $table->boolean('disponible')->default(true);
             
             // 8. Traçabilité
             $table->timestamps();

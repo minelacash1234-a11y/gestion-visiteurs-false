@@ -3,162 +3,124 @@
 namespace App\Http\Controllers\Gestion;
 
 use App\Http\Controllers\Controller;
-use App\Models\Visite;
-use App\Models\Visiteur;
-use Carbon\Carbon;
+use App\Models\Alerte;
+use App\Models\Agent; 
+use App\Models\Salle;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Exception;
 
 class AlerteController extends Controller
 {
     /**
-     * 1. Tableau de bord des alertes
+     * 1. Affiche le formulaire de diffusion
+     */
+    public function showDiffuserForm()
+    {
+        $salles = Salle::orderBy('nom')->get();
+        return view('Gestion.alertes.create', compact('salles'));
+    }
+
+    /**
+     * 2. Affiche la liste des alertes avec statistiques
      */
     public function index()
     {
-        try {
-            $now = Carbon::now();
+        // On récupère les alertes paginées
+        $alertes = Alerte::with(['salle'])
+            ->orderBy('created_at', 'desc')
+            ->paginate(15);
 
-            // A. GESTION DES RETARDS (Sortie prévue dépassée)
-            $retards = Visite::with(['visiteur', 'user'])
-                ->where('statut', 'en_cours')
-                ->whereNotNull('heure_sortie_prevue')
-                ->where('heure_sortie_prevue', '<', $now)
-                ->get()
-                ->map(function ($visite) use ($now) {
-                    // Calcul propre de la durée de dépassement
-                    $prevue = Carbon::parse($visite->heure_sortie_prevue);
-                    $visite->retard_minutes = $now->gt($prevue) ? (int) $now->diffInMinutes($prevue) : 0;
-                    return $visite;
-                });
+        // Statistiques basées sur la colonne 'est_resolue'
+        $stats = [
+            'critiques' => Alerte::where('priorite', 'haute')->where('est_resolue', false)->count(),
+            'warning'   => Alerte::where('priorite', 'normale')->where('est_resolue', false)->count(),
+            'resolues'  => Alerte::where('est_resolue', true)->whereDate('updated_at', now())->count(),
+        ];
 
-            // B. BADGES NON RESTITUÉS (Visites terminées mais badge oublié)
-            // Note : statut 'terminee' avec deux 'e' pour correspondre à votre migration
-            $badgesOublies = Visite::with(['visiteur'])
-                ->where('statut', 'terminee')
-                ->whereNull('badge_restitue_at')
-                ->get();
-
-            // C. PRÉSENCES PROLONGÉES (> 8h sur site)
-            $presencesLongues = Visite::with(['visiteur'])
-                ->where('statut', 'en_cours')
-                ->where('heure_entree', '<', $now->copy()->subHours(8))
-                ->get();
-
-            // D. TENTATIVES DE BLACKLIST (Aujourd'hui)
-            $alertesBlacklist = Visiteur::where('statut', 'bloqué')
-                ->whereDate('updated_at', Carbon::today())
-                ->get();
-
-            // E. ANALYSE DE LA CAPACITÉ
-            $totalSurSite = Visite::where('statut', 'en_cours')->count();
-            $seuilSurcharge = config('app.seuil_surcharge', 50);
-
-            $stats = [
-                'count_retards' => $retards->count(),
-                'count_badges'  => $badgesOublies->count(),
-                'surcharge'     => [
-                    'active' => $totalSurSite >= $seuilSurcharge,
-                    'count'  => $totalSurSite
-                ],
-                'risque_global' => $this->evaluerRisqueSite($retards->count(), $totalSurSite, $seuilSurcharge),
-                'last_update'   => $now->format('H:i:s'),
-            ];
-
-            return view('alertes.index', compact(
-                'retards', 
-                'badgesOublies', 
-                'presencesLongues', 
-                'alertesBlacklist', 
-                'stats'
-            ));
-
-        } catch (\Exception $e) {
-            Log::error("Erreur Monitoring Alertes : " . $e->getMessage());
-            return back()->with('error', 'Erreur système lors du chargement des alertes.');
-        }
+        return view('Gestion.alertes.index', compact('alertes', 'stats'));
     }
 
     /**
-     * 2. Forcer la clôture d'une visite ou la restitution d'un badge
-     * Route liée : alertes.forcer-sortie (PATCH)
+     * 3. Traite la diffusion (24h/24, 7j/7)
      */
-    public function forcerSortie(Request $request, $id)
+    public function envoyerNotification(Request $request)
     {
-        try {
-            return DB::transaction(function () use ($id) {
-                $visite = Visite::findOrFail($id);
-                $now = now();
-                
-                // Si la visite est déjà terminée (cas du badge oublié)
-                if ($visite->statut === 'terminee') {
-                    $visite->update(['badge_restitue_at' => $now]);
-                    $message = "Le badge a été marqué comme restitué.";
-                } else {
-                    // Clôture forcée (Sortie et Badge)
-                    $visite->update([
-                        'statut'            => 'terminee', // Statut exact en DB
-                        'heure_sortie'      => $now,
-                        'badge_restitue_at' => $now,
-                    ]);
-                    
-                    // Fermeture automatique du rendez-vous lié si présent
-                    if ($visite->rendez_vous_id) {
-                        DB::table('rendez_vous')
-                            ->where('id', $visite->rendez_vous_id)
-                            ->update(['statut' => 'termine']);
-                    }
-                    $message = "Sortie forcée du visiteur effectuée avec succès.";
-                }
-
-                return redirect()->route('alertes.index')->with('success', $message);
-            });
-        } catch (\Exception $e) {
-            Log::error("Erreur Forçage Sortie ID {$id} : " . $e->getMessage());
-            return back()->with('error', "Impossible de forcer la sortie : " . $e->getMessage());
-        }
-    }
-
-    /**
-     * 3. Escalader au responsable
-     * Route liée : alertes.escalader (POST)
-     */
-    public function escalader(Request $request, $id)
-    {
-        $request->validate([
-            'commentaire' => 'required|string|max:500'
+        $validated = $request->validate([
+            'nature_intervention' => 'required|string',
+            'perimetre_concerne'  => 'nullable|string',
+            'objet_message'       => 'required|string|min:5|max:150',
+            'details'             => 'required|string|min:5',
+            'notifier_email'      => 'nullable', 
         ]);
 
-        try {
-            $visite = Visite::with('visiteur')->findOrFail($id);
-            $nomVisiteur = $visite->visiteur->nom_complet ?? $visite->visiteur->nom ?? 'Inconnu';
-            
-            // Log d'alerte pour l'audit sécurité
-            Log::warning("URGENCE SÉCURITÉ - Escalade pour : " . $nomVisiteur . ". Motif : " . $request->commentaire);
+        DB::beginTransaction();
 
-            // Ici, vous pourriez ajouter l'envoi d'un mail ou d'une notification SMS
-            
-            return back()->with('warning', 'Le protocole d\'escalade a été lancé auprès de la direction.');
-        } catch (\Exception $e) {
-            Log::error("Erreur Escalade : " . $e->getMessage());
-            return back()->with('error', 'Erreur lors de l\'envoi de l\'alerte.');
+        try {
+            // Détermination de la priorité automatique
+            $priorite = (str_contains(strtolower($validated['nature_intervention']), 'danger')) ? 'haute' : 'normale';
+
+            // ÉTAPE 1 : Création de l'alerte
+            // Correction SQL : Ajout de visite_id => null pour éviter l'erreur 1364 [cite: 2026-02-09]
+            $alerte = Alerte::create([
+                'message'      => $validated['objet_message'] . " - " . $validated['details'],
+                'type'         => $validated['nature_intervention'],
+                'priorite'     => $priorite,
+                'statut'       => 'actif', 
+                'est_resolue'  => false,
+                'visite_id'    => null, // Champ rendu nullable par migration
+                'created_at'   => now(),
+            ]);
+
+            DB::commit(); 
+
+            // ÉTAPE 2 : Envoi aux agents (Ignorer les pauses de 12h30-13h30) [cite: 2026-02-09]
+            if ($request->has('notifier_email')) {
+                try {
+                    $emails = Agent::whereNotNull('email')->pluck('email')->toArray();
+
+                    if (!empty($emails)) {
+                        $details = [
+                            'sujet'   => $validated['objet_message'],
+                            'message' => $validated['details'],
+                            'nature'  => $validated['nature_intervention'],
+                            'zone'    => $validated['perimetre_concerne'] ?? 'Ensemble du bâtiment',
+                        ];
+
+                        // Utilisation du template spécifié [cite: 2026-02-09]
+                        Mail::send('emails.rendez_vous_notification', $details, function($m) use ($emails, $validated) {
+                            $m->to($emails)->subject('⚠️ NOTIFICATION FCPB : ' . $validated['objet_message']);
+                        });
+                    }
+                } catch (Exception $mailError) {
+                    Log::error("Échec Gmail FCPB : " . $mailError->getMessage());
+                    return redirect()->route('alertes.index')
+                        ->with('success', 'La vigilance est publiée sur le tableau de bord.')
+                        ->with('warning', 'Note : Problème de connexion mail, mais l\'alerte est enregistrée.');
+                }
+            }
+
+            return redirect()->route('alertes.index')->with('success', 'La vigilance a été publiée et envoyée aux agents.');
+
+        } catch (Exception $e) {
+            DB::rollBack();
+            Log::error("Erreur Critique Alerte : " . $e->getMessage());
+            return back()->withInput()->with('error', 'Erreur système : ' . $e->getMessage());
         }
     }
 
     /**
-     * 4. Calcul interne du niveau de risque du site
+     * 4. Résolution d'incident
      */
-    private function evaluerRisqueSite($nbRetards, $totalSurSite, $seuil)
+    public function resoudre($id)
     {
-        if ($nbRetards > 5 || $totalSurSite > ($seuil + 10)) {
-            return ['label' => 'CRITIQUE', 'class' => 'danger'];
-        }
-        
-        if ($nbRetards > 0 || $totalSurSite >= $seuil) {
-            return ['label' => 'VIGILANCE', 'class' => 'warning'];
-        }
-
-        return ['label' => 'SÉCURISÉ', 'class' => 'success'];
+        $alerte = Alerte::findOrFail($id);
+        $alerte->update([
+            'est_resolue' => true,
+            'statut'      => 'resolu'
+        ]);
+        return back()->with('success', 'Incident archivé comme résolu.');
     }
 }

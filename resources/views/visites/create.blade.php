@@ -23,7 +23,7 @@
         box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.15) !important;
     }
     .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
-        line-height: 3.5rem !important;
+        line-height: normal !important; /* Corrigé pour éviter le décalage vertical */
         padding-left: 1rem !important;
         color: #495057;
     }
@@ -65,6 +65,7 @@
                     <h6 class="alert-heading fw-bold mb-1">Blocage opérationnel</h6>
                     @if($badgesDisponibles->isEmpty()) <span class="badge bg-white text-danger me-2">Stock Badges : Épuisé</span> @endif
                     @if($sallesDisponibles->isEmpty()) <span class="badge bg-white text-danger">Stock Salles : Épuisé</span> @endif
+                    <p class="small mb-0 mt-1">Veuillez libérer des ressources ou régulariser les sorties avant de continuer.</p>
                 </div>
             </div>
         </div>
@@ -85,7 +86,7 @@
                     </a>
                 </div>
                 
-                <div class="form-group position-relative">
+                <div class="form-group">
                     <select name="visiteur_id" id="visiteur_select" class="form-select @error('visiteur_id') is-invalid @enderror" required>
                         <option value=""></option>
                     </select>
@@ -102,7 +103,7 @@
                 </h6>
                 
                 <div class="row g-4">
-                    {{-- Agent Pro --}}
+                    {{-- Agent --}}
                     <div class="col-md-6">
                         <label class="small fw-bold text-muted mb-1"><i class="bi bi-person-badge me-1"></i>Agent à rencontrer *</label>
                         <select name="agent_id" id="agent_select" class="form-select border-0 bg-light-custom py-2" required>
@@ -143,10 +144,12 @@
                     <div class="col-md-6">
                         <div class="p-3 rounded-4 bg-primary bg-opacity-10 border border-primary border-opacity-25">
                             <label class="small fw-bold text-primary mb-1"><i class="bi bi-pci-card me-1"></i>Badge Physique *</label>
-                            <select name="numero_badge" class="form-select border-0 bg-white py-2 text-primary fw-bold" required>
+                            <select name="numero_badge" id="badge_select" class="form-select border-0 bg-white py-2 text-primary fw-bold" required>
                                 <option value="">-- Assigner un badge --</option>
                                 @foreach($badgesDisponibles as $badge)
-                                    <option value="{{ $badge->code }}">{{ $badge->code }} [{{ strtoupper($badge->type) }}]</option>
+                                    <option value="{{ $badge->code }}" {{ old('numero_badge') == $badge->code ? 'selected' : '' }}>
+                                        {{ $badge->code }} [{{ strtoupper($badge->type) }}]
+                                    </option>
                                 @endforeach
                             </select>
                         </div>
@@ -171,12 +174,12 @@
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
     $(document).ready(function() {
-        // Configuration globale AJAX
+        // Configuration CSRF pour les requêtes AJAX
         $.ajaxSetup({
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
         });
 
-        // 1. Initialisation Select2 Visiteur (Recherche AJAX)
+        // 1. SELECT2 VISITEUR (Recherche dynamique)
         $('#visiteur_select').select2({
             theme: 'bootstrap-5',
             placeholder: '🔍 Rechercher un visiteur (Nom ou Téléphone)...',
@@ -184,83 +187,95 @@
             ajax: {
                 url: "{{ route('visiteurs.search') }}", 
                 dataType: 'json',
-                delay: 300,
+                delay: 350,
                 data: function (params) { return { q: params.term }; },
-                processResults: function (data) { return { results: data.results }; },
+                processResults: function (data) {
+                    return {
+                        results: $.map(data, function (item) {
+                            return {
+                                id: item.id,
+                                text: item.nom.toUpperCase() + ' ' + (item.prenom || '') + (item.telephone ? ' (' + item.telephone + ')' : '')
+                            }
+                        })
+                    };
+                },
                 cache: true
             },
-            minimumInputLength: 2
+            minimumInputLength: 2,
+            language: {
+                inputTooShort: function() { return "Entrez au moins 2 caractères..."; },
+                noResults: function() { return "Aucun visiteur trouvé"; },
+                searching: function() { return "Recherche en cours..."; }
+            }
         });
 
-        // 2. Initialisation Select2 Agent
-        $('#agent_select').select2({
+        // 2. SELECT2 AGENT
+        $('#agent_select').select2({ 
             theme: 'bootstrap-5',
-            placeholder: '-- Choisir un collaborateur --'
+            placeholder: "-- Sélectionner un collaborateur --"
         });
 
-        // 3. AUTOMATISATION : Récupérer le bureau de l'agent
+        // 3. AUTOMATISATION : Bureau de l'agent
         $('#agent_select').on('change', function() {
             let agentId = $(this).val();
             let salleSelect = $('#salle_select');
             
             if (agentId) {
-                // Appel vers l'API du contrôleur (Route : /visites/agent-details/{id})
-                $.get(`/visites/agent-details/${agentId}`, function(data) {
-                    if (data.salle_id) {
+                // Correction de l'URL pour correspondre à vos routes Laravel
+                $.get(`/administration/agents/details/${agentId}`, function(data) {
+                    if (data && data.salle_id) {
                         salleSelect.val(data.salle_id).trigger('change');
-                        
-                        // Animation visuelle
                         salleSelect.addClass('highlight-input');
                         setTimeout(() => { salleSelect.removeClass('highlight-input'); }, 1500);
-                        
-                        $('#salle_status_msg').html(`<i class="bi bi-info-circle me-1"></i> Bureau par défaut affecté à cet agent.`).attr('class', 'small text-primary mt-1 d-block');
-                    } else {
-                        salleSelect.val("").trigger('change');
-                        $('#salle_status_msg').html(`<i class="bi bi-exclamation-circle me-1"></i> Aucun bureau par défaut.`).attr('class', 'small text-warning mt-1 d-block');
+                        $('#salle_status_msg').html(`<i class="bi bi-info-circle me-1"></i> Bureau affecté automatiquement.`).attr('class', 'small text-primary mt-1 d-block');
                     }
                 }).fail(function() {
-                    console.error("Erreur lors de la récupération des détails de l'agent.");
+                    console.log("Détails de l'agent non trouvés ou route manquante.");
                 });
             }
         });
 
-        // 4. Gestion dynamique des capacités & Étage
+        // 4. GESTION DYNAMIQUE DES CAPACITÉS
         $('#salle_select').on('change', function() {
             let selected = $(this).find(':selected');
-            let dispo = selected.data('dispo');
+            if (!$(this).val()) {
+                $('#salle_status_msg').text("");
+                return;
+            }
+
+            let dispo = parseInt(selected.data('dispo'));
             let etage = selected.data('etage');
             let msg = $('#salle_status_msg');
             let btn = $('#btnSubmit');
 
-            if ($(this).val() !== "") {
-                if (dispo <= 0) {
-                    msg.text("⚠️ Cette salle est actuellement complète !").attr('class', 'fw-bold mt-1 d-block text-danger');
-                    btn.prop('disabled', true).addClass('btn-secondary').removeClass('btn-success');
-                } else {
-                    let etageText = (etage == 0) ? "RDC" : etage + "er étage";
-                    msg.html(`<i class="bi bi-check-circle me-1"></i> ${dispo} places libres (${etageText})`).attr('class', 'fw-bold mt-1 d-block text-success');
-                    btn.prop('disabled', false).addClass('btn-success').removeClass('btn-secondary');
-                }
+            if (dispo <= 0) {
+                msg.text("⚠️ Cette salle est actuellement complète !").attr('class', 'fw-bold mt-1 d-block text-danger');
+                btn.prop('disabled', true).addClass('btn-secondary').removeClass('btn-success');
             } else {
-                msg.text("");
+                let etageText = (etage == 0) ? "RDC" : etage + (etage == 1 ? "er" : "ème") + " étage";
+                msg.html(`<i class="bi bi-check-circle me-1"></i> ${dispo} places libres (${etageText})`).attr('class', 'fw-bold mt-1 d-block text-success');
+                // On ne réactive le bouton que si les badges sont aussi dispos
+                @if(!$badgesDisponibles->isEmpty())
+                    btn.prop('disabled', false).addClass('btn-success').removeClass('btn-secondary');
+                @endif
             }
         });
 
-        // 5. Sécurité au Submit
+        // 5. SÉCURITÉ AU SUBMIT (Empêcher les doubles clics et vérifier les champs)
         $('#formVisite').on('submit', function(e) {
             let visiteur = $('#visiteur_select').val();
             let agent = $('#agent_select').val();
-            let badge = $('select[name="numero_badge"]').val();
+            let badge = $('#badge_select').val();
 
             if (!visiteur || !agent || !badge) {
                 e.preventDefault();
-                alert('Veuillez sélectionner le visiteur, l\'agent et assigner un badge.');
+                alert('Attention : Vous devez sélectionner un Visiteur, un Agent et un Badge.');
                 return false;
             }
 
-            // Éviter les doubles clics
+            // Désactivation du bouton pour éviter les doublons en base de données
             $('#btnSubmit').prop('disabled', true)
-                           .html('<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement en cours...');
+                         .html('<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement...');
         });
     });
 </script>

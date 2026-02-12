@@ -13,10 +13,10 @@ class Visite extends Model
 {
     use HasFactory;
 
-    // 1. Statuts harmonisés (Valeurs exactes en base de données)
+    // 1. Constantes de statut (Harmonisées avec la migration)
     const STATUT_EN_COURS = 'en_cours';
-    const STATUT_TERMINE  = 'terminee'; 
-    const STATUT_ANNULEE  = 'annulee';
+    const STATUT_TERMINE  = 'termine'; 
+    const STATUT_ANNULE   = 'annule';
 
     protected $table = 'visites';
 
@@ -25,9 +25,9 @@ class Visite extends Model
         'visiteur_id', 
         'user_id',
         'salle_id', 
+        'agent_id',
         'service_visite',
         'agent_visite', 
-        'agent_id',     
         'motif', 
         'badge_id',
         'numero_badge',
@@ -56,24 +56,25 @@ class Visite extends Model
         parent::boot();
 
         static::creating(function ($visite) {
-            // 1. Génération du Code unique
-            $visite->code_visite = $visite->code_visite ?? self::genererCodeUnique();
+            // 1. Génération du Code métier unique
+            if (empty($visite->code_visite)) {
+                $visite->code_visite = self::genererCodeUnique();
+            }
             
             // 2. Attribution auto du réceptionniste
-            if (auth()->check()) {
-                $visite->user_id = $visite->user_id ?? auth()->id();
+            if (empty($visite->user_id) && auth()->check()) {
+                $visite->user_id = auth()->id();
             }
 
-            // 3. Statut et Heure par défaut
-            $visite->statut = $visite->statut ?? self::STATUT_EN_COURS;
+            // 3. Heure par défaut si non précisée
             $visite->heure_entree = $visite->heure_entree ?? now();
 
             // 4. RÉSOLUTION AUTO (AGENT & SALLE)
             if ($visite->agent_id) {
-                // Utilisation du namespace complet pour éviter les erreurs de boot
+                // Utilisation du namespace complet pour éviter les erreurs de cycle de boot
                 $agent = \App\Models\Agent::find($visite->agent_id);
                 if ($agent) {
-                    // Backup textuel pour l'historique (au cas où l'agent est supprimé un jour)
+                    // Sauvegarde textuelle pour l'historique (Denormalisation)
                     $visite->agent_visite = $visite->agent_visite ?? $agent->nom_complet;
                     $visite->service_visite = $visite->service_visite ?? ($agent->fonction ?? $agent->service);
                     
@@ -84,20 +85,21 @@ class Visite extends Model
                 }
             }
 
-            // 5. Normalisation des textes
-            $visite->service_visite = $visite->service_visite ? Str::upper(trim($visite->service_visite)) : 'SECRETARIAT';
-            $visite->agent_visite   = $visite->agent_visite ? Str::upper(trim($visite->agent_visite)) : 'INCONNU';
-            $visite->motif          = $visite->motif ? Str::upper(trim($visite->motif)) : 'VISITE PROFESSIONNELLE';
+            // 5. Normalisation des textes (Majuscules pour la propreté)
+            $visite->service_visite = Str::upper(trim($visite->service_visite ?? 'SECRETARIAT'));
+            $visite->agent_visite   = Str::upper(trim($visite->agent_visite ?? 'INCONNU'));
+            $visite->motif          = Str::upper(trim($visite->motif ?? 'VISITE PROFESSIONNELLE'));
         });
     }
 
     /**
-     * Générateur de code métier
+     * Générateur de code métier robuste
      */
     public static function genererCodeUnique()
     {
         do {
-            $code = 'VIS-' . date('Y') . '-' . strtoupper(Str::random(6));
+            // Format : VIS-20260208-A1B2C
+            $code = 'VIS-' . date('Ymd') . '-' . strtoupper(Str::random(5));
         } while (self::where('code_visite', $code)->exists());
         
         return $code;
@@ -112,32 +114,26 @@ class Visite extends Model
     public function agent(): BelongsTo
     {
         return $this->belongsTo(Agent::class, 'agent_id')->withDefault([
-            'nom_complet' => $this->agent_visite ?? 'AGENT SUPPRIMÉ',
-            'fonction'    => $this->service_visite ?? 'N/A'
+            'nom_complet' => $this->agent_visite ?? 'AGENT INCONNU',
         ]);
     }
 
     public function salle(): BelongsTo
     {
         return $this->belongsTo(Salle::class, 'salle_id')->withDefault([
-            'nom' => 'BUREAU NON SPÉCIFIÉ',
-            'etage' => 'RDC'
+            'nom' => 'N/A',
+            'etage' => '0'
         ]);
     }
 
     public function visiteur(): BelongsTo
     {
-        return $this->belongsTo(Visiteur::class, 'visiteur_id')->withDefault([
-            'nom' => 'VISITEUR',
-            'prenom' => 'ANONYME'
-        ]);
+        return $this->belongsTo(Visiteur::class, 'visiteur_id');
     }
 
     public function user(): BelongsTo 
     {
-        return $this->belongsTo(User::class, 'user_id')->withDefault([
-            'name' => 'Système'
-        ]);
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     public function badge(): BelongsTo 
@@ -147,12 +143,13 @@ class Visite extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSEURS (Calculs et Affichage)
+    | ACCESSEURS (Formatting pour la Vue)
     |--------------------------------------------------------------------------
     */
 
     /**
-     * Calcule le temps passé dans les locaux
+     * Calcule la durée de présence
+     * Usage : $visite->duree_formatee
      */
     protected function dureeFormatee(): Attribute
     {
@@ -163,20 +160,17 @@ class Visite extends Model
                 $debut = $this->heure_entree;
                 $fin = $this->heure_sortie ?? now();
                 
-                // On s'assure que ce sont des objets Carbon
-                $debut = is_string($debut) ? Carbon::parse($debut) : $debut;
-                $fin = is_string($fin) ? Carbon::parse($fin) : $fin;
-                
                 $diff = $debut->diff($fin);
 
-                if ($diff->h > 0) return "{$diff->h}h {$diff->i}m";
-                return "{$diff->i}m";
+                if ($diff->h > 0) return $diff->format('%hh %im');
+                return $diff->format('%im');
             }
         );
     }
 
     /**
      * Retourne le badge HTML du statut
+     * Usage : {!! $visite->status_badge !!}
      */
     protected function statusBadge(): Attribute
     {
@@ -185,13 +179,13 @@ class Visite extends Model
                 $config = [
                     self::STATUT_EN_COURS => ['class' => 'bg-warning text-dark', 'label' => 'En cours'],
                     self::STATUT_TERMINE  => ['class' => 'bg-success', 'label' => 'Terminée'],
-                    self::STATUT_ANNULEE  => ['class' => 'bg-danger', 'label' => 'Annulée'],
+                    self::STATUT_ANNULE   => ['class' => 'bg-danger', 'label' => 'Annulée'],
                 ];
                 
                 $current = $config[$this->statut] ?? ['class' => 'bg-secondary', 'label' => $this->statut];
 
                 return sprintf(
-                    '<span class="badge %s px-3 rounded-pill shadow-sm">%s</span>',
+                    '<span class="badge %s px-3 rounded-pill shadow-sm text-uppercase" style="font-size: 0.75rem;">%s</span>',
                     $current['class'],
                     $current['label']
                 );

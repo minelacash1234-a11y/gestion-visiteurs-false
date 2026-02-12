@@ -3,37 +3,72 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Pagination\Paginator; 
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Schema;
-use Carbon\Carbon;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
+
+// Modèles
+use App\Models\User;
+use App\Models\Visiteur;
+use App\Models\RendezVous;
+use App\Models\Alerte;
+
+// Observers
+use App\Observers\AuditObserver;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
-        // 1. Correction de la pagination : Utilise Bootstrap 5 au lieu de Tailwind
-        // Cela résout les problèmes d'affichage des boutons de navigation
+        // 1. CONFIGURATION NGROK & SIGNATURE (Résout l'erreur 403 Invalid Signature)
+        if (!empty(config('app.url'))) {
+            // Force l'URL racine pour que les signatures correspondent à l'adresse Ngrok
+            URL::forceRootUrl(config('app.url'));
+            
+            // Force le protocole HTTPS si l'URL commence par https
+            if (str_starts_with(config('app.url'), 'https')) {
+                URL::forceScheme('https');
+            }
+        }
+
+        // 2. CONFIGURATION DE LA PAGINATION
         Paginator::useBootstrapFive();
 
-        // 2. Configuration de la langue et du fuseau horaire
-        // Indispensable pour l'affichage des dates dans les rapports (ex: "Il y a 2 minutes")
-        config(['app.locale' => 'fr']);
-        Carbon::setLocale('fr');
-        date_default_timezone_set('Africa/Abidjan'); // Ajustez selon votre zone (ex: 'Europe/Paris')
+        // 3. SÉCURITÉ & AUTORISATIONS
+        Gate::define('admin-only', function (User $user) {
+            return $user->role === 'admin';
+        });
 
-        // 3. Sécurité pour les longueurs de chaînes SQL
-        // Évite les erreurs "Index column size too large" sur d'anciennes versions de MySQL/MariaDB
-        Schema::defaultStringLength(191);
+        // 4. ENREGISTREMENT DES OBSERVERS
+        if (class_exists(AuditObserver::class)) {
+            Visiteur::observe(AuditObserver::class);
+            RendezVous::observe(AuditObserver::class);
+            Alerte::observe(AuditObserver::class);
+        }
+
+        // 5. PARTAGE GLOBAL DU COMPTEUR D'ALERTES (Sidebar FCPB)
+        View::composer('layouts.principal', function ($view) {
+            $alertesCount = 0;
+            try {
+                if (Schema::hasTable('alertes')) {
+                    $alertesCount = Alerte::whereIn('statut', ['actif', 'en_cours'])->count();
+                }
+            } catch (\Exception $e) {
+                $alertesCount = 0;
+            }
+            $view->with('alertes_count', $alertesCount);
+        });
+
+        // 6. PARAMÉTRAGE DE LA LOCALE
+        config(['app.locale' => 'fr']);
+        setlocale(LC_TIME, 'fr_FR.utf8');
+        \Carbon\Carbon::setLocale('fr');
     }
 }

@@ -12,9 +12,9 @@
 
             <form action="{{ route('rendez_vous.checkin', $rdv->id) }}" method="POST">
                 @csrf
-                {{-- Note: method('POST') est redondant avec method="POST" au-dessus, mais sans danger --}}
                 
                 <div class="modal-body p-4 text-center">
+                    {{-- Section Profil Visiteur --}}
                     <div class="mb-4">
                         <div class="avatar-lg mx-auto bg-light rounded-circle d-flex align-items-center justify-content-center mb-3" 
                              style="width: 90px; height: 90px; border: 3px solid #198754; overflow: hidden;">
@@ -27,48 +27,56 @@
                             @endif
                         </div>
                         <h4 class="fw-bold text-dark mb-1">
-                            {{ $rdv->visiteur->nom_complet ?? (($rdv->visiteur->nom ?? '') . ' ' . ($rdv->visiteur->prenom ?? '')) }}
+                            {{ $rdv->visiteur->nom ?? 'Visiteur' }} {{ $rdv->visiteur->prenom ?? '' }}
                         </h4>
                         
-                        {{-- CORRECTION ICI : On affiche directement $rdv->hote s'il s'agit de texte --}}
                         <span class="badge bg-light text-muted border px-3">
-                            En attente pour : {{ is_object($rdv->hote) ? $rdv->hote->name : $rdv->hote }}
+                            <i class="bi bi-person-fill me-1"></i> Hôte : {{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'Non spécifié' }}
                         </span>
                     </div>
 
+                    {{-- Horaires --}}
                     <div class="card bg-light border-0 rounded-4 mb-4">
                         <div class="card-body p-3">
                             <div class="row g-0">
                                 <div class="col-6 border-end">
-                                    <small class="text-muted d-block">Heure prévue</small>
+                                    <small class="text-muted d-block text-uppercase" style="font-size: 0.7rem;">Heure prévue</small>
                                     <span class="fw-bold fs-5 text-dark">
                                         {{ is_string($rdv->heure_debut) ? substr($rdv->heure_debut, 0, 5) : ($rdv->heure_debut ? $rdv->heure_debut->format('H:i') : '--:--') }}
                                     </span>
                                 </div>
                                 <div class="col-6">
-                                    <small class="text-muted d-block">Heure d'arrivée</small>
+                                    <small class="text-muted d-block text-uppercase" style="font-size: 0.7rem;">Heure d'arrivée</small>
                                     <span class="fw-bold fs-5 text-success">{{ now()->format('H:i') }}</span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
+                    {{-- Champs de saisie --}}
                     <div class="text-start">
                         <div class="mb-3">
-                            <label class="form-label fw-bold small text-muted">Pièce d'identité présentée (Optionnel)</label>
-                            <select name="type_piece" class="form-select rounded-3">
-                                <option value="">Non spécifié</option>
-                                <option value="CNI">Carte d'Identité (CNI)</option>
-                                <option value="Passeport">Passeport</option>
-                                <option value="Permis">Permis de conduire</option>
+                            <label class="form-label fw-bold small text-muted">Attribuer un badge (Obligatoire)</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-upc-scan text-muted"></i></span>
+                                <input type="text" name="badge_numero" class="form-control border-start-0 rounded-end-3" placeholder="Scanner ou saisir le n°" required autofocus>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted">Pièce d'identité présentée</label>
+                            <select name="type_piece" class="form-select rounded-3 shadow-none">
+                                <option value="">Choisir...</option>
+                                <option value="CNI" {{ ($rdv->visiteur->type_piece ?? '') == 'CNI' ? 'selected' : '' }}>Carte d'Identité (CNI)</option>
+                                <option value="Passeport" {{ ($rdv->visiteur->type_piece ?? '') == 'Passeport' ? 'selected' : '' }}>Passeport</option>
+                                <option value="Permis" {{ ($rdv->visiteur->type_piece ?? '') == 'Permis' ? 'selected' : '' }}>Permis de conduire</option>
                             </select>
                         </div>
                         
-                        <div class="form-check form-switch p-3 bg-light rounded-3">
-                            {{-- Correction : L'input doit être avant le label pour le style switch Bootstrap --}}
-                            <input class="form-check-input ms-0 me-2" type="checkbox" id="printBadge{{ $rdv->id }}" name="print_badge" checked>
-                            <label class="form-check-label fw-bold text-dark" for="printBadge{{ $rdv->id }}">
-                                <i class="bi bi-printer me-1"></i> Imprimer le badge d'accès
+                        <div class="form-check form-switch p-3 bg-light rounded-3 d-flex align-items-center">
+                            <input class="form-check-input ms-0 me-3" type="checkbox" id="printBadge{{ $rdv->id }}" name="print_badge" checked style="cursor: pointer;">
+                            <label class="form-check-label fw-bold text-dark" for="printBadge{{ $rdv->id }}" style="cursor: pointer;">
+                                <i class="bi bi-printer-fill me-1 text-primary"></i> Imprimer le badge d'accès
                             </label>
                         </div>
                     </div>

@@ -5,7 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 
 class RendezVous extends Model
@@ -14,119 +15,171 @@ class RendezVous extends Model
 
     protected $table = 'rendez_vous';
 
-    // 1. Constantes de Statut
-    const STATUT_ATTENTE  = 'en_attente'; 
-    const STATUT_CONFIRME = 'confirme';   
-    const STATUT_EN_COURS = 'en_cours';  
-    const STATUT_REFUSE   = 'refuse';    
-    const STATUT_ANNULE   = 'annule';    
-    const STATUT_TERMINE  = 'termine';   
+    // 1. Constantes de Statut (Mise à jour avec REPROGRAMME)
+    const STATUT_ATTENTE     = 'en_attente'; 
+    const STATUT_CONFIRME    = 'confirme';   
+    const STATUT_EN_COURS    = 'en_cours';  
+    const STATUT_REFUSE      = 'refuse';    
+    const STATUT_ANNULE      = 'annule';    
+    const STATUT_TERMINE     = 'termine';   
+    const STATUT_REPROGRAMME = 'reprogramme'; // Ajouté pour la gestion des reports
 
     /**
-     * 2. Attributs assignables en masse (Fillable)
-     * J'ai ajouté 'localisations' et 'hote_objet' au cas où vous utiliseriez ces noms 
-     * dans d'autres formulaires, pour éviter les blocages.
+     * 2. Attributs assignables en masse
      */
     protected $fillable = [
         'visiteur_id',
+        'agent_id',       
         'nom_hote',
         'email_hote',
         'objet',
-        'date_prevue',
+        'notes',
+        'type_rdv',
         'date_rendez_vous',
         'heure_debut',
+        'heure_fin',
         'priorite',
-        'batiment',
-        'salle_bureau',
-        'notes',
         'statut',
-        'badge_numero', 
+        'site',
+        'batiment',
+        'etage',
+        'salle_bureau',
+        'lieu', // Assurez-vous que ce champ existe en base
         'date_entree',
-        'qr_code_path' 
+        'date_sortie',
+        'badge_id',           
+        'badge_numero',       
+        'qr_code_token',
+        'qr_code_path',
+        'created_by'
     ];
 
     /**
      * 3. Casts d'attributs
      */
     protected $casts = [
-        'date_prevue' => 'date',
         'date_rendez_vous' => 'date',
-        'date_entree' => 'datetime',
-        'heure_debut' => 'string',
+        'date_entree'      => 'datetime',
+        'date_sortie'      => 'datetime',
     ];
 
     /**
-     * 4. Boot method - CRITIQUE POUR L'ENREGISTREMENT
+     * 4. Boot method
      */
     protected static function boot()
     {
         parent::boot();
 
-        // Utilisation de 'saving' au lieu de 'creating' pour couvrir les mises à jour aussi
-        static::saving(function ($model) {
-            // Synchronisation forcée des dates pour éviter les erreurs SQL NOT NULL
-            $dateValue = $model->date_prevue ?? $model->date_rendez_vous ?? now();
-            
-            if (!$model->date_prevue) {
-                $model->date_prevue = $dateValue;
-            }
-            if (!$model->date_rendez_vous) {
-                $model->date_rendez_vous = $dateValue;
-            }
-            
-            // Définit le statut par défaut s'il est absent
-            if (empty($model->statut)) {
-                $model->statut = self::STATUT_ATTENTE;
+        static::creating(function ($model) {
+            // Génération du Token QR Code unique
+            if (empty($model->qr_code_token)) {
+                $model->qr_code_token = (string) Str::uuid();
             }
 
-            // Nettoyage automatique des priorités (optionnel mais recommandé)
-            if (!$model->priorite) {
-                $model->priorite = 'Normale';
+            // Utilisateur créateur
+            if (auth()->check() && empty($model->created_by)) {
+                $model->created_by = auth()->id();
             }
+        });
+
+        static::saving(function ($model) {
+            // Remplissage automatique de l'Hôte via l'Agent
+            if ($model->agent_id && (empty($model->nom_hote) || empty($model->email_hote))) {
+                $agent = $model->agent ?: \App\Models\Agent::find($model->agent_id);
+                if ($agent) {
+                    $model->nom_hote = $agent->nom_complet ?? $agent->nom;
+                    $model->email_hote = $agent->email;
+                }
+            }
+
+            // Valeurs par défaut
+            $model->statut = $model->statut ?? self::STATUT_ATTENTE;
+            $model->priorite = $model->priorite ?? 'Normale';
         });
     }
 
-    // --- RELATIONS ---
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONS
+    |--------------------------------------------------------------------------
+    */
 
     public function visiteur(): BelongsTo
     {
-        // On s'assure que la relation pointe bien vers la classe Visiteur
         return $this->belongsTo(Visiteur::class, 'visiteur_id');
     }
 
-    public function visite(): HasOne
+    public function agent(): BelongsTo
     {
-        return $this->hasOne(Visite::class, 'rendez_vous_id');
+        return $this->belongsTo(Agent::class, 'agent_id');
     }
 
-    // --- ACCESSEURS (Pour l'affichage dans vos tableaux) ---
+    public function badge(): BelongsTo
+    {
+        return $this->belongsTo(Badge::class, 'badge_id');
+    }
+
+    public function createur(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACCESSEURS (Getters)
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Accesseur pour le Lieu Unique (évite les cases vides dans la vue)
+     */
+    public function getLocalisationCompleteAttribute(): string
+    {
+        return $this->lieu ?: ($this->batiment ?: 'Non spécifié');
+    }
+
+    public function getNumeroDuBadgeAttribute(): string
+    {
+        return $this->badge ? $this->badge->code_badge : ($this->badge_numero ?? 'N/A');
+    }
+
+    public function getNomCompletVisiteurAttribute(): string
+    {
+        if (!$this->visiteur) return "Visiteur Inconnu";
+        return "{$this->visiteur->prenom} " . strtoupper($this->visiteur->nom);
+    }
 
     public function getDateFormateeAttribute(): string
     {
-        $date = $this->date_prevue ?? $this->date_rendez_vous;
-        return $date ? $date->format('d/m/Y') : 'N/A';
+        return $this->date_rendez_vous ? $this->date_rendez_vous->translatedFormat('d F Y') : 'N/A';
     }
 
-    public function getPrioriteBadgeAttribute(): string
+    public function getStatutBadgeAttribute(): string
     {
-        return match($this->priorite) {
-            'Très urgente' => 'bg-danger',
-            'Urgente'      => 'bg-warning',
-            'Normale'      => 'bg-info',
-            default        => 'bg-secondary',
+        return match($this->statut) {
+            self::STATUT_ATTENTE     => 'badge bg-secondary',
+            self::STATUT_CONFIRME    => 'badge bg-primary',
+            self::STATUT_REPROGRAMME => 'badge bg-success', // Vert pour reprogrammé
+            self::STATUT_EN_COURS    => 'badge bg-warning text-dark',
+            self::STATUT_TERMINE     => 'badge bg-secondary',
+            self::STATUT_REFUSE, 
+            self::STATUT_ANNULE      => 'badge bg-danger',
+            default                  => 'badge bg-dark',
         };
     }
 
-    // --- SCOPES ---
+    /*
+    |--------------------------------------------------------------------------
+    | SCOPES
+    |--------------------------------------------------------------------------
+    */
 
-    public function scopeDuJour($query)
+    public function scopeDuJour(Builder $query): Builder
     {
-        $aujourdhui = Carbon::today();
-        return $query->whereDate('date_prevue', $aujourdhui)
-                     ->orWhereDate('date_rendez_vous', $aujourdhui);
+        return $query->whereDate('date_rendez_vous', Carbon::today());
     }
 
-    public function scopeEnAttente($query)
+    public function scopeEnAttente(Builder $query): Builder
     {
         return $query->where('statut', self::STATUT_ATTENTE);
     }

@@ -14,29 +14,36 @@ return new class extends Migration
         Schema::create('alertes', function (Blueprint $table) {
             $table->id();
             
-            // Relation avec la visite concernée (clé étrangère)
-            $table->foreignId('visite_id')
-                  ->constrained('visites')
-                  ->onDelete('cascade');
-            
-            // Informations sur l'incident
-            $table->string('type'); // ex: 'Depassement_Temps', 'Intrusion', 'Badge_Perdu'
-            $table->string('priorite')->default('moyen'); // 'faible', 'moyen', 'critique'
-            $table->text('message'); // Description textuelle de l'alerte
-            $table->string('statut')->default('active'); // 'active', 'resolue', 'ignoree'
-            
-            // Traçabilité de l'intervention (Audit Trail)
-            $table->text('commentaire_action')->nullable(); // Ce que l'agent a fait
-            $table->foreignId('resolu_par')
+            // Traçabilité : Qui a créé l'alerte
+            $table->foreignId('user_id')
                   ->nullable()
                   ->constrained('users')
                   ->onDelete('set null');
-            $table->timestamp('date_resolution')->nullable();
+
+            // Localisation : Où se passe l'incident
+            $table->foreignId('salle_id')
+                  ->nullable()
+                  ->constrained('salles')
+                  ->onDelete('set null');
+
+            // Contenu
+            $table->string('titre', 150);
+            $table->text('description');
+
+            // Catégorisation avec valeurs par défaut
+            $table->enum('type', ['travaux', 'maintenance', 'danger_modere', 'exercice'])
+                  ->default('maintenance');
+            
+            $table->enum('priorite', ['basse', 'moyenne', 'haute'])
+                  ->default('moyenne');
+            
+            $table->enum('statut', ['actif', 'resolu', 'ignore'])
+                  ->default('actif');
+
+            // Indexation pour les performances de recherche
+            $table->index(['statut', 'priorite']);
             
             $table->timestamps();
-
-            // Indexation pour des recherches ultra-rapides sur le tableau de bord
-            $table->index(['statut', 'priorite']);
         });
     }
 

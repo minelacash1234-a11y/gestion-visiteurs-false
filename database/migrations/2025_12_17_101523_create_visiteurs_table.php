@@ -14,33 +14,38 @@ return new class extends Migration
         Schema::create('visiteurs', function (Blueprint $table) {
             $table->id();
             
-            // Informations Identité
-            $table->string('nom')->index(); // Index pour la recherche
+            // 1. Informations Identité
+            $table->string('nom')->index(); 
             $table->string('prenom')->index();
             $table->string('sexe', 10)->nullable();
-            $table->string('photo')->nullable(); // Stockera le chemin du fichier
+            $table->string('photo')->nullable(); 
             $table->date('date_naissance')->nullable();
             $table->string('nationalite')->nullable();
-            $table->string('signature')->nullable(); // Renommé pour correspondre au Model
+            $table->text('signature')->nullable(); // Changé en text car une signature Base64 est longue
             
-            // Contacts
-            $table->string('telephone')->unique()->nullable();
-            $table->string('email')->unique()->nullable();
+            // 2. Contacts
+            // On retire unique() sur le téléphone/email pour les tests ou on accepte le null
+            $table->string('telephone')->nullable()->index(); 
+            $table->string('email')->nullable()->index();
             
-            // Professionnel
-            $table->string('type')->default('externe'); // Plus flexible que enum pour les futurs types
+            // 3. Professionnel
+            // Correction CRITIQUE : Ajout d'une valeur par défaut pour éviter l'erreur Tinker
+            $table->string('type')->default('Physique'); 
             $table->string('entreprise')->nullable()->index();
             $table->string('fonction')->nullable();
             
-            // Pièce d'identité
-            $table->string('type_piece'); // CNI, Passeport, Permis, etc.
-            $table->string('numero_piece')->unique();
+            // 4. Pièce d'identité
+            // Rendus nullable() pour permettre la création d'un visiteur rapide sans pièce
+            $table->string('type_piece')->nullable(); 
+            $table->string('numero_piece')->nullable()->index();
             $table->date('date_expiration_piece')->nullable();
             $table->string('photo_piece')->nullable();
             
-            // État et Système
-            $table->enum('statut', ['actif', 'inactif', 'blacklisté'])->default('actif');
-            $table->softDeletes(); // Suppression logique
+            // 5. État et Système
+            // Utilisation d'un string simple ou enum avec valeur par défaut
+            $table->string('statut')->default('actif')->index(); 
+            
+            $table->softDeletes(); 
             $table->timestamps();
         });
     }

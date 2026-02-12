@@ -6,10 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\Salle;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Mail, Storage, Log, DB};
 use Illuminate\Support\Str;
 use App\Mail\WelcomeAgentMail;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -49,59 +46,68 @@ class AgentController extends Controller
             'statut'      => 'required|in:Actif,Inactif',
         ]);
 
-        return DB::transaction(function () use ($request, $validated) {
-            // Génération du Matricule (FCPB-26-001)
-            $year = date('y');
-            $lastAgent = Agent::where('matricule', 'like', "FCPB-$year-%")->latest('id')->first();
-            $nextNumber = 1;
+        try {
+            return DB::transaction(function () use ($request, $validated) {
+                // Génération automatique du matricule FCPB-YY-XXX
+                $year = date('y');
+                $lastAgent = Agent::where('matricule', 'like', "FCPB-$year-%")->latest('id')->first();
+                $nextNumber = 1;
 
-            if ($lastAgent && preg_match('/-(\d+)$/', $lastAgent->matricule, $matches)) {
-                $nextNumber = (int)$matches[1] + 1;
-            }
-
-            $validated['matricule'] = "FCPB-$year-" . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
-            $validated['disponible'] = true;
-            $validated['email'] = $request->filled('email') ? Str::lower($request->email) : null;
-
-            if ($request->hasFile('photo')) {
-                $validated['photo'] = $request->file('photo')->store('agents/photos', 'public');
-            }
-
-            $agent = Agent::create($validated);
-
-            // Notification Mail
-            if ($agent->email) {
-                try {
-                    $tempPassword = Str::random(10);
-                    Mail::to($agent->email)->send(new WelcomeAgentMail($agent, $tempPassword));
-                } catch (\Exception $e) {
-                    Log::error("Échec email agent {$agent->id}: " . $e->getMessage());
+                if ($lastAgent && preg_match('/-(\d+)$/', $lastAgent->matricule, $matches)) {
+                    $nextNumber = (int)$matches[1] + 1;
                 }
-            }
 
-            if ($request->ajax()) {
-                return response()->json([
-                    'status' => 'success', 
-                    'message' => "L'agent {$agent->nom_complet} a été créé avec succès.",
-                    'agent' => $agent
-                ]);
-            }
+                $validated['matricule'] = "FCPB-$year-" . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+                $validated['disponible'] = true;
+                $validated['email'] = $request->filled('email') ? Str::lower($request->email) : null;
 
-            return redirect()->route('agents.index')
-                ->with('success', "L'agent <b>{$agent->nom_complet}</b> a été créé.");
-        });
+                if ($request->hasFile('photo')) {
+                    $validated['photo'] = $request->file('photo')->store('agents/photos', 'public');
+                }
+
+                $agent = Agent::create($validated);
+
+                // Notification Mail sécurisée
+                if ($agent->email) {
+                    try {
+                        $tempPassword = Str::random(10);
+                        Mail::to($agent->email)->send(new WelcomeAgentMail($agent, $tempPassword));
+                    } catch (\Exception $e) {
+                        Log::warning("Email non envoyé à l'agent {$agent->id}: " . $e->getMessage());
+                    }
+                }
+
+                if ($request->ajax()) {
+                    return response()->json([
+                        'status' => 'success', 
+                        'message' => "L'agent {$agent->nom_complet} a été créé.",
+                        'agent' => $agent
+                    ]);
+                }
+
+                return redirect()->route('agents.index')->with('success', "Agent créé avec succès.");
+            });
+        } catch (\Exception $e) {
+            Log::error("Erreur store agent: " . $e->getMessage());
+            return back()->withInput()->with('error', "Une erreur technique est survenue.");
+        }
     }
 
     /**
-     * 3. Détails d'un agent (Pour l'action "Voir")
+     * 3. Détails d'un agent (Remplissage automatique du RDV)
      */
-    public function show(Agent $agent)
+    public function getDetails(Agent $agent)
     {
+        // On charge explicitement la salle pour avoir le bâtiment et le nom du bureau
         $agent->load('salle');
-        if (request()->ajax()) {
-            return response()->json($agent);
-        }
-        return view('administration.agents.show', compact('agent'));
+
+        return response()->json([
+            'status'   => 'success',
+            'email'    => $agent->email,
+            'fonction' => $agent->fonction,
+            'bureau'   => $agent->salle->nom ?? 'N/A',
+            'batiment' => $agent->salle->batiment ?? 'Siège', 
+        ]);
     }
 
     /**
@@ -129,87 +135,81 @@ class AgentController extends Controller
 
         $agent->update($validated);
 
-        if ($request->ajax()) {
-            return response()->json(['status' => 'success', 'message' => "Le profil de l'agent a été mis à jour."]);
-        }
-
-        return redirect()->route('agents.index')->with('success', "Profil mis à jour.");
+        return $request->ajax() 
+            ? response()->json(['status' => 'success', 'message' => "Profil mis à jour."])
+            : redirect()->route('agents.index')->with('success', "Mise à jour réussie.");
     }
 
     /**
-     * 5. Badge PDF - Format CR80 optimisé.
+     * 5. Badge PDF (Optimisé avec Base64 pour éviter les problèmes de rendu PDF)
      */
     public function imprimerBadge($id)
     {
         $agent = Agent::with('salle')->findOrFail($id);
         
-        $photoBase64 = null;
-        if ($agent->photo && Storage::disk('public')->exists($agent->photo)) {
-            $photoPath = storage_path('app/public/' . $agent->photo);
-        } else {
-            $photoPath = public_path('img/default-avatar.png');
-        }
+        // Gestion de la photo
+        $photoPath = ($agent->photo && Storage::disk('public')->exists($agent->photo))
+            ? storage_path('app/public/' . $agent->photo)
+            : public_path('img/default-avatar.png');
 
-        if (file_exists($photoPath)) {
-            $photoData = file_get_contents($photoPath);
-            $photoBase64 = 'data:image/' . pathinfo($photoPath, PATHINFO_EXTENSION) . ';base64,' . base64_encode($photoData);
-        }
+        $photoBase64 = file_exists($photoPath) 
+            ? 'data:image/' . pathinfo($photoPath, PATHINFO_EXTENSION) . ';base64,' . base64_encode(file_get_contents($photoPath)) 
+            : null;
 
+        // Gestion du logo
         $logoPath = public_path('img/logo-fcpb.png'); 
         $logoBase64 = file_exists($logoPath) 
             ? 'data:image/' . pathinfo($logoPath, PATHINFO_EXTENSION) . ';base64,' . base64_encode(file_get_contents($logoPath)) 
             : null;
 
-        $data = ['agent' => $agent, 'logo' => $logoBase64, 'photo' => $photoBase64];
+        $pdf = Pdf::loadView('administration.agents.badge_pdf', [
+            'agent' => $agent, 
+            'logo'  => $logoBase64, 
+            'photo' => $photoBase64
+        ]);
 
-        // Hauteur 152.0 pour éviter la page blanche sur DomPDF
-        return Pdf::loadView('administration.agents.badge_pdf', $data)
-            ->setPaper([0, 0, 243.78, 152.0], 'portrait') 
-            ->setWarnings(false)
-            ->stream("Badge_{$agent->matricule}.pdf");
+        return $pdf->setPaper([0, 0, 243.78, 152.0], 'portrait') // Format badge standard
+                   ->stream("Badge_{$agent->matricule}.pdf");
     }
 
     /**
-     * 6. Recherche Select2.
+     * 6. Recherche AJAX (TomSelect compatible)
      */
     public function search(Request $request)
     {
-        $term = $request->q;
-        $results = Agent::where('nom_complet', 'like', "%$term%")
+        $term = $request->query('q');
+
+        $agents = Agent::where('nom_complet', 'like', "%{$term}%")
             ->where('statut', 'Actif')
-            ->with('salle')
-            ->get()
-            ->map(fn($agent) => [
-                'id'       => $agent->id,
-                'text'     => "{$agent->nom_complet} ({$agent->fonction})",
-                'salle_id' => $agent->salle_id,
-                'bureau'   => $agent->salle->nom ?? 'N/A'
-            ]);
+            ->limit(10)
+            ->get();
+
+        $results = $agents->map(fn($agent) => [
+            'id'   => $agent->id,
+            'text' => $agent->nom_complet . " (" . $agent->fonction . ")"
+        ]);
 
         return response()->json(['results' => $results]);
     }
 
     /**
-     * 7. Suppression sécurisée.
+     * 7. Suppression avec vérification d'intégrité
      */
     public function destroy(Agent $agent)
     {
-        try {
-            if ($agent->visites()->exists()) {
-                return response()->json([
-                    'status'  => 'error', 
-                    'message' => 'Impossible de supprimer : cet agent est lié à des visites.'
-                ], 422);
-            }
-
-            if ($agent->photo) {
-                Storage::disk('public')->delete($agent->photo);
-            }
-            
-            $agent->delete();
-            return response()->json(['status' => 'success', 'message' => 'Agent supprimé définitivement.']);
-        } catch (\Exception $e) {
-            return response()->json(['status' => 'error', 'message' => 'Erreur technique : ' . $e->getMessage()], 500);
+        // Empêcher la suppression si l'agent a déjà reçu des gens (intégrité des rapports)
+        if ($agent->visites()->exists()) {
+            return response()->json([
+                'status'  => 'error', 
+                'message' => 'Action impossible : cet agent possède un historique de visites.'
+            ], 422);
         }
+
+        if ($agent->photo) {
+            Storage::disk('public')->delete($agent->photo);
+        }
+        
+        $agent->delete();
+        return response()->json(['status' => 'success', 'message' => 'Agent supprimé.']);
     }
 }

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <style>
-        /* Format CR80 strict (86mm x 54mm) */
+        /* Format CR80 strict (86mm x 54mm) pour dompdf */
         @page { 
             size: 8.6cm 5.4cm; 
             margin: 0; 
@@ -17,12 +17,11 @@
             overflow: hidden; 
             background: #fff;
             font-family: 'Helvetica', 'Arial', sans-serif;
-            -webkit-print-color-adjust: exact;
         }
 
         .badge-card {
             width: 8.6cm;
-            height: 5.3cm; /* Un peu moins que 5.4 pour éviter la page blanche */
+            height: 5.4cm;
             position: relative;
             overflow: hidden;
             border: 0.1pt solid #1a7d32;
@@ -40,7 +39,7 @@
         .logo-container {
             position: absolute;
             top: 0.1cm;
-            left: 0.3cm;
+            left: 0.2cm;
             width: 0.9cm;
             height: 0.9cm;
             background: #fff;
@@ -49,30 +48,30 @@
         }
 
         .logo-container img {
-            width: 85%;
-            height: 85%;
-            margin-top: 7.5%;
+            width: 90%;
+            height: 90%;
+            margin-top: 5%;
             object-fit: contain;
         }
 
         .header-text {
-            padding-left: 1.4cm;
+            padding-left: 1.3cm;
             line-height: 1.1cm;
             color: white;
-            font-size: 11px;
+            font-size: 10px; /* Réduit légèrement pour éviter le débordement */
             font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 0.8px;
+            letter-spacing: 0.5px;
         }
 
         /* Photo de l'agent */
         .photo-area {
             position: absolute;
             top: 1.3cm;
-            left: 0.4cm;
+            left: 0.3cm;
             width: 2.3cm;
             height: 2.9cm;
-            border: 1pt solid #1a7d32;
+            border: 0.5pt solid #1a7d32;
             background: #f0f0f0;
             overflow: hidden;
         }
@@ -87,49 +86,47 @@
         .details {
             position: absolute;
             top: 1.25cm;
-            left: 3.0cm;
-            right: 0.3cm;
+            left: 2.8cm;
+            right: 0.2cm;
         }
 
         .nom-agent {
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: bold;
             color: #1a7d32;
             margin-bottom: 1px;
             text-transform: uppercase;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            display: block;
         }
 
         .fonction-agent {
-            font-size: 8.5px;
+            font-size: 8px;
             color: #333;
             font-weight: bold;
-            margin-bottom: 5px;
-            border-bottom: 1.5pt solid #ffcc00;
+            margin-bottom: 4px;
+            border-bottom: 1pt solid #ffcc00;
             padding-bottom: 2px;
             text-transform: capitalize;
         }
 
         .info-row {
-            font-size: 8px;
-            margin-bottom: 3px;
-            line-height: 1.1;
+            font-size: 7.5px;
+            margin-bottom: 2px;
+            line-height: 1.2;
         }
 
         .label {
             font-weight: bold;
             color: #1a7d32;
-            width: 1.3cm;
+            width: 1.2cm;
             display: inline-block;
         }
 
         .matricule-badge {
             background: #1a7d32;
             color: #ffffff;
-            padding: 1px 4px;
-            font-size: 8px;
+            padding: 1px 3px;
+            font-size: 7.5px;
             font-weight: bold;
             border-radius: 2px;
         }
@@ -142,12 +139,23 @@
             height: 0.5cm;
             background: #f4f4f4;
             color: #1a7d32;
-            font-size: 7px;
+            font-size: 6.5px;
             text-align: center;
             line-height: 0.5cm;
             font-weight: bold;
             text-transform: uppercase;
             border-top: 0.5pt solid #ccc;
+        }
+
+        /* Élément décoratif */
+        .decoration {
+            position: absolute;
+            bottom: 0.5cm;
+            right: -0.5cm;
+            width: 2cm;
+            height: 2cm;
+            background: rgba(26, 125, 50, 0.05);
+            border-radius: 50%;
         }
     </style>
 </head>
@@ -166,15 +174,17 @@
             @if($photo)
                 <img src="{{ $photo }}" alt="Agent">
             @else
-                <div style="text-align: center; margin-top: 45%; font-size: 6px; color: #999;">PHOTO</div>
+                <div style="text-align: center; padding-top: 1.2cm; font-size: 7px; color: #999;">PAS DE<br>PHOTO</div>
             @endif
         </div>
+
+        <div class="decoration"></div>
 
         <div class="details">
             <div class="nom-agent">{{ $agent->nom_complet }}</div>
             <div class="fonction-agent">{{ $agent->fonction }}</div>
             
-            <div class="info-row" style="margin-top: 5px;">
+            <div class="info-row" style="margin-top: 4px;">
                 <span class="label">Matricule:</span>
                 <span class="matricule-badge">{{ $agent->matricule }}</span>
             </div>
@@ -186,12 +196,12 @@
             
             <div class="info-row">
                 <span class="label">Tél:</span>
-                <span>{{ $agent->telephone }}</span>
+                <span style="color: #333;">{{ $agent->telephone }}</span>
             </div>
 
             <div class="info-row">
                 <span class="label">Email:</span>
-                <span style="font-size: 7px; color: #555;">{{ Str::limit($agent->email ?? 'N/A', 25) }}</span>
+                <span style="font-size: 6.5px; color: #555;">{{ Str::limit($agent->email ?? 'N/A', 28) }}</span>
             </div>
         </div>
 

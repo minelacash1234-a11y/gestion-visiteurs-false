@@ -39,6 +39,25 @@ class Agent extends Model
         'user_id'    => 'integer',
     ];
 
+    /**
+     * LOGIQUE D'AUTO-GÉNÉRATION DU MATRICULE
+     */
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::creating(function ($agent) {
+            if (empty($agent->matricule)) {
+                $annee = date('Y');
+                // Récupère le dernier agent créé cette année pour incrémenter
+                $dernierAgent = self::whereYear('created_at', $annee)->latest()->first();
+                $nombre = $dernierAgent ? ((int) substr($dernierAgent->matricule, -4)) + 1 : 1;
+                
+                $agent->matricule = 'AG-' . $annee . '-' . str_pad($nombre, 4, '0', STR_PAD_LEFT);
+            }
+        });
+    }
+
     /*
     |--------------------------------------------------------------------------
     | RELATIONS
@@ -50,9 +69,16 @@ class Agent extends Model
         return $this->belongsTo(Salle::class, 'salle_id');
     }
 
+    // Relation avec les Rendez-vous (Table rendez_vous)
+    public function rendezVous(): HasMany
+    {
+        return $this->hasMany(RendezVous::class, 'agent_id');
+    }
+
+    // Relation avec les Visites (Si vous avez une table visites séparée)
     public function visites(): HasMany
     {
-        return $this->hasMany(Visite::class);
+        return $this->hasMany(Visite::class, 'agent_id');
     }
 
     public function user(): BelongsTo
@@ -68,7 +94,6 @@ class Agent extends Model
 
     public function scopeActifs($query)
     {
-        // On utilise des guillemets pour la valeur 'Actif'
         return $query->where('statut', 'Actif');
     }
 
@@ -94,7 +119,7 @@ class Agent extends Model
                 if ($this->photo && Storage::disk('public')->exists($this->photo)) {
                     return asset('storage/' . $this->photo);
                 }
-                return asset('img/default-avatar.png'); // Vérifiez que ce chemin existe
+                return asset('img/default-avatar.png'); 
             }
         );
     }

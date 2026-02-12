@@ -11,7 +11,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // C'est ici qu'on définit l'alias "admin"
+        // 1. CONFIGURATION NGROK (Crucial pour corriger l'erreur 403 / Invalid Signature)
+        // On demande à Laravel de faire confiance au tunnel Ngrok pour les en-têtes HTTPS
+        $middleware->trustProxies(at: '*');
+
+        // 2. ALIAS DES MIDDLEWARES
         $middleware->alias([
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
         ]);

@@ -13,6 +13,8 @@
             font-size: 11px;
             color: #333;
             line-height: 1.4;
+            margin: 0;
+            padding: 0;
         }
         /* En-tête */
         .header {
@@ -24,7 +26,7 @@
         .header table { width: 100%; border: none; border-collapse: collapse; }
         .header td { border: none; padding: 0; }
         .title {
-            font-size: 20px;
+            font-size: 18px;
             color: #084298;
             font-weight: bold;
             text-transform: uppercase;
@@ -36,35 +38,37 @@
             width: 100%;
             margin-bottom: 20px;
             border-collapse: collapse;
-            table-layout: fixed;
         }
         .summary-card {
-            background: #f8f9fa;
+            background-color: #f8f9fa;
             border: 1px solid #dee2e6;
-            padding: 10px;
+            padding: 8px;
             text-align: center;
+            width: 25%;
         }
-        .summary-card strong { font-size: 14px; color: #084298; display: block; margin-top: 4px; }
+        .summary-card strong { font-size: 13px; color: #084298; display: block; margin-top: 4px; }
 
         /* Tableau Principal */
-        table.main-table {
+        .main-table {
             width: 100%;
             border-collapse: collapse;
             margin-top: 10px;
+            table-layout: fixed; /* Améliore le rendu DomPDF */
         }
         th {
             background-color: #084298;
-            color: white;
-            padding: 10px;
+            color: #ffffff;
+            padding: 8px;
             text-align: left;
-            font-size: 10px;
+            font-size: 9px;
             text-transform: uppercase;
             border: 1px solid #06357a;
         }
         td {
-            padding: 8px;
+            padding: 6px;
             border: 1px solid #dee2e6;
-            vertical-align: top;
+            vertical-align: middle;
+            word-wrap: break-word;
         }
         .text-center { text-align: center; }
         .fw-bold { font-weight: bold; }
@@ -72,30 +76,30 @@
         /* Styles des listes d'agents */
         .agent-list {
             margin: 0;
-            padding-left: 15px;
-            font-size: 10px;
+            padding-left: 12px;
+            font-size: 9px;
             color: #444;
         }
-        .agent-list li { margin-bottom: 2px; }
+        .agent-list li { margin-bottom: 1px; }
 
         /* Badges de Statut */
         .badge {
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-size: 9px;
+            padding: 3px 6px;
+            border-radius: 3px;
+            font-size: 8px;
             font-weight: bold;
-            display: inline-block;
             text-transform: uppercase;
         }
-        .bg-success { background-color: #d1e7dd; color: #0f5132; }
-        .bg-danger { background-color: #f8d7da; color: #842029; }
-        .bg-warning { background-color: #fff3cd; color: #664d03; }
-        .bg-info { background-color: #cff4fc; color: #055160; }
+        /* Couleurs compatibles PDF (évitez le trop clair) */
+        .bg-success { background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
+        .bg-danger { background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+        .bg-warning { background-color: #fff3cd; color: #664d03; border: 1px solid #ffecb5; }
+        .bg-info { background-color: #cff4fc; color: #055160; border: 1px solid #b6effb; }
 
-        /* Footer & Pagination */
+        /* Footer */
         .footer {
             position: fixed;
-            bottom: -10px;
+            bottom: -0.5cm;
             left: 0;
             right: 0;
             text-align: center;
@@ -132,7 +136,8 @@
                 <strong>
                     @php 
                         $totalCap = $salles->sum('capacite');
-                        echo $totalCap > 0 ? round(($salles->sum('places_occupees') / $totalCap) * 100, 1) : 0;
+                        $totalOcc = $salles->sum('places_occupees');
+                        echo $totalCap > 0 ? round(($totalOcc / $totalCap) * 100, 1) : 0;
                     @endphp%
                 </strong>
             </td>
@@ -143,13 +148,13 @@
     <table class="main-table">
         <thead>
             <tr>
-                <th style="width: 30px;" class="text-center">N°</th>
-                <th style="width: 140px;">Nom de la Salle</th>
-                <th style="width: 100px;">Étage / Local.</th>
+                <th style="width: 25px;" class="text-center">N°</th>
+                <th style="width: 130px;">Nom de la Salle</th>
+                <th style="width: 90px;">Étage / Local.</th>
                 <th>Agents Affectés (Titulaires)</th>
-                <th style="width: 60px;" class="text-center">Capacité</th>
-                <th style="width: 60px;" class="text-center">Visiteurs</th>
-                <th style="width: 90px;" class="text-center">Statut</th>
+                <th style="width: 50px;" class="text-center">Capacité</th>
+                <th style="width: 50px;" class="text-center">Visiteurs</th>
+                <th style="width: 85px;" class="text-center">Statut</th>
             </tr>
         </thead>
         <tbody>
@@ -159,13 +164,15 @@
                 <td class="fw-bold">{{ $salle->nom }}</td>
                 <td>{{ $salle->etage }}</td>
                 <td>
-                    <ul class="agent-list">
-                        @forelse($salle->agents as $agent)
-                            <li>{{ $agent->nom_complet }}</li>
-                        @empty
-                            <li style="list-style: none; margin-left: -15px; color: #aaa;"><em>Aucun agent affecté</em></li>
-                        @endforelse
-                    </ul>
+                    @if($salle->agents->count() > 0)
+                        <ul class="agent-list">
+                            @foreach($salle->agents as $agent)
+                                <li>{{ $agent->nom }} {{ $agent->prenom }}</li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <span style="color: #aaa; font-style: italic; font-size: 9px;">Aucun agent affecté</span>
+                    @endif
                 </td>
                 <td class="text-center">{{ $salle->capacite }}</td>
                 <td class="text-center fw-bold" style="{{ $salle->places_occupees > 0 ? 'color: #084298;' : 'color: #ccc;' }}">
@@ -173,9 +180,11 @@
                 </td>
                 <td class="text-center">
                     @php
-                        $badgeClass = match($salle->statut) {
+                        // Normalisation du statut pour le match
+                        $statutNormalise = trim($salle->statut);
+                        $badgeClass = match($statutNormalise) {
                             'Libre' => 'bg-success',
-                            'Occupée' => 'bg-danger',
+                            'Occupée', 'Occupee' => 'bg-danger',
                             'Maintenance' => 'bg-warning',
                             'Partielle', 'Partiellement Occupée' => 'bg-info',
                             default => 'bg-info'
@@ -191,7 +200,7 @@
     </table>
 
     <div class="footer">
-        FCPB - Système de Gestion — Page <span class="page-number"></span> — Confidentiel
+        FCPB - Système de Gestion — Page <span class="page-number"></span> — Document Confidentiel
     </div>
 
 </body>

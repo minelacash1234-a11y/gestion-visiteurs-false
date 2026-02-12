@@ -36,13 +36,12 @@ class SalleController extends Controller
                 'maintenance'     => $statsRaw->maintenance ?? 0,
             ];
 
-            // Chargement avec eager loading pour éviter les requêtes en boucle dans la vue
+            // Eager loading pour éviter le problème N+1
             $salles = Salle::with(['agents'])
                 ->withCount('agents')
                 ->orderBy('nom', 'asc')
                 ->paginate(15);
 
-            // Note : Votre vue est dans gestion.salles.index selon le controller
             return view('gestion.salles.index', compact('stats', 'salles'));
 
         } catch (\Exception $e) {
@@ -56,18 +55,18 @@ class SalleController extends Controller
     }
 
     /**
-     * 2. Détails d'une salle, agents fixes et visiteurs.
+     * 2. Détails d'une salle.
      */
     public function show($id)
     {
         try {
-            // On récupère la salle avec ses agents et SEULEMENT les visites en cours
             $salle = Salle::with(['agents', 'visites' => function($q) {
                 $q->where('statut', 'en_cours')->with('visiteur');
             }])->findOrFail($id);
             
             return view('gestion.salles.show', compact('salle'));
         } catch (\Exception $e) {
+            // Correction : Utilisation de salles.index (nommé via ->names('salles') dans web.php)
             return redirect()->route('salles.index')->with('error', 'Salle introuvable.');
         }
     }
@@ -102,31 +101,31 @@ class SalleController extends Controller
 
     /**
      * 4. Exporter le répertoire complet en PDF.
-     * Nom du fichier vue : pdf_global.blade.php
      */
     public function exportGlobalPDF()
     {
-        // On récupère tout pour le rapport global
-        $salles = Salle::with('agents')->withCount('agents')->get();
-        $date = Carbon::now()->format('d/m/Y H:i');
+        try {
+            $salles = Salle::with('agents')->withCount('agents')->get();
+            $date = Carbon::now()->format('d/m/Y H:i');
 
-        // Correction du chemin de la vue (doit correspondre à resources/views/gestion/salles/pdf_global.blade.php)
-        $pdf = Pdf::loadView('gestion.salles.pdf_global', compact('salles', 'date'))
-                  ->setPaper('a4', 'landscape');
+            $pdf = Pdf::loadView('gestion.salles.pdf_global', compact('salles', 'date'))
+                      ->setPaper('a4', 'landscape');
 
-        return $pdf->download("repertoire_salles_fcpb_" . date('Ymd') . ".pdf");
+            return $pdf->download("repertoire_salles_fcpb_" . date('Ymd') . ".pdf");
+        } catch (\Exception $e) {
+            Log::error("Erreur PDF Global: " . $e->getMessage());
+            return redirect()->back()->with('error', "Erreur lors de la génération du répertoire PDF.");
+        }
     }
 
     /**
      * 5. Exporter les occupants d'une salle précise (Fiche d'occupation).
-     * Nom du fichier vue : pdf_export.blade.php
      */
     public function exporterPDF($id)
     {
         try {
             $salle = Salle::with(['agents'])->findOrFail($id);
             
-            // On récupère spécifiquement les occupants actuels
             $occupants = Visite::where('salle_id', $id)
                 ->where('statut', 'en_cours')
                 ->with('visiteur')
@@ -160,7 +159,7 @@ class SalleController extends Controller
 
                 if ($request->statut === 'Maintenance') {
                     $updateData['places_occupees'] = 0;
-                    // On libère les visites en cours si on passe en maintenance
+                    // Annulation des visites en cours
                     Visite::where('salle_id', $salle->id)
                           ->where('statut', 'en_cours')
                           ->update([
@@ -194,13 +193,11 @@ class SalleController extends Controller
             $salle = Salle::findOrFail($id);
             
             DB::transaction(function() use ($salle) {
-                // Remise à zéro des compteurs
                 $salle->update([
                     'places_occupees' => 0,
                     'statut' => 'Libre'
                 ]);
                 
-                // On clôture proprement toutes les visites "fantômes"
                 Visite::where('salle_id', $salle->id)
                     ->where('statut', 'en_cours')
                     ->update([
@@ -209,7 +206,7 @@ class SalleController extends Controller
                     ]);
             });
 
-            return redirect()->back()->with('success', "La salle {$salle->nom} a été réinitialisée avec succès.");
+            return redirect()->back()->with('success', "La salle {$salle->nom} a été réinitialisée.");
         } catch (\Exception $e) {
             Log::error("Erreur Forcer Libération: " . $e->getMessage());
             return redirect()->back()->with('error', "Erreur lors de la réinitialisation.");
@@ -226,11 +223,11 @@ class SalleController extends Controller
             
             // Sécurité : interdire la suppression si la salle est utilisée
             if ($salle->places_occupees > 0 || $salle->agents()->count() > 0) {
-                return redirect()->back()->with('error', 'Action impossible : cette salle contient des agents ou des visiteurs.');
+                return redirect()->back()->with('error', 'Action impossible : la salle est occupée ou contient des agents.');
             }
 
             $salle->delete();
-            return redirect()->route('salles.index')->with('success', 'La salle a été définitivement supprimée.');
+            return redirect()->route('salles.index')->with('success', 'Salle supprimée.');
             
         } catch (\Exception $e) {
             return redirect()->back()->with('error', 'Erreur lors de la suppression.');

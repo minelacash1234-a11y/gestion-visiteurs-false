@@ -12,104 +12,103 @@ use Maatwebsite\Excel\Facades\Excel;
 class RapportVisiteController extends Controller
 {
     /**
-     * 1. Rapport Journalier
+     * 0. Index des rapports (Redirection vers le journalier)
+     * Pour éviter l'erreur View [rapports.index] not found
+     */
+    public function index()
+    {
+        return redirect()->route('rapports.visites.journalier');
+    }
+
+    /**
+     * 1. Rapport Journalier des Visites
      */
     public function journalier(Request $request)
     {
-        // Validation de la date pour éviter les erreurs de format
+        // On récupère la date ou celle d'aujourd'hui par défaut
         $date = $request->get('date', Carbon::today()->format('Y-m-d'));
-        
-        $visites = Visite::with(['visiteur', 'user'])
+        $type = 'visite'; 
+
+        // Récupération des données avec relations
+        $data = Visite::with(['visiteur', 'user', 'salle']) // Ajout de 'salle' pour la cohérence
             ->whereDate('created_at', $date)
             ->orderBy('created_at', 'asc')
             ->get();
 
+        // Calcul des statistiques
         $stats = [
-            'total' => $visites->count(),
-            'terminees' => $visites->where('statut', 'terminee')->count(),
-            'en_cours' => $visites->where('statut', 'en_cours')->count(),
-            'periode' => Carbon::parse($date)->translatedFormat('l d F Y')
+            'total'     => $data->count(),
+            'terminees' => $data->where('statut', 'terminee')->count(), // Correction orthographe statut 'terminee'
+            'en_cours'  => $data->where('statut', 'en_cours')->count(),
+            'periode'   => Carbon::parse($date)->translatedFormat('l d F Y')
         ];
 
-        return view('rapports.visites.journalier', compact('visites', 'stats', 'date'));
+        return view('rapports.visites.journalier', compact('data', 'stats', 'date', 'type'));
     }
 
     /**
-     * 2. Rapport Hebdomadaire
-     */
-    public function hebdomadaire(Request $request)
-    {
-        // Format attendu par l'input type="week" : 2026-W05
-        $semaineInput = $request->get('semaine', Carbon::now()->format('Y-\WW'));
-        
-        try {
-            $annee = substr($semaineInput, 0, 4);
-            $semaineNumero = substr($semaineInput, 6);
-            $dateSemaine = Carbon::now()->setISODate($annee, $semaineNumero);
-
-            $debutSemaine = $dateSemaine->startOfWeek()->format('Y-m-d 00:00:00');
-            $finSemaine = $dateSemaine->endOfWeek()->format('Y-m-d 23:59:59');
-
-            $visites = Visite::with(['visiteur', 'user'])
-                ->whereBetween('created_at', [$debutSemaine, $finSemaine])
-                ->orderBy('created_at', 'asc')
-                ->get();
-        } catch (\Exception $e) {
-            return back()->with('error', 'Format de semaine invalide.');
-        }
-
-        return view('rapports.visites.hebdomadaire', compact('visites', 'semaineInput'));
-    }
-
-    /**
-     * 3. Rapport Mensuel
+     * 2. Rapport Mensuel des Visites
      */
     public function mensuel(Request $request)
     {
         $mois = $request->get('mois', Carbon::now()->format('Y-m'));
-        
-        try {
-            $debutMois = Carbon::parse($mois)->startOfMonth()->format('Y-m-d 00:00:00');
-            $finMois = Carbon::parse($mois)->endOfMonth()->format('Y-m-d 23:59:59');
+        $type = 'visite';
 
-            $visites = Visite::with(['visiteur', 'user'])
-                ->whereBetween('created_at', [$debutMois, $finMois])
+        try {
+            $dateObjet = Carbon::parse($mois);
+            
+            $data = Visite::with(['visiteur', 'user', 'salle'])
+                ->whereMonth('created_at', $dateObjet->month)
+                ->whereYear('created_at', $dateObjet->year)
                 ->orderBy('created_at', 'asc')
                 ->get();
+
+            $stats = [
+                'total'     => $data->count(),
+                'terminees' => $data->where('statut', 'terminee')->count(),
+                'en_cours'  => $data->where('statut', 'en_cours')->count(),
+                'periode'   => $dateObjet->translatedFormat('F Y')
+            ];
         } catch (\Exception $e) {
             return back()->with('error', 'Format de mois invalide.');
         }
 
-        return view('rapports.visites.mensuel', compact('visites', 'mois'));
+        return view('rapports.visites.mensuel', compact('data', 'stats', 'mois', 'type'));
     }
 
     /**
-     * 4. Export Excel Polyvalent
-     * Cette version permet d'exporter soit un jour, soit un mois
+     * 3. Export Excel
      */
     public function exportExcel(Request $request)
     {
         $date = $request->get('date');
         $mois = $request->get('mois');
 
-        $query = Visite::with(['visiteur', 'user']);
+        $query = Visite::with(['visiteur', 'user', 'salle']);
 
         if ($date) {
             $query->whereDate('created_at', $date);
-            $filename = "rapport_journalier_{$date}.xlsx";
+            $filename = "rapport_visites_{$date}.xlsx";
         } elseif ($mois) {
-            $query->whereBetween('created_at', [
-                Carbon::parse($mois)->startOfMonth(),
-                Carbon::parse($mois)->endOfMonth()
-            ]);
-            $filename = "rapport_mensuel_{$mois}.xlsx";
+            $dateObjet = Carbon::parse($mois);
+            $query->whereMonth('created_at', $dateObjet->month)
+                  ->whereYear('created_at', $dateObjet->year);
+            $filename = "rapport_visites_{$mois}.xlsx";
         } else {
-            $query->whereDate('created_at', now());
+            $query->whereDate('created_at', Carbon::today());
             $filename = "rapport_visites_aujourdhui.xlsx";
         }
 
-        $visites = $query->orderBy('created_at', 'asc')->get();
+        $data = $query->orderBy('created_at', 'asc')->get();
 
-        return Excel::download(new VisitesExport($visites), $filename);
+        if ($data->isEmpty()) {
+            return back()->with('warning', 'Aucune donnée disponible pour l\'export.');
+        }
+
+        if (!class_exists(VisitesExport::class)) {
+            return back()->with('error', 'Le module d\'export (VisitesExport) n\'est pas encore configuré.');
+        }
+
+        return Excel::download(new VisitesExport($data), $filename);
     }
 }

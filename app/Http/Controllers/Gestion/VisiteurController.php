@@ -12,40 +12,41 @@ use Carbon\Carbon;
 class VisiteurController extends Controller
 {
     /**
-     * 1. RECHERCHE AJAX pour Select2 (La pièce manquante)
+     * 1. RECHERCHE AJAX (Optimisée pour TomSelect)
      */
     public function search(Request $request)
     {
-        $term = $request->q;
+        $term = $request->query('q');
 
-        if (empty($term)) {
-            return response()->json(['results' => []]);
+        if (strlen($term) < 2) {
+            return response()->json([]);
         }
 
         $visiteurs = Visiteur::where(function($query) use ($term) {
                 $query->where('nom', 'like', "%{$term}%")
                       ->orWhere('prenom', 'like', "%{$term}%")
-                      ->orWhere('telephone', 'like', "%{$term}%")
-                      ->orWhere('numero_piece', 'like', "%{$term}%");
+                      ->orWhere('entreprise', 'like', "%{$term}%")
+                      ->orWhere('telephone', 'like', "%{$term}%");
             })
-            ->where('statut', 'actif') // Uniquement les visiteurs non bloqués
-            ->limit(10)
+            ->where('statut', 'actif') 
+            ->limit(15)
             ->get();
 
         $results = $visiteurs->map(function ($v) {
             return [
-                'id' => $v->id,
-                'text' => Str::upper($v->nom) . " " . $v->prenom . " (" . $v->telephone . ")",
-                'type' => $v->type,
-                'entreprise' => $v->entreprise ?? 'Particulier'
+                'id'           => $v->id,
+                'nom'          => Str::upper($v->nom),
+                'prenom'       => $v->prenom,
+                'entreprise'   => $v->entreprise ?? 'Individuel',
+                'display_name' => Str::upper($v->nom) . " " . $v->prenom . " (" . ($v->entreprise ?? 'Individuel') . ")"
             ];
         });
 
-        return response()->json(['results' => $results]);
+        return response()->json($results);
     }
 
     /**
-     * 2. Liste des visiteurs.
+     * 2. LISTE & STATISTIQUES
      */
     public function index(Request $request)
     {
@@ -79,54 +80,12 @@ class VisiteurController extends Controller
         return view('visiteurs.index', compact('visiteurs', 'stats'));
     }
 
+    /**
+     * 3. FORMULAIRES (Création, Édition, Détails)
+     */
     public function create()
     {
         return view('visiteurs.create');
-    }
-
-    /**
-     * 3. Enregistrement.
-     */
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
-            'nom'              => 'required|string|max:255',
-            'prenom'           => 'required|string|max:255',
-            'sexe'             => 'required|string|in:M,F,A',
-            'type_piece'       => 'required|string',
-            'numero_piece'     => 'required|string|unique:visiteurs,numero_piece',
-            'telephone'        => 'required|string|unique:visiteurs,telephone',
-            'email'            => 'nullable|email|unique:visiteurs,email',
-            'type'             => 'required|string',
-            'photo_base64'     => 'nullable|string',
-            'signature_base64' => 'nullable|string',
-        ]);
-
-        try {
-            return DB::transaction(function () use ($request, $validated) {
-                $data = $request->except(['photo_base64', 'signature_base64']);
-                
-                $data['nom']    = Str::upper($request->nom);
-                $data['prenom'] = Str::title($request->prenom);
-                $data['statut'] = 'actif';
-                $data['type']   = Str::lower($request->type);
-
-                if ($request->filled('photo_base64')) {
-                    $data['photo'] = $this->storeBase64($request->photo_base64, 'visiteurs');
-                }
-
-                if ($request->filled('signature_base64')) {
-                    $data['signature'] = $this->storeBase64($request->signature_base64, 'signatures');
-                }
-
-                Visiteur::create($data);
-
-                return redirect()->route('visiteurs.index')->with('success', 'Visiteur enregistré.');
-            });
-        } catch (\Exception $e) {
-            Log::error("Store Visiteur Exception: " . $e->getMessage());
-            return back()->withInput()->with('error', 'Erreur : ' . $e->getMessage());
-        }
     }
 
     public function show(Visiteur $visiteur)
@@ -140,7 +99,57 @@ class VisiteurController extends Controller
     }
 
     /**
-     * 4. Mise à jour.
+     * 4. ENREGISTREMENT
+     */
+    public function store(Request $request)
+    {
+        $request->validate([
+            'nom'              => 'required|string|max:255',
+            'prenom'           => 'required|string|max:255',
+            'sexe'             => 'required|string|in:M,F,A',
+            'type_piece'       => 'required|string',
+            'numero_piece'     => 'required|string|unique:visiteurs,numero_piece',
+            'telephone'        => 'required|string|unique:visiteurs,telephone',
+            'email'            => 'nullable|email|unique:visiteurs,email',
+            'type'             => 'required|string',
+            'photo_base64'     => 'nullable|string',
+            'signature_base64' => 'nullable|string',
+        ], [
+            'required' => 'Le champ :attribute est obligatoire.',
+            'unique'   => 'Cette information est déjà enregistrée.',
+        ]);
+
+        try {
+            DB::beginTransaction();
+
+            $data = $request->except(['photo_base64', 'signature_base64']);
+            $data['nom']    = Str::upper($request->nom);
+            $data['prenom'] = Str::title($request->prenom);
+            $data['statut'] = 'actif';
+            $data['type']   = Str::lower($request->type);
+
+            if ($request->filled('photo_base64')) {
+                $data['photo'] = $this->storeBase64($request->photo_base64, 'visiteurs');
+            }
+
+            if ($request->filled('signature_base64')) {
+                $data['signature'] = $this->storeBase64($request->signature_base64, 'signatures');
+            }
+
+            Visiteur::create($data);
+
+            DB::commit();
+            return redirect()->route('visiteurs.index')->with('success', 'Visiteur enregistré avec succès.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error("Store Visiteur Error: " . $e->getMessage());
+            return back()->withInput()->with('error', 'Erreur : ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * 5. MISE À JOUR
      */
     public function update(Request $request, Visiteur $visiteur)
     {
@@ -152,34 +161,43 @@ class VisiteurController extends Controller
         ]);
 
         try {
-            return DB::transaction(function () use ($request, $visiteur) {
-                $data = $request->except(['photo_base64', 'signature_base64']);
-                $data['nom'] = Str::upper($request->nom);
-                $data['prenom'] = Str::title($request->prenom);
+            DB::beginTransaction();
 
-                if ($request->filled('photo_base64')) {
-                    if ($visiteur->photo) Storage::disk('public')->delete($visiteur->photo);
-                    $data['photo'] = $this->storeBase64($request->photo_base64, 'visiteurs');
-                }
+            $data = $request->except(['photo_base64', 'signature_base64']);
+            $data['nom'] = Str::upper($request->nom);
+            $data['prenom'] = Str::title($request->prenom);
 
-                if ($request->filled('signature_base64')) {
-                    if ($visiteur->signature) Storage::disk('public')->delete($visiteur->signature);
-                    $data['signature'] = $this->storeBase64($request->signature_base64, 'signatures');
-                }
+            if ($request->filled('photo_base64')) {
+                if ($visiteur->photo) Storage::disk('public')->delete($visiteur->photo);
+                $data['photo'] = $this->storeBase64($request->photo_base64, 'visiteurs');
+            }
 
-                $visiteur->update($data);
-                return redirect()->route('visiteurs.index')->with('success', 'Visiteur mis à jour.');
-            });
+            if ($request->filled('signature_base64')) {
+                if ($visiteur->signature) Storage::disk('public')->delete($visiteur->signature);
+                $data['signature'] = $this->storeBase64($request->signature_base64, 'signatures');
+            }
+
+            $visiteur->update($data);
+
+            DB::commit();
+            return redirect()->route('visiteurs.index')->with('success', 'Mise à jour effectuée.');
+
         } catch (\Exception $e) {
+            DB::rollBack();
             Log::error("Update Visiteur Error: " . $e->getMessage());
-            return back()->withInput()->with('error', 'Erreur de mise à jour.');
+            return back()->withInput()->with('error', 'Erreur lors de la mise à jour.');
         }
     }
 
+    /**
+     * 6. ACTIONS
+     */
     public function toggleBlock(Visiteur $visiteur)
     {
-        $visiteur->update(['statut' => ($visiteur->statut === 'actif') ? 'bloque' : 'actif']);
-        return back()->with('success', "Statut mis à jour.");
+        $nouveauStatut = ($visiteur->statut === 'actif') ? 'bloque' : 'actif';
+        $visiteur->update(['statut' => $nouveauStatut]);
+        
+        return back()->with('success', "Le visiteur est désormais " . $nouveauStatut);
     }
 
     public function destroy(Visiteur $visiteur)
@@ -192,7 +210,7 @@ class VisiteurController extends Controller
     }
 
     /**
-     * 5. Utilitaire de stockage Base64
+     * 7. UTILITAIRE PRIVÉ : Stockage Base64
      */
     private function storeBase64($base64String, $folder)
     {
@@ -201,8 +219,10 @@ class VisiteurController extends Controller
         try {
             $parts = explode(',', $base64String);
             $data = base64_decode($parts[1]);
+            
             preg_match('/^data:image\/(\w+);base64/', $parts[0], $type);
             $extension = strtolower($type[1] ?? 'png');
+            
             $fileName = $folder . '/' . (string) Str::uuid() . '.' . $extension;
             
             Storage::disk('public')->put($fileName, $data);
