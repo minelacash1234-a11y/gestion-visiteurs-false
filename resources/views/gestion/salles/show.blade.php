@@ -21,7 +21,7 @@
             </div>
         </div>
         
-        {{-- BOUTON EXPORT PDF (Route corrigée selon votre contrôleur) --}}
+        {{-- BOUTON EXPORT PDF - Utilise la route 'salles.pdf' définie dans web.php --}}
         <a href="{{ route('salles.pdf', $salle->id) }}" class="btn btn-danger shadow-sm px-4 rounded-pill">
             <i class="bi bi-file-earmark-pdf-fill me-2"></i>Exporter la fiche
         </a>
@@ -47,22 +47,27 @@
                     <div class="mb-4">
                         <label class="text-muted small d-block mb-1 text-uppercase fw-bold">Occupation Visiteurs</label>
                         <div class="progress mt-2 mb-1" style="height: 8px;">
-                            @php $pourcentage = ($salle->capacite > 0) ? ($salle->places_occupees / $salle->capacite) * 100 : 0; @endphp
-                            <div class="progress-bar {{ $pourcentage >= 100 ? 'bg-danger' : 'bg-primary' }}" role="progressbar" style="width: {{ $pourcentage }}%"></div>
+                            @php 
+                                $occupants = (int) $salle->places_occupees;
+                                $capacite = (int) $salle->capacite;
+                                $pourcentage = ($capacite > 0) ? ($occupants / $capacite) * 100 : 0; 
+                            @endphp
+                            <div class="progress-bar {{ $pourcentage >= 100 ? 'bg-danger' : ($pourcentage >= 80 ? 'bg-warning' : 'bg-primary') }}" role="progressbar" style="width: {{ $pourcentage }}%"></div>
                         </div>
                         <small class="fw-bold {{ $pourcentage >= 100 ? 'text-danger' : 'text-primary' }}">
-                            {{ $salle->places_occupees }} / {{ $salle->capacite }} places occupées
+                            {{ $occupants }} / {{ $capacite }} places occupées
                         </small>
                     </div>
 
                     <div class="mb-0">
                         <label class="text-muted small d-block mb-2 text-uppercase fw-bold">Statut Actuel</label>
                         @php
-                            $badgeClass = match($salle->statut) {
-                                'Libre' => 'success',
-                                'Occupée' => 'danger',
-                                'Maintenance' => 'secondary',
-                                'Partielle', 'Partiellement Occupée' => 'info',
+                            $statusClean = trim($salle->statut);
+                            $badgeClass = match(true) {
+                                $statusClean === 'Libre' => 'success',
+                                in_array($statusClean, ['Occupée', 'Occupee', 'Occupé']) => 'danger',
+                                $statusClean === 'Maintenance' => 'secondary',
+                                str_contains($statusClean, 'Partiel') => 'info',
                                 default => 'dark'
                             };
                         @endphp
@@ -73,22 +78,22 @@
                 </div>
             </div>
 
-            {{-- 2. BLOC AGENTS AFFECTÉS (Le répertoire fixe) --}}
+            {{-- 2. BLOC AGENTS AFFECTÉS --}}
             <div class="card border-0 shadow-sm rounded-4">
                 <div class="card-body p-4">
                     <h5 class="fw-bold border-bottom pb-3 mb-3 text-primary">Agents du bureau</h5>
                     @forelse($salle->agents as $agent)
                         <div class="d-flex align-items-center mb-3">
-                            <div class="avatar-sm bg-primary-subtle text-primary rounded-circle p-2 me-3 text-center" style="width: 40px; height: 40px;">
+                            <div class="avatar-sm bg-primary-subtle text-primary rounded-circle p-2 me-3 text-center" style="width: 40px; height: 40px; line-height: 24px;">
                                 <i class="bi bi-person-badge-fill"></i>
                             </div>
                             <div>
-                                <h6 class="mb-0 fw-bold">{{ $agent->nom_complet }}</h6>
-                                <small class="text-muted">{{ $agent->poste ?? 'Agent affecté' }}</small>
+                                <h6 class="mb-0 fw-bold">{{ $agent->nom }} {{ $agent->prenom }}</h6>
+                                <small class="text-muted">{{ $agent->fonction ?? 'Agent titulaire' }}</small>
                             </div>
                         </div>
                     @empty
-                        <p class="text-muted small italic">Aucun agent affecté à ce bureau.</p>
+                        <p class="text-muted small fst-italic">Aucun agent affecté à ce bureau.</p>
                     @endforelse
                 </div>
             </div>
@@ -117,24 +122,23 @@
                             <tr>
                                 <td class="ps-4">
                                     <div class="d-flex align-items-center">
-                                        <div class="avatar-sm bg-light rounded-circle border p-2 me-3">
+                                        <div class="avatar-sm bg-light rounded-circle border p-2 me-3" style="width: 35px; height: 35px; text-align: center; line-height: 18px;">
                                             <i class="bi bi-person text-primary"></i>
                                         </div>
                                         <div>
                                             <div class="fw-bold text-dark">{{ $visite->visiteur->nom }} {{ $visite->visiteur->prenom }}</div>
-                                            <small class="text-muted">ID: {{ $visite->visiteur->identifiant ?? 'N/A' }}</small>
+                                            <small class="text-muted">Badge: {{ $visite->badge->code ?? 'N/A' }}</small>
                                         </div>
                                     </div>
                                 </td>
-                                {{-- CORRECTION : Utilisation de heure_entree conforme au contrôleur --}}
                                 <td class="fw-bold text-muted">
-                                    {{ \Carbon\Carbon::parse($visite->heure_entree)->format('H:i') }}
+                                    {{ $visite->heure_entree ? \Carbon\Carbon::parse($visite->heure_entree)->format('H:i') : '--:--' }}
                                 </td>
                                 <td class="text-end pe-4">
                                     <form action="{{ route('visites.terminer', $visite->id) }}" method="POST" class="d-inline">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3 shadow-sm" onclick="return confirm('Voulez-vous clôturer cette visite ?')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="return confirm('Voulez-vous clôturer cette visite ?')">
                                             <i class="bi bi-door-open me-1"></i>Clôturer
                                         </button>
                                     </form>

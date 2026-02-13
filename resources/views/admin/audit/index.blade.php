@@ -11,7 +11,8 @@
             <p class="text-muted small mb-0">Traçabilité complète des actions effectuées sur la plateforme FCPB.</p>
         </div>
         <div class="d-flex gap-2">
-            <a href="{{ route('audit.export.pdf', request()->all()) }}" class="btn btn-danger btn-sm rounded-pill px-3 shadow-sm">
+            {{-- Correction du nom de la route pour l'export --}}
+            <a href="{{ route('audit.export', request()->all()) }}" class="btn btn-danger btn-sm rounded-pill px-3 shadow-sm">
                 <i class="bi bi-file-earmark-pdf me-1"></i> Exporter PDF
             </a>
         </div>
@@ -36,9 +37,10 @@
                     <label class="small fw-bold text-dark">Événement</label>
                     <select name="event" class="form-select form-select-sm rounded-pill bg-light border-0" onchange="this.form.submit()">
                         <option value="">Toutes les actions</option>
-                        <option value="CRÉATION" {{ request('event') == 'CRÉATION' ? 'selected' : '' }}>CRÉATION</option>
-                        <option value="MODIFICATION" {{ request('event') == 'MODIFICATION' ? 'selected' : '' }}>MODIFICATION</option>
-                        <option value="SUPPRESSION" {{ request('event') == 'SUPPRESSION' ? 'selected' : '' }}>SUPPRESSION</option>
+                        {{-- Correction des valeurs pour correspondre aux standards (souvent en anglais ou minuscules selon votre package d'audit) --}}
+                        <option value="created" {{ request('event') == 'created' ? 'selected' : '' }}>CRÉATION</option>
+                        <option value="updated" {{ request('event') == 'updated' ? 'selected' : '' }}>MODIFICATION</option>
+                        <option value="deleted" {{ request('event') == 'deleted' ? 'selected' : '' }}>SUPPRESSION</option>
                     </select>
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
@@ -79,15 +81,16 @@
                         </td>
                         <td>
                             @php
-                                $color = match($log->event) {
-                                    'CRÉATION' => 'success',
-                                    'MODIFICATION' => 'warning',
-                                    'SUPPRESSION' => 'danger',
+                                $event = strtoupper($log->event);
+                                $color = match($event) {
+                                    'CREATED', 'CRÉATION' => 'success',
+                                    'UPDATED', 'MODIFICATION' => 'warning',
+                                    'DELETED', 'SUPPRESSION' => 'danger',
                                     default => 'secondary'
                                 };
                             @endphp
                             <span class="badge rounded-pill bg-{{ $color }}-subtle text-{{ $color }} border border-{{ $color }} px-3 py-2 fw-bolder" style="font-size: 0.7rem;">
-                                ● {{ $log->event }}
+                                ● {{ $event }}
                             </span>
                         </td>
                         <td>
@@ -117,7 +120,7 @@
     </div>
 </div>
 
-{{-- 4. MODALES DE DÉTAILS (UNE PAR LOG) --}}
+{{-- 4. MODALES DE DÉTAILS --}}
 @foreach($logs as $log)
 <div class="modal fade" id="modalLog{{ $log->id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -129,9 +132,9 @@
             <div class="modal-body p-4">
                 <div class="p-3 bg-light rounded-3 mb-4 small">
                     <div class="row">
-                        <div class="col-6 mb-2"><strong>Action :</strong> {{ $log->event }}</div>
+                        <div class="col-6 mb-2"><strong>Action :</strong> {{ strtoupper($log->event) }}</div>
                         <div class="col-6 mb-2"><strong>Utilisateur :</strong> {{ $log->user->name ?? 'Système' }}</div>
-                        <div class="col-6"><strong>Module :</strong> {{ $log->auditable_type }}</div>
+                        <div class="col-6"><strong>Module :</strong> {{ class_basename($log->auditable_type) }}</div>
                         <div class="col-6"><strong>IP :</strong> {{ $log->ip_address }}</div>
                     </div>
                 </div>
@@ -142,22 +145,32 @@
                         <thead class="bg-dark text-white">
                             <tr>
                                 <th>Champ</th>
-                                <th class="bg-danger-subtle text-danger">Ancienne valeur</th>
-                                <th class="bg-success-subtle text-success">Nouvelle valeur</th>
+                                <th class="bg-danger text-white">Ancienne valeur</th>
+                                <th class="bg-success text-white">Nouvelle valeur</th>
                             </tr>
                         </thead>
                         <tbody>
                             @php
-                                $old = $log->old_values ?? [];
-                                $new = $log->new_values ?? [];
+                                // On s'assure que ce sont des tableaux (cas du format JSON en DB)
+                                $old = is_array($log->old_values) ? $log->old_values : json_decode($log->old_values, true) ?? [];
+                                $new = is_array($log->new_values) ? $log->new_values : json_decode($log->new_values, true) ?? [];
                                 $keys = array_unique(array_merge(array_keys($old), array_keys($new)));
                             @endphp
                             @foreach($keys as $key)
-                                @if(!in_array($key, ['created_at', 'updated_at', 'id']))
-                                <tr class="{{ ($old[$key] ?? '') != ($new[$key] ?? '') ? 'table-warning' : '' }}">
-                                    <td class="fw-bold text-dark">{{ strtoupper($key) }}</td>
-                                    <td class="text-muted text-decoration-line-through">{{ is_array($old[$key] ?? '') ? json_encode($old[$key]) : ($old[$key] ?? 'N/A') }}</td>
-                                    <td class="fw-bold text-dark">{{ is_array($new[$key] ?? '') ? json_encode($new[$key]) : ($new[$key] ?? 'N/A') }}</td>
+                                @if(!in_array($key, ['created_at', 'updated_at', 'id', 'password', 'remember_token']))
+                                @php
+                                    $oldVal = $old[$key] ?? 'N/A';
+                                    $newVal = $new[$key] ?? 'N/A';
+                                    $isChanged = $oldVal != $newVal;
+                                @endphp
+                                <tr class="{{ $isChanged ? 'table-warning' : '' }}">
+                                    <td class="fw-bold text-dark">{{ strtoupper(str_replace('_', ' ', $key)) }}</td>
+                                    <td class="text-muted {{ $isChanged ? 'text-decoration-line-through' : '' }}">
+                                        {{ is_array($oldVal) ? json_encode($oldVal) : $oldVal }}
+                                    </td>
+                                    <td class="fw-bold text-dark">
+                                        {{ is_array($newVal) ? json_encode($newVal) : $newVal }}
+                                    </td>
                                 </tr>
                                 @endif
                             @endforeach
@@ -171,12 +184,12 @@
 @endforeach
 
 <style>
-    /* Lisibilité maximale */
     .table td { color: #000000 !important; font-size: 0.9rem !important; }
-    .bg-success-subtle { background-color: #d1e7dd !important; }
-    .bg-warning-subtle { background-color: #fff3cd !important; }
-    .bg-danger-subtle { background-color: #f8d7da !important; }
+    .bg-success-subtle { background-color: #d1e7dd !important; color: #0f5132 !important; }
+    .bg-warning-subtle { background-color: #fff3cd !important; color: #664d03 !important; }
+    .bg-danger-subtle { background-color: #f8d7da !important; color: #842029 !important; }
     .fw-bolder { font-weight: 800 !important; }
-    .table-warning { background-color: #fff8e1 !important; }
+    /* Correction pour éviter que le texte blanc sur fond sombre ne disparaisse */
+    .modal .table thead th { font-weight: 600; }
 </style>
 @endsection

@@ -21,7 +21,6 @@ class SalleController extends Controller
     public function index()
     {
         try {
-            // Statistiques globales optimisées
             $statsRaw = Salle::selectRaw('
                 COUNT(*) as total, 
                 SUM(capacite) as capacite_totale, 
@@ -30,13 +29,12 @@ class SalleController extends Controller
             ')->first();
 
             $stats = [
-                'total'           => $statsRaw->total ?? 0,
-                'places_libres'   => max(0, ($statsRaw->capacite_totale ?? 0) - ($statsRaw->total_occupants ?? 0)),
-                'total_occupants' => $statsRaw->total_occupants ?? 0,
-                'maintenance'     => $statsRaw->maintenance ?? 0,
+                'total'           => (int)($statsRaw->total ?? 0),
+                'places_libres'   => max(0, (int)($statsRaw->capacite_totale ?? 0) - (int)($statsRaw->total_occupants ?? 0)),
+                'total_occupants' => (int)($statsRaw->total_occupants ?? 0),
+                'maintenance'     => (int)($statsRaw->maintenance ?? 0),
             ];
 
-            // Eager loading pour éviter le problème N+1
             $salles = Salle::with(['agents'])
                 ->withCount('agents')
                 ->orderBy('nom', 'asc')
@@ -66,7 +64,7 @@ class SalleController extends Controller
             
             return view('gestion.salles.show', compact('salle'));
         } catch (\Exception $e) {
-            // Correction : Utilisation de salles.index (nommé via ->names('salles') dans web.php)
+            Log::error("Erreur Show Salle ID $id: " . $e->getMessage());
             return redirect()->route('salles.index')->with('error', 'Salle introuvable.');
         }
     }
@@ -105,13 +103,14 @@ class SalleController extends Controller
     public function exportGlobalPDF()
     {
         try {
-            $salles = Salle::with('agents')->withCount('agents')->get();
+            $salles = Salle::with('agents')->withCount('agents')->orderBy('nom', 'asc')->get();
             $date = Carbon::now()->format('d/m/Y H:i');
 
             $pdf = Pdf::loadView('gestion.salles.pdf_global', compact('salles', 'date'))
-                      ->setPaper('a4', 'landscape');
+                      ->setPaper('a4', 'landscape')
+                      ->setOption('defaultFont', 'sans-serif');
 
-            return $pdf->download("repertoire_salles_fcpb_" . date('Ymd') . ".pdf");
+            return $pdf->download("repertoire_salles_fcpb_" . now()->format('Ymd_Hi') . ".pdf");
         } catch (\Exception $e) {
             Log::error("Erreur PDF Global: " . $e->getMessage());
             return redirect()->back()->with('error', "Erreur lors de la génération du répertoire PDF.");
@@ -119,7 +118,7 @@ class SalleController extends Controller
     }
 
     /**
-     * 5. Exporter les occupants d'une salle précise (Fiche d'occupation).
+     * 5. Exporter les occupants d'une salle précise (Fiche individuelle).
      */
     public function exporterPDF($id)
     {
@@ -133,17 +132,18 @@ class SalleController extends Controller
 
             $date = Carbon::now()->format('d/m/Y H:i');
 
-            $pdf = Pdf::loadView('gestion.salles.pdf_export', compact('salle', 'occupants', 'date'));
+            $pdf = Pdf::loadView('gestion.salles.pdf_export', compact('salle', 'occupants', 'date'))
+                      ->setPaper('a4', 'portrait');
 
             return $pdf->download("fiche_occupation_{$salle->nom}.pdf");
         } catch (\Exception $e) {
-            Log::error("Erreur PDF Individuel: " . $e->getMessage());
+            Log::error("Erreur PDF Individuel ID $id: " . $e->getMessage());
             return redirect()->back()->with('error', "Erreur lors de la génération du PDF.");
         }
     }
 
     /**
-     * 6. Mettre à jour le statut manuellement.
+     * 6. Mettre à jour le statut.
      */
     public function updateStatut(Request $request, $id)
     {
@@ -155,82 +155,76 @@ class SalleController extends Controller
             $salle = Salle::findOrFail($id);
             
             DB::transaction(function() use ($salle, $request) {
-                $updateData = ['statut' => $request->statut];
+                $statutSaisi = $request->statut;
+                $statutFinal = ($statutSaisi === 'Partielle') ? 'Partiellement Occupée' : $statutSaisi;
 
-                if ($request->statut === 'Maintenance') {
+                $updateData = ['statut' => $statutFinal];
+
+                if ($statutSaisi === 'Maintenance' || $statutSaisi === 'Libre') {
                     $updateData['places_occupees'] = 0;
-                    // Annulation des visites en cours
                     Visite::where('salle_id', $salle->id)
                           ->where('statut', 'en_cours')
                           ->update([
-                              'statut' => 'annulee', 
+                              'statut' => ($statutSaisi === 'Maintenance' ? 'annulee' : 'terminee'), 
                               'heure_sortie' => now()
                           ]);
                 }
-
                 $salle->update($updateData);
             });
 
-            if ($request->ajax()) {
-                return response()->json(['success' => true, 'message' => "Statut mis à jour."]);
-            }
-
             return redirect()->back()->with('success', 'Statut de la salle mis à jour.');
         } catch (\Exception $e) {
-            Log::error("Erreur Update Statut: " . $e->getMessage());
-            return $request->ajax() 
-                ? response()->json(['success' => false, 'message' => "Erreur technique"], 500)
-                : redirect()->back()->with('error', "Erreur lors de la mise à jour.");
+            Log::error("Erreur Update Statut ID $id: " . $e->getMessage());
+            return redirect()->back()->with('error', "Erreur lors de la mise à jour.");
         }
     }
 
     /**
-     * 7. Forcer la libération complète (Réinitialisation).
+     * 7. Réinitialisation complète (Libération forcée).
      */
     public function forcerLiberation($id)
     {
         try {
             $salle = Salle::findOrFail($id);
-            
             DB::transaction(function() use ($salle) {
-                $salle->update([
-                    'places_occupees' => 0,
-                    'statut' => 'Libre'
-                ]);
-                
-                Visite::where('salle_id', $salle->id)
-                    ->where('statut', 'en_cours')
-                    ->update([
-                        'statut' => 'terminee',
-                        'heure_sortie' => now()
-                    ]);
+                $salle->update(['places_occupees' => 0, 'statut' => 'Libre']);
+                Visite::where('salle_id', $salle->id)->where('statut', 'en_cours')->update(['statut' => 'terminee', 'heure_sortie' => now()]);
             });
-
             return redirect()->back()->with('success', "La salle {$salle->nom} a été réinitialisée.");
         } catch (\Exception $e) {
-            Log::error("Erreur Forcer Libération: " . $e->getMessage());
+            Log::error("Erreur Forcer Libération ID $id: " . $e->getMessage());
             return redirect()->back()->with('error', "Erreur lors de la réinitialisation.");
         }
     }
 
     /**
-     * 8. Suppression sécurisée.
+     * 8. SUPPRESSION CORRIGÉE
      */
     public function destroy($id)
     {
         try {
             $salle = Salle::findOrFail($id);
             
-            // Sécurité : interdire la suppression si la salle est utilisée
-            if ($salle->places_occupees > 0 || $salle->agents()->count() > 0) {
-                return redirect()->back()->with('error', 'Action impossible : la salle est occupée ou contient des agents.');
+            // On vérifie UNIQUEMENT s'il y a des visiteurs (places_occupees)
+            // On autorise la suppression même s'il y a des agents (ils seront détachés)
+            if ($salle->places_occupees > 0) {
+                return redirect()->back()->with('error', 'Impossible : des visiteurs sont actuellement dans cette salle. Terminez les visites d\'abord.');
             }
 
-            $salle->delete();
-            return redirect()->route('salles.index')->with('success', 'Salle supprimée.');
+            DB::transaction(function() use ($salle) {
+                // ÉTAPE 1 : On détache les agents de cette salle pour ne pas bloquer la suppression
+                // (On met leur salle_id à NULL dans la table agents)
+                $salle->agents()->update(['salle_id' => null]);
+
+                // ÉTAPE 2 : On supprime la salle
+                $salle->delete();
+            });
+
+            return redirect()->route('salles.index')->with('success', 'La salle a été supprimée. Le personnel rattaché est désormais sans bureau.');
             
         } catch (\Exception $e) {
-            return redirect()->back()->with('error', 'Erreur lors de la suppression.');
+            Log::error("Erreur Delete Salle ID $id: " . $e->getMessage());
+            return redirect()->back()->with('error', 'Erreur lors de la suppression : ' . $e->getMessage());
         }
     }
 }

@@ -10,7 +10,7 @@
         <tr>
             <td align="center" style="padding: 40px 0;">
                 {{-- Conteneur Principal --}}
-                <table border="0" cellpadding="0" cellspacing="0" width="600" style="background-color: #ffffff; border-radius: 8px; overflow: hidden; shadow: 0 4px 6px rgba(0,0,0,0.1); border: 1px solid #e1e8ed;">
+                <table border="0" cellpadding="0" cellspacing="0" width="600" style="background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border: 1px solid #e1e8ed;">
                     
                     {{-- Header avec dégradé bleu --}}
                     <tr>
@@ -27,23 +27,37 @@
                         <td style="padding: 40px 30px;">
                             <h2 style="margin: 0 0 20px 0; color: #212529; font-size: 20px;">Bonjour {{ $agent->nom_complet }},</h2>
                             <p style="margin: 0 0 20px 0; line-height: 1.6; color: #495057;">
-                                Votre accès à la plateforme de gestion des visiteurs de la **FCPB** a été configuré par l'administration. 
-                                Vous recevrez désormais des notifications en temps réel lors de l'arrivée de vos visiteurs à l'accueil.
+                                Votre accès à la plateforme de gestion des visiteurs de la **FCPB** a été configuré. 
+                                Vous recevrez désormais des notifications lors de l'arrivée de vos visiteurs.
                             </p>
 
                             {{-- Encadré des identifiants --}}
-                            <div style="background-color: #f8f9fa; border-left: 4px solid #0d6efd; padding: 20px; margin-bottom: 30px;">
+                            <div style="background-color: #f8f9fa; border-left: 4px solid #0d6efd; padding: 20px; margin-bottom: 25px;">
                                 <p style="margin: 0 0 10px 0; font-weight: bold; color: #0d6efd; text-transform: uppercase; font-size: 13px;">Vos accès sécurisés :</p>
                                 <table width="100%">
                                     <tr>
-                                        <td width="100" style="color: #6c757d; font-size: 14px; padding: 5px 0;">Email :</td>
+                                        <td width="120" style="color: #6c757d; font-size: 14px; padding: 5px 0;">Matricule :</td>
+                                        <td style="font-weight: 600; font-size: 14px;">{{ $agent->matricule }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td width="120" style="color: #6c757d; font-size: 14px; padding: 5px 0;">Identifiant :</td>
                                         <td style="font-weight: 600; font-size: 14px;">{{ $agent->email }}</td>
                                     </tr>
                                     <tr>
-                                        <td width="100" style="color: #6c757d; font-size: 14px; padding: 5px 0;">Mot de passe :</td>
+                                        <td width="120" style="color: #6c757d; font-size: 14px; padding: 5px 0;">Mot de passe :</td>
                                         <td style="font-family: monospace; font-weight: 600; font-size: 16px; color: #dc3545;">{{ $password }}</td>
                                     </tr>
                                 </table>
+                            </div>
+
+                            {{-- RAPPEL DES HORAIRES (Important) --}}
+                            <div style="background-color: #fff3cd; border: 1px solid #ffeeba; padding: 15px; border-radius: 5px; margin-bottom: 30px;">
+                                <p style="margin: 0 0 5px 0; font-weight: bold; color: #856404; font-size: 14px;">⚠️ Rappel des horaires de service :</p>
+                                <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #856404; line-height: 1.5;">
+                                    <li>Heure de fermeture : <strong>16h00</strong></li>
+                                    <li>Pause déjeuner : <strong>Pas de RDV entre 12h30 et 13h30</strong></li>
+                                    <li>Week-end : <strong>Fermé (Samedi et Dimanche)</strong></li>
+                                </ul>
                             </div>
 
                             {{-- Bouton d'action --}}
@@ -57,8 +71,8 @@
                                 </tr>
                             </table>
 
-                            <p style="margin: 30px 0 0 0; font-size: 14px; color: #6c757d; font-style: italic; text-align: center;">
-                                Pour votre sécurité, nous vous conseillons de modifier ce mot de passe dès votre première connexion.
+                            <p style="margin: 30px 0 0 0; font-size: 13px; color: #6c757d; font-style: italic; text-align: center;">
+                                Par sécurité, modifiez votre mot de passe dès votre première connexion.
                             </p>
                         </td>
                     </tr>

@@ -14,42 +14,52 @@ class WelcomeAgentMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    // On déclare la propriété publique pour qu'elle soit accessible dans la vue
+    /**
+     * Les propriétés publiques sont automatiquement disponibles dans la vue.
+     */
     public $agent;
     public $password;
 
     /**
      * Create a new message instance.
-     * @param Agent $agent L'objet agent créé
-     * @param string $password Le mot de passe en clair (uniquement à la création)
+     * * @param Agent $agent L'objet agent créé
+     * @param string $password Le mot de passe temporaire généré
      */
-    public function __construct(Agent $agent, $password)
+    public function __construct(Agent $agent, string $password)
     {
         $this->agent = $agent;
         $this->password = $password;
     }
 
     /**
-     * Configuration de l'enveloppe (Sujet et Expéditeur)
+     * Configuration de l'enveloppe (Sujet et Expéditeur).
      */
     public function envelope(): Envelope
     {
         return new Envelope(
             from: new Address('accueil@fcpb.bf', 'Service Accueil FCPB'),
-            subject: 'Bienvenue sur la plateforme Gestion Visiteurs FCPB',
+            subject: 'Bienvenue sur la plateforme de Gestion des Visiteurs - FCPB',
         );
     }
 
     /**
-     * Définition du contenu (Lien vers la vue Blade)
+     * Définition du contenu.
      */
     public function content(): Content
     {
         return new Content(
-            view: 'emails.welcome-agent', // Assurez-vous que ce fichier existe
+            // Note : J'ai utilisé 'emails.welcome_agent' pour correspondre au fichier blade créé précédemment
+            view: 'emails.welcome_agent', 
+            with: [
+                'agentName' => $this->agent->nom_complet,
+                'matricule' => $this->agent->matricule,
+            ],
         );
     }
 
+    /**
+     * Pièces jointes.
+     */
     public function attachments(): array
     {
         return [];

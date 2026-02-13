@@ -44,6 +44,7 @@
             </div>
         </div>
         <div class="col-md-3">
+            {{-- Le bouton utilise le modal_create que nous allons lier au filtrage par service --}}
             <button class="btn btn-primary w-100 h-100 rounded-4 shadow py-3 fw-bold" data-bs-toggle="modal" data-bs-target="#modalCreateRDV">
                 <i class="bi bi-plus-lg me-2"></i>Nouveau RDV
             </button>
@@ -85,7 +86,7 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="bg-light">
                     <tr>
-                        <th class="ps-4 py-3 text-dark small fw-black">1. #</th>
+                        <th class="ps-4 py-3 text-dark small fw-black">#</th>
                         <th class="py-3 text-dark small fw-black">PLANIFICATION</th>
                         <th class="py-3 text-dark small fw-black">VISITEUR</th>
                         <th class="py-3 text-dark small fw-black">HÔTE & OBJET</th>
@@ -123,7 +124,7 @@
                             </div>
                         </td>
                         <td>
-                            <div class="fw-bold text-primary mb-0">{{ $rdv->agent->name ?? $rdv->nom_hote ?? 'Agent FCPB' }}</div>
+                            <div class="fw-bold text-primary mb-0">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'Agent FCPB' }}</div>
                             <div class="text-dark small text-truncate fw-medium" style="max-width: 180px;">
                                 <i class="bi bi-chat-left-text me-1 text-muted"></i>{{ $rdv->objet ?? $rdv->objet_visite }}
                             </div>
@@ -249,7 +250,7 @@
                                     </div>
                                     <div class="col-12">
                                         <label class="text-muted small d-block">Objet de la visite</label>
-                                        <div class="p-2 bg-white border rounded small fw-medium mt-1">{{ $rdv->objet ?? $rdv->objet_visite }}</div>
+                                        <div class="p-2 bg-white border rounded small fw-medium mt-1 text-dark">{{ $rdv->objet ?? $rdv->objet_visite }}</div>
                                     </div>
                                 </div>
                             </div>
@@ -263,14 +264,12 @@
                                 <div class="card-body">
                                     <div class="row align-items-center">
                                         <div class="col-md-8">
-                                            <p class="mb-1 small"><strong>Responsable :</strong> <span class="text-muted">{{ $rdv->agent->name ?? 'Système FCPB' }}</span></p>
+                                            <p class="mb-1 small"><strong>Responsable :</strong> <span class="text-muted">{{ $rdv->agent->nom_complet ?? 'Système FCPB' }}</span></p>
                                             <div class="bg-light p-3 rounded-3 border-0">
-                                                {{-- Suppression des guillemets et icônes pour le commentaire --}}
                                                 <span class="text-dark fw-medium">
                                                     @php
                                                         $commentaire = trim($rdv->motif_reprogrammation ?? ($rdv->motif ?? ($rdv->notes ?? ($rdv->objet ?? ''))));
                                                     @endphp
-                                                    
                                                     {{ $commentaire !== '' ? $commentaire : 'RAS' }}
                                                 </span>
                                             </div>
@@ -312,7 +311,7 @@
                         {{-- RAPPEL DES HORAIRES (Contraintes demandées) --}}
                         <div class="alert alert-danger small py-2 mb-3">
                             <i class="bi bi-exclamation-triangle-fill me-2"></i> 
-                            <strong>Rappel des Horaires :</strong> Fermé entre 12h30-13h30 | 16h00-08h00 | Week-ends.
+                            <strong>Horaires de Bureau :</strong> 08h00-12h30 | 13h30-16h00 (Lundi au Vendredi).
                         </div>
 
                         <div class="row g-3">
@@ -357,7 +356,6 @@
     .bg-warning-soft { background-color: rgba(255, 193, 7, 0.12); }
     .fw-black { font-weight: 900 !important; }
     .no-caret::after { display: none; }
-    .display-7 { font-size: 1.4rem; }
     
     @media print {
         body * { visibility: hidden; }

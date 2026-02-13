@@ -27,7 +27,7 @@
                     @endif
 
                     <div class="row g-3">
-                        {{-- 1. Visiteur avec Recherche au clavier --}}
+                        {{-- 1. Visiteur --}}
                         <div class="col-md-12">
                             <label class="form-label fw-bold text-dark small text-uppercase">Visiteur <span class="text-danger">*</span></label>
                             <select name="visiteur_id" id="visiteur_id" class="form-select search-select @error('visiteur_id') is-invalid @enderror" required>
@@ -41,7 +41,7 @@
                             </select>
                         </div>
 
-                        {{-- 2. Hôte avec Recherche au clavier --}}
+                        {{-- 2. Hôte --}}
                         <div class="col-md-6">
                             <label class="form-label fw-bold text-dark small text-uppercase">Hôte <span class="text-danger">*</span></label>
                             <select name="agent_id" id="agent_id" class="form-select search-select @error('agent_id') is-invalid @enderror" required>
@@ -89,6 +89,7 @@
                             <input type="time" name="heure_debut" id="heure_debut" 
                                    class="form-control @error('heure_debut') is-invalid @enderror" 
                                    value="{{ old('heure_debut') }}" required>
+                            <div class="form-text small" style="font-size: 0.75rem;">Horaires : 08h-12h30 | 13h30-16h00</div>
                         </div>
 
                         <div class="col-md-4">
@@ -111,7 +112,6 @@
                             <input type="text" name="salle_bureau" id="salle_bureau" class="form-control bg-light fw-medium" readonly value="{{ old('salle_bureau') }}">
                         </div>
 
-                        {{-- CHAMP COMMENTAIRE RÉINTÉGRÉ --}}
                         <div class="col-md-12">
                             <label class="form-label fw-bold text-dark small text-uppercase">Notes / Commentaires</label>
                             <textarea name="notes" id="notes" class="form-control @error('notes') is-invalid @enderror" rows="2" placeholder="Informations complémentaires...">{{ old('notes') }}</textarea>
@@ -121,7 +121,7 @@
 
                 <div class="modal-footer bg-light border-0 rounded-bottom-4 p-3">
                     <button type="button" class="btn btn-link text-secondary text-decoration-none fw-bold" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary px-5 rounded-pill shadow-sm fw-black" id="btnSubmitRDV">
+                    <button type="submit" class="btn btn-primary px-5 rounded-pill shadow-sm fw-bold" id="btnSubmitRDV">
                         <i class="bi bi-check-circle-fill me-2"></i>CONFIRMER
                     </button>
                 </div>
@@ -136,16 +136,14 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     
-    // 1. TomSelect : Configuration "Saisie obligatoire pour afficher"
+    // 1. TomSelect
     const selectConfig = {
         create: false,
         sortField: { field: "text", direction: "asc" },
         shouldOpen: function() {
-            // N'ouvre la liste que si l'utilisateur a tapé au moins 1 caractère
             return this.control_input.value.length > 0;
         },
         onType: function(str) {
-            // Referme la liste si on efface tout
             if (str.length === 0) this.close();
         }
     };
@@ -154,7 +152,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!el.tomselect) new TomSelect(el, selectConfig);
     });
 
-    // 2. Fetch Détails Agent (Auto-remplissage)
+    // 2. Fetch Détails Agent
     const agentSelect = document.getElementById('agent_id');
     if (agentSelect && agentSelect.tomselect) {
         agentSelect.tomselect.on('change', function(value) {
@@ -166,42 +164,46 @@ document.addEventListener('DOMContentLoaded', function() {
                         document.getElementById('email_hote').value = agent.email || '';
                         document.getElementById('batiment').value = agent.batiment || 'Siège';
                         document.getElementById('salle_bureau').value = agent.bureau || agent.salle_bureau || 'Standard';
-                    });
+                    })
+                    .catch(err => console.error("Erreur lors de la récupération :", err));
             }
         });
     }
 
-    // 3. Validation des règles d'entreprise (Horaires et Jours)
+    // 3. Validation des règles (Horaires et Jours)
     const form = document.getElementById('formNouveauRDV');
     form.addEventListener('submit', function(e) {
         const inputDateValue = document.getElementById('date_rendez_vous').value;
         const inputHeure = document.getElementById('heure_debut').value;
+        const inputHeureEl = document.getElementById('heure_debut');
         
+        inputHeureEl.classList.remove('is-invalid');
+
         if (inputDateValue && inputHeure) {
-            const parts = inputDateValue.split('-');
-            const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
+            const dateParts = inputDateValue.split('-');
+            const dateObj = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
             const jourSemaine = dateObj.getDay(); // 0=Dim, 6=Sam
             const heureSaisie = inputHeure; 
 
             let messageErreur = "";
 
-            // Règle : Pas de week-end
+            // Règle 1 : Pas de week-end (Samedi=6, Dimanche=0)
             if (jourSemaine === 0 || jourSemaine === 6) {
                 messageErreur = "Personne n'est au travail les samedis et dimanches.";
             }
-            // Règle : Pause déjeuner (12:30 - 13:30)
+            // Règle 2 : Pause déjeuner (12:30 - 13:30)
             else if (heureSaisie >= "12:30" && heureSaisie < "13:30") {
-                messageErreur = "On ne peut pas prendre de rendez-vous entre 12h30 et 13h30 (Pause).";
+                messageErreur = "On ne peut pas prendre de rendez-vous entre 12h30 et 13h30 (Pause déjeuner).";
             }
-            // Règle : Heures de service (08:00 - 16:00)
+            // Règle 3 : Heures de service (Fermé de 16:00 à 08:00)
             else if (heureSaisie < "08:00" || heureSaisie >= "16:00") {
-                messageErreur = "Les rendez-vous ne sont possibles qu'entre 08h00 et 16h00.";
+                messageErreur = "Les bureaux sont fermés entre 16h00 et 08h00.";
             }
 
             if (messageErreur !== "") {
                 e.preventDefault();
-                alert("ERREUR CRITIQUE : " + messageErreur);
-                document.getElementById('heure_debut').classList.add('is-invalid');
+                alert("CRÉNEAU INDISPONIBLE : " + messageErreur);
+                inputHeureEl.classList.add('is-invalid');
                 return false;
             }
         }

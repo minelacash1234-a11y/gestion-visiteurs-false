@@ -19,7 +19,7 @@
         .value { color: #212529; font-size: 14px; }
         
         .actions { text-align: center; padding: 10px 0; }
-        .btn { display: block; padding: 12px 20px; text-decoration: none !important; border-radius: 8px; font-weight: bold; font-size: 13px; color: #ffffff !important; margin: 10px auto; width: 80%; text-align: center; }
+        .btn { display: inline-block; padding: 12px 24px; text-decoration: none !important; border-radius: 8px; font-weight: bold; font-size: 13px; color: #ffffff !important; margin: 5px; text-align: center; }
         .btn-confirm { background-color: #198754; }
         .btn-reschedule { background-color: #f39c12; }
         .btn-reject { background-color: #dc3545; }
@@ -41,7 +41,7 @@
 
             <tr>
                 <td class="content">
-                    <div class="title">Bonjour,</div>
+                    <div class="title">Bonjour {{ $agent->nom_complet ?? '' }},</div>
                     <p style="font-size: 14px; line-height: 1.5; color: #495057;">
                         @if(isset($nature))
                             Une nouvelle notification de vigilance a été publiée pour le bâtiment :
@@ -73,7 +73,7 @@
                                 <td class="label">Date & Heure</td>
                                 <td class="value">
                                     Le {{ \Carbon\Carbon::parse($rdv->date_rendez_vous)->format('d/m/Y') }} à 
-                                    {{ substr($rdv->heure_debut, 0, 5) }}
+                                    {{ \Carbon\Carbon::parse($rdv->heure_debut)->format('H:i') }}
                                 </td>
                             </tr>
                             <tr>
@@ -85,33 +85,35 @@
 
                     @if(!isset($nature))
                     <div class="actions">
-                        <p style="font-size: 12px; color: #6c757d; margin-bottom: 15px;">Veuillez cliquer sur un bouton pour traiter cette demande :</p>
+                        <p style="font-size: 12px; color: #6c757d; margin-bottom: 15px;">Veuillez traiter cette demande via les options ci-dessous :</p>
                         
                         {{-- Bouton Accepter --}}
                         <a href="{{ URL::temporarySignedRoute('rendez_vous.updateStatut', now()->addDays(2), ['id' => $rdv->id, 'statut' => 'confirme']) }}" class="btn btn-confirm">
-                            ✅ ACCEPTER LA VISITE
+                            ACCEPTER
                         </a>
 
                         {{-- Bouton Reprogrammer --}}
                         <a href="{{ URL::temporarySignedRoute('rendez_vous.formulaireReprogrammation', now()->addDays(2), ['id' => $rdv->id]) }}" class="btn btn-reschedule">
-                            ⏳ REPROGRAMMER / MOTIF
+                            REPROGRAMMER
                         </a>
 
                         {{-- Bouton Refuser --}}
                         <a href="{{ URL::temporarySignedRoute('rendez_vous.formulaireRefus', now()->addDays(2), ['id' => $rdv->id]) }}" class="btn btn-reject">
-                            ❌ REFUSER LA VISITE
+                            REFUSER
                         </a>
                     </div>
 
                     <div class="warning-box">
-                        <strong>Rappel des horaires de travail :</strong><br>
-                        1. Matin : 08h00 - 12h30<br>
-                        2. Après-midi : 13h30 - 16h00<br>
-                        3. Fermé : Entre 12h30-13h30, après 16h00 et les weekends.
+                        <strong style="color: #f39c12; text-transform: uppercase; font-size: 11px;">Rappel important des horaires :</strong><br>
+                        <ul style="margin: 5px 0 0 0; padding-left: 15px;">
+                            <li>Service : <strong>08h00 - 16h00</strong></li>
+                            <li>Pause déjeuner : <strong>12h30 - 13h30</strong> (Aucun RDV)</li>
+                            <li>Fermeture : Après 16h00 et les weekends (Samedi/Dimanche).</li>
+                        </ul>
                     </div>
                     @else
-                    <div class="warning-box" style="border-left-color: #dc3545;">
-                        <strong>Note de Sûreté :</strong> Cet email est envoyé automatiquement à tous les agents concernés pour application immédiate des consignes de sécurité.
+                    <div class="warning-box" style="border-left-color: #dc3545; background-color: #fff5f5;">
+                        <strong style="color: #dc3545;">Note de Sûreté :</strong> Cet email est envoyé automatiquement pour application immédiate des consignes de sécurité dans votre zone.
                     </div>
                     @endif
                 </td>
@@ -120,8 +122,7 @@
             <tr>
                 <td class="footer">
                     Ceci est une notification automatique du système FCPB.<br>
-                    Ne pas répondre à cet email.<br>
-                    © {{ date('Y') }} FCPB - Sécurité & Accueil
+                    © {{ date('Y') }} FCPB - Faîtière des Caisses Populaires du Burkina
                 </td>
             </tr>
         </table>

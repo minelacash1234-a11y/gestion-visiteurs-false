@@ -23,15 +23,18 @@
                                 type="button" role="tab">
                             @php
                                 $icon = match($group) {
-                                    'general' => 'bi-building-gear',
-                                    'visite'  => 'bi-clock-history',
-                                    'badge'   => 'bi-qr-code-scan',
-                                    'securite' => 'bi-shield-lock',
-                                    default   => 'bi-gear'
+                                    'identity', 'general' => 'bi-building-gear',
+                                    'visite', 'security'  => 'bi-clock-history',
+                                    'badge'               => 'bi-qr-code-scan',
+                                    'design'              => 'bi-palette',
+                                    'communication'       => 'bi-envelope-at',
+                                    default               => 'bi-gear'
                                 };
                             @endphp
                             <i class="bi {{ $icon }} fs-5 me-3"></i>
-                            <span class="text-capitalize fw-semibold">{{ $group }}</span>
+                            <span class="text-capitalize fw-semibold">
+                                {{ $group === 'security' ? 'Horaires & Sécurité' : ($group === 'identity' ? 'Identité' : $group) }}
+                            </span>
                         </button>
                     @endforeach
                 </div>
@@ -58,6 +61,7 @@
                             <div class="card border-0 shadow-sm rounded-4 p-4">
                                 <div class="d-flex align-items-center mb-4">
                                     <div class="bg-primary bg-opacity-10 p-2 rounded-3 me-3">
+                                        {{-- On réutilise l'icône définie au dessus --}}
                                         <i class="bi {{ $icon }} text-primary fs-4"></i>
                                     </div>
                                     <h5 class="fw-bold mb-0 text-capitalize">Réglages {{ $group }}</h5>
@@ -65,40 +69,50 @@
 
                                 <div class="row g-4">
                                     @foreach($settings as $setting)
-                                        <div class="col-md-{{ $setting->type === 'image' ? '12' : '6' }}">
+                                        <div class="col-md-{{ in_array($setting->type, ['image', 'textarea']) ? '12' : '6' }}">
                                             <label class="form-label fw-bold text-dark small mb-1">
-                                                {{ $setting->label }}
+                                                {{ $setting->label ?? ucwords(str_replace('_', ' ', $setting->key)) }}
                                             </label>
                                             
-                                            @if($setting->type === 'boolean')
+                                            {{-- Type BOOLEAN (Switch) --}}
+                                            @if($setting->type === 'boolean' || $setting->key === 'email_notifications')
                                                 <div class="form-check form-switch p-0 ms-4 mt-2">
-                                                    <input type="hidden" name="{{ $setting->key }}" value="0">
                                                     <input class="form-check-input" type="checkbox" 
                                                            name="{{ $setting->key }}" value="1" 
                                                            {{ $setting->value == '1' ? 'checked' : '' }}>
                                                     <label class="form-check-label text-muted small ms-2">Activer cette option</label>
                                                 </div>
 
-                                            @elseif($setting->type === 'image')
+                                            {{-- Type IMAGE (Logo) --}}
+                                            @elseif($setting->type === 'image' || $setting->key === 'logo')
                                                 <div class="d-flex align-items-center mt-2 p-3 border rounded-3 bg-light bg-opacity-50">
-                                                    <img src="{{ $setting->value }}" class="rounded shadow-sm me-4 border" style="height: 80px; width: 80px; object-fit: cover;">
+                                                    <img src="{{ str_contains($setting->value, 'http') ? $setting->value : Storage::url($setting->value) }}" 
+                                                         class="rounded shadow-sm me-4 border bg-white" 
+                                                         style="height: 60px; width: 60px; object-fit: contain;">
                                                     <div class="flex-grow-1">
                                                         <input type="file" name="{{ $setting->key }}" class="form-control form-control-sm shadow-none">
-                                                        <div class="form-text mt-1">Format recommandé: PNG ou SVG (max 2Mo).</div>
                                                     </div>
                                                 </div>
 
-                                            @elseif($setting->type === 'integer')
-                                                <div class="input-group">
-                                                    <input type="number" name="{{ $setting->key }}" class="form-control" value="{{ $setting->value }}">
-                                                </div>
+                                            {{-- Type COLOR --}}
+                                            @elseif($setting->type === 'color' || str_contains($setting->key, 'color'))
+                                                <input type="color" name="{{ $setting->key }}" class="form-control form-control-color w-100" value="{{ $setting->value }}">
 
+                                            {{-- Type TIME (Horaires) --}}
+                                            @elseif($setting->type === 'time' || str_contains($setting->key, 'hour') || str_contains($setting->key, 'pause'))
+                                                <input type="time" name="{{ $setting->key }}" class="form-control" value="{{ $setting->value }}">
+
+                                            {{-- Type INTEGER --}}
+                                            @elseif($setting->type === 'integer')
+                                                <input type="number" name="{{ $setting->key }}" class="form-control" value="{{ $setting->value }}">
+
+                                            {{-- Type TEXT (Default) --}}
                                             @else
                                                 <input type="text" name="{{ $setting->key }}" class="form-control" value="{{ $setting->value }}">
                                             @endif
 
                                             @if($setting->description)
-                                                <div class="form-text small italic">{{ $setting->description }}</div>
+                                                <div class="form-text small opacity-75"><i>{{ $setting->description }}</i></div>
                                             @endif
                                         </div>
                                     @endforeach
@@ -110,7 +124,7 @@
 
                 <div class="card border-0 shadow-sm rounded-4 mt-4 p-3 bg-white">
                     <div class="d-flex justify-content-between align-items-center">
-                        <span class="text-muted small italic">Dernière mise à jour : {{ date('d/m/Y H:i') }}</span>
+                        <span class="text-muted small italic">Dernière synchronisation : {{ date('d/m/Y H:i') }}</span>
                         <button type="submit" class="btn btn-primary px-5 rounded-pill fw-bold shadow-sm">
                             <i class="bi bi-check-circle me-2"></i>Enregistrer les modifications
                         </button>
@@ -122,19 +136,12 @@
 </div>
 
 <style>
-    /* Style personnalisé pour les onglets actifs */
     .list-group-item.active {
         background-color: var(--bs-primary) !important;
         border-color: var(--bs-primary) !important;
-        box-shadow: 0 4px 12px rgba(13, 110, 253, 0.15);
     }
-    .form-control:focus, .form-select:focus {
-        border-color: #86b7fe;
-        box-shadow: none;
-    }
-    .tab-pane {
-        animation: fadeIn 0.3s ease-in-out;
-    }
+    .form-control-color { height: 45px; }
+    .tab-pane { animation: fadeIn 0.3s ease-in-out; }
     @keyframes fadeIn {
         from { opacity: 0; transform: translateY(5px); }
         to { opacity: 1; transform: translateY(0); }

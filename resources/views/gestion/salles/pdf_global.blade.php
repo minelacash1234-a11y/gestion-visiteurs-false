@@ -42,19 +42,22 @@
         .summary-card {
             background-color: #f8f9fa;
             border: 1px solid #dee2e6;
-            padding: 8px;
+            padding: 10px;
             text-align: center;
             width: 25%;
         }
-        .summary-card strong { font-size: 13px; color: #084298; display: block; margin-top: 4px; }
+        .summary-card strong { font-size: 14px; color: #084298; display: block; margin-top: 4px; }
 
         /* Tableau Principal */
         .main-table {
             width: 100%;
             border-collapse: collapse;
             margin-top: 10px;
-            table-layout: fixed; /* Améliore le rendu DomPDF */
+            table-layout: fixed;
         }
+        /* Répétition du header sur les nouvelles pages */
+        thead { display: table-header-group; } 
+        
         th {
             background-color: #084298;
             color: #ffffff;
@@ -84,13 +87,14 @@
 
         /* Badges de Statut */
         .badge {
-            padding: 3px 6px;
+            display: inline-block;
+            padding: 3px 7px;
             border-radius: 3px;
             font-size: 8px;
             font-weight: bold;
             text-transform: uppercase;
+            text-align: center;
         }
-        /* Couleurs compatibles PDF (évitez le trop clair) */
         .bg-success { background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
         .bg-danger { background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
         .bg-warning { background-color: #fff3cd; color: #664d03; border: 1px solid #ffecb5; }
@@ -132,7 +136,7 @@
             <td class="summary-card">Capacité Totale<br><strong>{{ $salles->sum('capacite') }}</strong></td>
             <td class="summary-card">Occupants Actuels<br><strong>{{ $salles->sum('places_occupees') }}</strong></td>
             <td class="summary-card">
-                Taux d'Occupation<br>
+                Taux d'Occupation Global<br>
                 <strong>
                     @php 
                         $totalCap = $salles->sum('capacite');
@@ -148,13 +152,13 @@
     <table class="main-table">
         <thead>
             <tr>
-                <th style="width: 25px;" class="text-center">N°</th>
-                <th style="width: 130px;">Nom de la Salle</th>
-                <th style="width: 90px;">Étage / Local.</th>
+                <th style="width: 30px;" class="text-center">N°</th>
+                <th style="width: 140px;">Nom de la Salle</th>
+                <th style="width: 100px;">Étage / Localisation</th>
                 <th>Agents Affectés (Titulaires)</th>
-                <th style="width: 50px;" class="text-center">Capacité</th>
-                <th style="width: 50px;" class="text-center">Visiteurs</th>
-                <th style="width: 85px;" class="text-center">Statut</th>
+                <th style="width: 60px;" class="text-center">Capacité</th>
+                <th style="width: 60px;" class="text-center">Visiteurs</th>
+                <th style="width: 100px;" class="text-center">Statut</th>
             </tr>
         </thead>
         <tbody>
@@ -164,7 +168,7 @@
                 <td class="fw-bold">{{ $salle->nom }}</td>
                 <td>{{ $salle->etage }}</td>
                 <td>
-                    @if($salle->agents->count() > 0)
+                    @if($salle->agents && $salle->agents->count() > 0)
                         <ul class="agent-list">
                             @foreach($salle->agents as $agent)
                                 <li>{{ $agent->nom }} {{ $agent->prenom }}</li>
@@ -180,13 +184,12 @@
                 </td>
                 <td class="text-center">
                     @php
-                        // Normalisation du statut pour le match
-                        $statutNormalise = trim($salle->statut);
-                        $badgeClass = match($statutNormalise) {
-                            'Libre' => 'bg-success',
-                            'Occupée', 'Occupee' => 'bg-danger',
-                            'Maintenance' => 'bg-warning',
-                            'Partielle', 'Partiellement Occupée' => 'bg-info',
+                        $statut = trim($salle->statut);
+                        $badgeClass = match(true) {
+                            $statut === 'Libre' => 'bg-success',
+                            in_array($statut, ['Occupée', 'Occupee', 'Occupé', 'Occupe']) => 'bg-danger',
+                            $statut === 'Maintenance' => 'bg-warning',
+                            str_contains($statut, 'Partiel') => 'bg-info',
                             default => 'bg-info'
                         };
                     @endphp
@@ -200,7 +203,7 @@
     </table>
 
     <div class="footer">
-        FCPB - Système de Gestion — Page <span class="page-number"></span> — Document Confidentiel
+        FCPB - Système de Gestion — Page <span class="page-number"></span> — Document Confidentiel — Fait à Ouagadougou
     </div>
 
 </body>

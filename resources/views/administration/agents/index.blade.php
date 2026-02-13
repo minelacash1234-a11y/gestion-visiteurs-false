@@ -11,7 +11,7 @@
             <h4 class="fw-bold text-dark mb-1">
                 <i class="bi bi-person-badge-fill me-2 text-primary"></i>Répertoire des Agents
             </h4>
-            <p class="text-muted small mb-0">Gestion centralisée du personnel, des bureaux et des accès.</p>
+            <p class="text-muted small mb-0">Gestion centralisée du personnel, des services et des accès.</p>
         </div>
         <div class="col-md-6 text-md-end">
             <button class="btn btn-primary rounded-pill px-4 shadow-sm" onclick="ouvrirModalAjout()">
@@ -28,7 +28,7 @@
                     <div class="bg-primary-subtle text-primary rounded-3 p-3"><i class="bi bi-people-fill fs-4"></i></div>
                     <div class="ms-3">
                         <h6 class="text-muted small mb-0">Total Agents</h6>
-                        <h4 class="fw-bold mb-0">{{ $stats['total'] }}</h4>
+                        <h4 class="fw-bold mb-0">{{ $stats['total'] ?? 0 }}</h4>
                     </div>
                 </div>
             </div>
@@ -39,7 +39,7 @@
                     <div class="bg-success-subtle text-success rounded-3 p-3"><i class="bi bi-check-circle-fill fs-4"></i></div>
                     <div class="ms-3">
                         <h6 class="text-muted small mb-0">Comptes Actifs</h6>
-                        <h4 class="fw-bold mb-0">{{ $stats['actifs'] }}</h4>
+                        <h4 class="fw-bold mb-0">{{ $stats['actifs'] ?? 0 }}</h4>
                     </div>
                 </div>
             </div>
@@ -47,10 +47,10 @@
         <div class="col-md-4">
             <div class="card border-0 shadow-sm rounded-4 bg-white p-3">
                 <div class="d-flex align-items-center">
-                    <div class="bg-info-subtle text-info rounded-3 p-3"><i class="bi bi-broadcast fs-4"></i></div>
+                    <div class="bg-info-subtle text-info rounded-3 p-3"><i class="bi bi-building fs-4"></i></div>
                     <div class="ms-3">
-                        <h6 class="text-muted small mb-0">Disponibles</h6>
-                        <h4 class="fw-bold mb-0">{{ $stats['disponibles'] }}</h4>
+                        <h6 class="text-muted small mb-0">Services FCPB</h6>
+                        <h4 class="fw-bold mb-0">9</h4>
                     </div>
                 </div>
             </div>
@@ -67,7 +67,7 @@
                             <th class="ps-4 py-3 border-0 text-uppercase small fw-bold text-muted">Agent & Matricule</th>
                             <th class="border-0 text-uppercase small fw-bold text-muted">Contact / Email</th>
                             <th class="border-0 text-uppercase small fw-bold text-muted">Bureau (Salle)</th>
-                            <th class="border-0 text-uppercase small fw-bold text-muted">Rôle & Statut</th>
+                            <th class="border-0 text-uppercase small fw-bold text-muted">Service & Statut</th>
                             <th class="pe-4 border-0 text-uppercase small fw-bold text-muted text-end">Actions</th>
                         </tr>
                     </thead>
@@ -78,9 +78,11 @@
                                 <div class="d-flex align-items-center">
                                     <div class="position-relative">
                                         @php
-                                            $photoPath = $agent->photo ? asset('storage/' . $agent->photo) : asset('img/default-avatar.png');
+                                            $photoPath = ($agent->photo && Storage::disk('public')->exists($agent->photo)) 
+                                                ? asset('storage/' . $agent->photo) 
+                                                : "https://ui-avatars.com/api/?name=" . urlencode($agent->nom_complet) . "&background=random";
                                         @endphp
-                                        <img src="{{ $photoPath }}" class="rounded-circle object-fit-cover shadow-sm border" width="45" height="45">
+                                        <img src="{{ $photoPath }}" class="rounded-circle object-fit-cover shadow-sm border" width="45" height="45" alt="Avatar">
                                         <span class="position-absolute bottom-0 end-0 p-1 {{ $agent->statut == 'Actif' ? 'bg-success' : 'bg-danger' }} border border-white rounded-circle"></span>
                                     </div>
                                     <div class="ms-3">
@@ -104,8 +106,8 @@
                             </td>
                             <td>
                                 <div class="mb-1">
-                                    <span class="badge {{ $agent->role == 'Admin' ? 'bg-dark' : 'bg-light text-dark border' }} rounded-pill px-2">
-                                        {{ $agent->role }}
+                                    <span class="badge bg-light text-dark border rounded-pill px-2">
+                                        {{ $agent->role ?? 'Non défini' }}
                                     </span>
                                 </div>
                                 <small class="fw-bold {{ $agent->statut == 'Actif' ? 'text-success' : 'text-danger' }}">
@@ -119,7 +121,7 @@
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-sm rounded-3">
                                         <li>
-                                            <a class="dropdown-item small" href="javascript:void(0)" onclick="voirAgent({{ json_encode($agent) }})">
+                                            <a class="dropdown-item small" href="javascript:void(0)" onclick="voirAgent({{ json_encode($agent->load('salle')) }})">
                                                 <i class="bi bi-eye me-2 text-info"></i> Voir
                                             </a>
                                         </li>
@@ -156,6 +158,9 @@
                     </tbody>
                 </table>
             </div>
+            <div class="p-3">
+                {{ $agents->links() }}
+            </div>
         </div>
     </div>
 </div>
@@ -170,7 +175,7 @@
             </div>
             <form id="formAgent" action="{{ route('agents.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
-                <div id="methodField"></div> {{-- Pour le PUT en modification --}}
+                <div id="methodField"></div>
                 
                 <div class="modal-body p-4">
                     <h6 class="text-primary fw-bold small text-uppercase mb-3 border-bottom pb-2">1. État Civil & Photo</h6>
@@ -181,7 +186,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="small fw-bold mb-1">Photo</label>
-                            <input type="file" name="photo" class="form-control border-0 bg-light">
+                            <input type="file" name="photo" class="form-control border-0 bg-light" accept="image/*">
                         </div>
                         <div class="col-md-6">
                             <label class="small fw-bold mb-1">Email</label>
@@ -206,17 +211,23 @@
                         </div>
                         <div class="col-md-6">
                             <label class="small fw-bold mb-1">Fonction *</label>
-                            <input type="text" name="fonction" class="form-control border-0 bg-light" required>
+                            <input type="text" name="fonction" class="form-control border-0 bg-light" required placeholder="Ex: PDG, Comptable...">
                         </div>
                         <div class="col-md-6">
-                            <label class="small fw-bold mb-1">Rôle Système</label>
-                            <select name="role" class="form-select border-0 bg-light">
-                                <option value="Personnel">Agent de la maison</option>
-                                <option value="Accueil">Agent d'accueil</option>
-                                <option value="Responsable">Responsable</option>
-                                <option value="Admin">Administrateur</option>
+                            <label class="small fw-bold mb-1">Service / Rôle Système *</label>
+                            <select name="role" class="form-select border-0 bg-light" required>
+                                <option value="" selected disabled>-- Choisir le service --</option>
+                              
+                                <option value="Comptabilité">Comptabilité</option>
+                                <option value="Secrétariat">Secrétariat</option>
+                                <option value="Marketing">Marketing</option>
+                                <option value="Communication">Communication</option>
+                                <option value="Audit">Audit</option>
+                                <option value="Commercial">Commercial</option>
+                                <option value="Programmation informatique">Programmation informatique</option>
+                                <option value="Réseaux informatique">Réseaux informatique</option>
                             </select>
-                        </div>
+                        </div>              
                         <div class="col-md-6">
                             <label class="small fw-bold mb-1">Statut</label>
                             <select name="statut" class="form-select border-0 bg-light">
@@ -238,10 +249,10 @@
 
 @push('scripts')
 <script>
-    const modalAgent = new bootstrap.Modal(document.getElementById('modalAgent'));
+    const modalAgentElement = document.getElementById('modalAgent');
+    const modalAgent = new bootstrap.Modal(modalAgentElement);
     const form = document.getElementById('formAgent');
 
-    // 1. Fonction pour réinitialiser le modal pour un AJOUT
     function ouvrirModalAjout() {
         document.getElementById('modalTitle').innerHTML = '<i class="bi bi-person-plus-fill me-2 text-primary"></i>Nouvel Agent';
         form.action = "{{ route('agents.store') }}";
@@ -250,7 +261,6 @@
         modalAgent.show();
     }
 
-    // 2. GESTION DU CLIC SUR MODIFIER
     $(document).on('click', '.btn-edit', function() {
         const agent = $(this).data('agent');
         const url = $(this).data('url');
@@ -259,40 +269,52 @@
         form.action = url;
         document.getElementById('methodField').innerHTML = '@method("PUT")';
 
-        // Remplissage des champs
         form.querySelector('[name="nom_complet"]').value = agent.nom_complet;
         form.querySelector('[name="email"]').value = agent.email || '';
         form.querySelector('[name="telephone"]').value = agent.telephone;
         form.querySelector('[name="fonction"]').value = agent.fonction;
         form.querySelector('[name="salle_id"]').value = agent.salle_id;
-        form.querySelector('[name="role"]').value = agent.role;
+        form.querySelector('[name="role"]').value = agent.role || '';
         form.querySelector('[name="statut"]').value = agent.statut;
 
         modalAgent.show();
     });
 
-    // 3. ACTION VOIR
     function voirAgent(agent) {
+        const photoUrl = agent.photo ? `/storage/${agent.photo}` : `https://ui-avatars.com/api/?name=${encodeURIComponent(agent.nom_complet)}&background=2d8a42&color=fff`;
+
         Swal.fire({
-            title: `<strong>${agent.nom_complet}</strong>`,
+            title: `<strong>Détails de l'Agent</strong>`,
             html: `
+                <div class="text-center mb-3">
+                    <img src="${photoUrl}" 
+                         class="rounded-circle shadow-sm border" 
+                         style="width: 100px; height: 100px; object-fit: cover;" 
+                         onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(agent.nom_complet)}'"
+                         alt="Photo">
+                    <h4 class="mt-2 mb-0"><strong>${agent.nom_complet}</strong></h4>
+                </div>
                 <div class="text-start small">
                     <hr>
-                    <p><b>Matricule:</b> <code class="text-primary">${agent.matricule}</code></p>
-                    <p><b>Fonction:</b> ${agent.fonction}</p>
-                    <p><b>Bureau:</b> ${agent.salle ? agent.salle.nom : 'Non défini'}</p>
-                    <p><b>Contact:</b> ${agent.telephone} / ${agent.email || 'N/A'}</p>
-                    <p><b>Rôle Système:</b> ${agent.role}</p>
-                    <p><b>Statut:</b> <span class="badge ${agent.statut === 'Actif' ? 'bg-success' : 'bg-danger'}">${agent.statut}</span></p>
+                    <p class="mb-2"><b>Matricule:</b> <code class="text-primary">${agent.matricule}</code></p>
+                    <p class="mb-2"><b>Service:</b> ${agent.role || 'Non défini'}</p>
+                    <p class="mb-2"><b>Fonction:</b> ${agent.fonction}</p>
+                    <p class="mb-2"><b>Bureau:</b> ${agent.salle ? agent.salle.nom : 'Non défini'}</p>
+                    <p class="mb-2"><b>Contact:</b> ${agent.telephone} / ${agent.email || 'N/A'}</p>
+                    <p class="mb-2"><b>Statut:</b> <span class="badge ${agent.statut === 'Actif' ? 'bg-success' : 'bg-danger'}">${agent.statut}</span></p>
+                    <hr>
+                    <div class="p-2 bg-light rounded text-muted">
+                        <i class="bi bi-clock-history me-1"></i>
+                        <small><b>Note :</b> Personne n'est disponible entre 12h30-13h30, après 16h00, et les weekends.</small>
+                    </div>
                 </div>
             `,
-            icon: 'info',
+            showCloseButton: true,
             confirmButtonText: 'Fermer',
             confirmButtonColor: '#1a7d32'
         });
     }
 
-    // 4. SUPPRESSION
     function confirmerSuppression(id, nom) {
         Swal.fire({
             title: 'Supprimer ' + nom + ' ?',
@@ -300,18 +322,23 @@
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#d33',
-            confirmButtonText: 'Oui, supprimer'
+            confirmButtonText: 'Oui, supprimer',
+            cancelButtonText: 'Annuler'
         }).then((result) => {
             if (result.isConfirmed) {
                 $.ajax({
                     url: "{{ url('administration/agents') }}/" + id,
                     type: 'POST',
-                    data: { _method: 'DELETE', _token: '{{ csrf_token() }}' },
+                    data: { 
+                        _method: 'DELETE', 
+                        _token: '{{ csrf_token() }}' 
+                    },
                     success: function(response) { 
-                        Swal.fire('Supprimé !', response.message, 'success').then(() => location.reload());
+                        Swal.fire('Supprimé !', 'L\'agent a été retiré.', 'success').then(() => location.reload());
                     },
                     error: function(xhr) {
-                        Swal.fire('Erreur', xhr.responseJSON.message, 'error');
+                        const msg = xhr.responseJSON ? xhr.responseJSON.message : 'Impossible de supprimer cet agent.';
+                        Swal.fire('Erreur', msg, 'error');
                     }
                 });
             }

@@ -4,6 +4,8 @@
 
 @section('contenu')
 <div class="container-fluid py-4">
+    {{-- LE BLOC DE NOTIFICATION A ÉTÉ SUPPRIMÉ ICI CAR IL EST DÉJÀ DANS LE LAYOUT (ÉVITE LE DOUBLON) --}}
+
     {{-- 1. CARTES DE STATISTIQUES DYNAMIQUES --}}
     <div class="row g-3 mb-4">
         <div class="col-md-3">
@@ -38,7 +40,7 @@
             <div class="card border-0 shadow-sm text-white h-100" style="background: linear-gradient(135deg, #f59e0b, #fbbf24); border-radius: 15px;">
                 <div class="card-body d-flex align-items-center justify-content-between">
                     <div>
-                        <h6 class="small text-uppercase opacity-75 mb-1">Occupants</h6>
+                        <h6 class="small text-uppercase opacity-75 mb-1">Agents Occupants</h6>
                         <h2 class="fw-bold mb-0">{{ $stats['total_occupants'] ?? 0 }}</h2>
                     </div>
                     <div class="stat-icon-pro">
@@ -94,10 +96,10 @@
             <table class="table table-hover align-middle mb-0" id="sallesTable">
                 <thead class="table-light">
                     <tr class="small text-uppercase text-muted">
-                        <th class="ps-3">1</th> {{-- Numérotation commence à 1 --}}
+                        <th class="ps-3">N°</th> 
                         <th>Nom / Bureau</th>
                         <th>Étage</th>
-                        <th>Effectif Agents</th>
+                        <th>Agents Affectés</th>
                         <th>Occupation / Capacité</th>
                         <th>Statut</th>
                         <th class="text-end pe-3">Actions</th>
@@ -110,7 +112,6 @@
                         <td><div class="fw-bold text-dark">{{ $salle->nom }}</div></td>
                         <td><span class="badge bg-light text-dark border fw-normal">{{ $salle->etage }}</span></td>
                         
-                        {{-- COLONNE EFFECTIF AGENTS --}}
                         <td>
                             @php
                                 $nomsAgents = $salle->agents->pluck('nom_complet')->implode('<br>');
@@ -120,7 +121,7 @@
                                  title="{{ $salle->agents_count > 0 ? '<strong>Agents présents :</strong><br>'.$nomsAgents : 'Aucun agent' }}">
                                 <span class="badge {{ $estSurcharge ? 'bg-danger shadow-sm pulse-danger' : 'bg-info-subtle text-info border border-info-subtle' }} rounded-pill px-3">
                                     <i class="bi {{ $estSurcharge ? 'bi-exclamation-triangle-fill' : 'bi-person-badge' }} me-1"></i>
-                                    {{ $salle->agents_count }}
+                                    {{ $salle->agents_count }} Agent(s)
                                 </span>
                             </div>
                         </td>
@@ -141,7 +142,7 @@
                                     'Libre' => '#d1e7dd',
                                     'Occupée' => '#f8d7da',
                                     'Maintenance' => '#fff3cd',
-                                    'Partiellement Occupée', 'Partielle' => '#cff4fc',
+                                    'Partielle', 'Partiellement Occupée' => '#cff4fc',
                                     default => '#f8f9fa'
                                 };
                             @endphp
@@ -177,7 +178,7 @@
                     @empty
                     <tr>
                         <td colspan="7" class="text-center py-5 text-muted">
-                            <i class="bi bi-inbox fs-1 d-block mb-2 opacity-25"></i> Aucune salle trouvée dans le système.
+                            <i class="bi bi-inbox fs-1 d-block mb-2 opacity-25"></i> Aucune salle trouvée.
                         </td>
                     </tr>
                     @endforelse
@@ -235,8 +236,6 @@
     .stat-icon-pro { background: rgba(255, 255, 255, 0.2); padding: 12px; border-radius: 12px; }
     .progress { background-color: #f0f0f0; border-radius: 10px; overflow: hidden; }
     #sallesTable tbody tr:hover { background-color: #fbfbfb; transition: 0.2s; }
-    .form-select-sm:focus { box-shadow: none; border: 1px solid #dee2e6; }
-    
     .pulse-danger { animation: pulse-red 2s infinite; border: 1px solid #dc3545; }
     @keyframes pulse-red {
         0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4); }
@@ -248,25 +247,19 @@
 
 @push('scripts')
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        // Initialisation des Tooltips
-        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
-        tooltipTriggerList.map(function (tooltipTriggerEl) {
-            return new bootstrap.Tooltip(tooltipTriggerEl)
-        });
-    });
-
+    // 1. FILTRAGE RECHERCHE
     function filterSalles() {
         let input = document.getElementById('searchSalle').value.toLowerCase();
         let rows = document.querySelectorAll('#sallesTable tbody tr');
         rows.forEach(row => {
-            let text = row.innerText.toLowerCase();
-            if(!row.querySelector('td[colspan]')) { // Éviter la ligne "Aucune salle"
+            if(!row.querySelector('td[colspan]')) {
+                let text = row.innerText.toLowerCase();
                 row.style.display = text.includes(input) ? '' : 'none';
             }
         });
     }
 
+    // 2. CHANGEMENT DE STATUT AJAX
     $(document).on('change', '.change-statut', function() {
         let salleId = $(this).data('id');
         let nouveauStatut = $(this).val();
@@ -275,7 +268,7 @@
         let toast = new bootstrap.Toast(toastEl);
 
         $.ajax({
-            url: `/salles/${salleId}/statut`,
+            url: `/locaux/${salleId}/statut`, 
             type: 'PATCH',
             data: { 
                 _token: '{{ csrf_token() }}', 
@@ -288,27 +281,9 @@
                     'Maintenance': '#fff3cd',
                     'Partielle': '#cff4fc'
                 };
-                selectElement.css('background-color', colors[nouveauStatut]);
-
-                $('#toastMessage').text(response.message || 'Statut mis à jour avec succès');
-                $('#statusToast').removeClass('bg-success bg-danger bg-warning bg-info text-dark');
-                
-                let toastClass = 'bg-success';
-                if(nouveauStatut === 'Occupée') toastClass = 'bg-danger';
-                if(nouveauStatut === 'Maintenance') toastClass = 'bg-warning text-dark';
-                if(nouveauStatut === 'Partielle') toastClass = 'bg-info text-dark';
-                
-                $('#statusToast').addClass(toastClass);
-                toast.show();
-
-                // Si maintenance, on peut recharger la page pour mettre à jour les compteurs
-                if(nouveauStatut === 'Maintenance') {
-                    setTimeout(() => location.reload(), 1500);
-                }
-            },
-            error: function() {
-                $('#toastMessage').text('Erreur lors de la mise à jour du statut');
-                $('#statusToast').addClass('bg-danger');
+                selectElement.css('background-color', colors[nouveauStatut] || '#f8f9fa');
+                $('#toastMessage').text(response.message || 'Statut mis à jour');
+                $('#statusToast').removeClass('bg-success bg-danger bg-warning bg-info').addClass('bg-success');
                 toast.show();
             }
         });

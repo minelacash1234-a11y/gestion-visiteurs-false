@@ -8,14 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Carbon\Carbon;
 
 class Agent extends Model
 {
     use HasFactory;
 
-    /**
-     * Les attributs assignables en masse.
-     */
     protected $fillable = [
         'matricule',
         'nom_complet',
@@ -30,9 +28,6 @@ class Agent extends Model
         'user_id'
     ];
 
-    /**
-     * Casts automatiques.
-     */
     protected $casts = [
         'disponible' => 'boolean',
         'salle_id'   => 'integer',
@@ -49,9 +44,17 @@ class Agent extends Model
         static::creating(function ($agent) {
             if (empty($agent->matricule)) {
                 $annee = date('Y');
-                // Récupère le dernier agent créé cette année pour incrémenter
-                $dernierAgent = self::whereYear('created_at', $annee)->latest()->first();
-                $nombre = $dernierAgent ? ((int) substr($dernierAgent->matricule, -4)) + 1 : 1;
+                // On cherche le dernier matricule de cette année uniquement
+                $dernierAgent = self::where('matricule', 'LIKE', "AG-$annee-%")
+                                    ->orderBy('matricule', 'desc')
+                                    ->first();
+
+                $nombre = 1;
+                if ($dernierAgent) {
+                    // Extraction sécurisée du numéro (les 4 derniers chiffres)
+                    $parties = explode('-', $dernierAgent->matricule);
+                    $nombre = ((int) end($parties)) + 1;
+                }
                 
                 $agent->matricule = 'AG-' . $annee . '-' . str_pad($nombre, 4, '0', STR_PAD_LEFT);
             }
@@ -69,13 +72,11 @@ class Agent extends Model
         return $this->belongsTo(Salle::class, 'salle_id');
     }
 
-    // Relation avec les Rendez-vous (Table rendez_vous)
     public function rendezVous(): HasMany
     {
         return $this->hasMany(RendezVous::class, 'agent_id');
     }
 
-    // Relation avec les Visites (Si vous avez une table visites séparée)
     public function visites(): HasMany
     {
         return $this->hasMany(Visite::class, 'agent_id');
@@ -88,28 +89,12 @@ class Agent extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | SCOPES (Filtres réutilisables)
-    |--------------------------------------------------------------------------
-    */
-
-    public function scopeActifs($query)
-    {
-        return $query->where('statut', 'Actif');
-    }
-
-    public function scopeDisponibles($query)
-    {
-        return $query->where('disponible', true);
-    }
-
-    /*
-    |--------------------------------------------------------------------------
     | ACCESSEURS (Getters)
     |--------------------------------------------------------------------------
     */
 
     /**
-     * URL de la photo.
+     * URL de la photo avec Fallback dynamique.
      * Usage : $agent->photo_url
      */
     protected function photoUrl(): Attribute
@@ -119,19 +104,49 @@ class Agent extends Model
                 if ($this->photo && Storage::disk('public')->exists($this->photo)) {
                     return asset('storage/' . $this->photo);
                 }
-                return asset('img/default-avatar.png'); 
+                // Fallback : Initiales de l'agent si pas de photo
+                return "https://ui-avatars.com/api/?name=" . urlencode($this->nom_complet) . "&background=2d8a42&color=fff&size=128";
             }
         );
     }
 
     /*
     |--------------------------------------------------------------------------
-    | LOGIQUE MÉTIER
+    | LOGIQUE MÉTIER (Horaires & Disponibilité)
     |--------------------------------------------------------------------------
     */
 
+    /**
+     * Vérifie si l'agent est dans ses heures de service.
+     * Contraintes : Pas de RDV entre 12h30-13h30, après 16h00, et week-end.
+     */
+    public function estDansLesHeuresDeTravail(): bool
+    {
+        $maintenant = Carbon::now();
+        $heure = $maintenant->format('H:i');
+
+        // 1. Vérification Week-end
+        if ($maintenant->isWeekend()) {
+            return false;
+        }
+
+        // 2. Vérification Heure de fin (après 16h00)
+        if ($heure >= '16:00') {
+            return false;
+        }
+
+        // 3. Vérification Pause Déjeuner (12h30 - 13h30)
+        if ($heure >= '12:30' && $heure <= '13:30') {
+            return false;
+        }
+
+        return true;
+    }
+
     public function peutRecevoirVisiteur(): bool
     {
-        return $this->statut === 'Actif' && $this->disponible;
+        return $this->statut === 'Actif' 
+               && $this->disponible 
+               && $this->estDansLesHeuresDeTravail();
     }
 }
