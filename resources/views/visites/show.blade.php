@@ -12,9 +12,9 @@
                     <p class="text-muted mb-0">Référence : <span class="fw-bold text-primary">{{ $visite->code_visite ?? 'N/A' }}</span></p>
                 </div>
                 <div class="d-flex gap-2">
-                    <a href="{{ route('visites.index') }}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm bg-white border">
-                        <i class="bi bi-arrow-left me-2"></i>Retour
-                    </a>
+                   <a href="{{ route('visites.index') }}" class="btn btn-light border text-secondary font-weight-bold">
+    <i class="fas fa-undo-alt mr-1"></i> Retour
+</a>
 
                     <button onclick="window.print()" class="btn btn-primary rounded-pill px-4 shadow-sm">
                         <i class="bi bi-printer me-2"></i>Imprimer le Badge

@@ -19,7 +19,7 @@ use App\Http\Controllers\Gestion\{
     AlerteController,
     BadgeController,
     SalleController,
-    UtilisateurController // AJOUT : Utilisation du contrôleur corrigé
+    UtilisateurController
 };
 
 // 4. ADMINISTRATION & AUDIT
@@ -112,8 +112,10 @@ Route::middleware(['auth'])->group(function () {
 
     /** 4. VISITES **/
     Route::prefix('visites')->name('visites.')->group(function () {
+        // CORRECTION : Route de scan pour correspondre à l'appel dans la vue index
+        Route::post('/scan-process', [VisiteController::class, 'processScan'])->name('scan.process');
+        
         Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode');
-        Route::post('/scan-process', [VisiteController::class, 'processScan'])->name('scan-process');
         Route::get('/export-pdf', [VisiteController::class, 'export'])->name('export');
         Route::patch('/{visite}/terminer', [VisiteController::class, 'terminer'])->name('terminer');
         Route::patch('/{visite}/annuler', [VisiteController::class, 'annuler'])->name('annuler');
@@ -171,7 +173,6 @@ Route::middleware(['auth'])->group(function () {
     /** 9. ADMINISTRATION & AUDIT **/
     Route::middleware(['can:admin-only'])->group(function () {
         
-        // CORRECTION : Utilisation du UtilisateurController situé dans le dossier Gestion
         Route::resource('utilisateurs', UtilisateurController::class);
         
         Route::prefix('audit')->name('audit.')->group(function () {

@@ -81,8 +81,7 @@
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                 <h4 class="fw-bold mb-0 text-dark">Répertoire des Visiteurs</h4>
                 <div class="d-flex gap-2">
-                    {{-- Note: Assurez-vous que cette route existe ou pointe vers index avec un filtre --}}
-                    <a href="{{ route('visiteurs.index') }}" class="btn btn-outline-dark rounded-pill px-4 bg-white shadow-sm">
+                   <a href="{{ route('visites.index') }}" class="btn btn-outline-dark rounded-pill px-4 bg-white shadow-sm fw-bold custom-btn-journal">
                         <i class="bi bi-shield-ruled me-2"></i>Journal
                     </a>
                     <a href="{{ route('visiteurs.create') }}" class="btn btn-primary rounded-pill px-4 shadow-sm">
@@ -170,7 +169,6 @@
                                     <i class="bi bi-eye text-primary"></i>
                                 </a>
                                 
-                                {{-- ACTION TOGGLE BLOCK (Route corrigée selon le contrôleur) --}}
                                 <form action="{{ route('visiteurs.toggle-block', $visiteur->id) }}" method="POST" class="d-inline">
                                     @csrf
                                     @method('PATCH')
@@ -222,6 +220,13 @@
 </div>
 
 <style>
+/* CORRECTION LISIBILITÉ BOUTON JOURNAL */
+.custom-btn-journal:hover {
+    background-color: #212529 !important; /* Fond sombre au survol */
+    color: #ffffff !important;           /* Texte blanc au survol */
+    border-color: #212529 !important;
+}
+
 /* Statut Styles */
 .statut-actif { background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
 .statut-bloque { background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }

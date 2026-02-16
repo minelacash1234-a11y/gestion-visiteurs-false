@@ -17,17 +17,14 @@ class VisiteController extends Controller
 
     /**
      * Vérification des horaires [Règle : 08h-12h30 / 13h30-16h]
-     * Interdiction de rendez-vous entre 12h30-13h30, après 16h, et les weekends.
      */
     private function estHorsService()
     {
         $maintenant = now();
         $heure = $maintenant->format('H:i');
         
-        // 1. Personne ne travaille le samedi et dimanche
         if ($maintenant->isWeekend()) return true;
 
-        // 2. Définition des plages de travail
         $matin = ($heure >= '08:00' && $heure <= '12:30');
         $apresMidi = ($heure >= '13:30' && $heure <= '16:00');
 
@@ -61,9 +58,6 @@ class VisiteController extends Controller
         ]);
     }
 
-    /**
-     * Accès au formulaire avec notification explicite de contrainte
-     */
     public function create()
     {
         if ($this->estHorsService()) {
@@ -71,15 +65,16 @@ class VisiteController extends Controller
                 ->with('error', "Action impossible : Les enregistrements sont interdits entre 12h30 et 13h30, après 16h00, et les weekends car le personnel est absent.");
         }
 
-        // Récupération sécurisée des données (compatibilité Tinker : nom_complet)
+        // CORRECTION : orderBy 'nom_complet' car 'nom' n'existe pas
         $agents = Agent::orderBy('nom_complet', 'asc')->get(); 
         $badgesDisponibles = Badge::where('statut', 'disponible')->get();
         $sallesDisponibles = Salle::all()->filter(function($salle) {
             return ($salle->capacite - $salle->places_occupees) > 0;
         });
 
+        // CORRECTION : Utilisation de 'date_rendez_vous' au lieu de 'date_rv'
         $rendezVous = RendezVous::where('statut', 'confirme')
-                                ->whereDate('date_rv', Carbon::today())
+                                ->whereDate('date_rendez_vous', Carbon::today())
                                 ->get();
 
         return view('visites.create', compact('agents', 'badgesDisponibles', 'sallesDisponibles', 'rendezVous'));
@@ -105,7 +100,7 @@ class VisiteController extends Controller
         }
 
         try {
-            $visite = DB::transaction(function () use ($validated) {
+            DB::transaction(function () use ($validated) {
                 $badge = Badge::where('code', $validated['numero_badge'])->lockForUpdate()->firstOrFail();
                 $agent = Agent::findOrFail($validated['agent_id']);
                 
@@ -132,11 +127,10 @@ class VisiteController extends Controller
                 if (!empty($validated['rendez_vous_id'])) {
                     RendezVous::where('id', $validated['rendez_vous_id'])->update(['statut' => 'termine']);
                 }
-
-                return $visite;
             });
 
-            return redirect()->route('visites.show', $visite->id)->with('success', "Visite enregistrée.");
+            // CORRECTION : Redirection vers l'INDEX avec message de succès
+            return redirect()->route('visites.index')->with('success', "Visite enregistrée avec succès.");
             
         } catch (\Exception $e) {
             Log::error("Erreur Store Visite: " . $e->getMessage());

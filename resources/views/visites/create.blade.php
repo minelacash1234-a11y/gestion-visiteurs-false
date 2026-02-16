@@ -51,9 +51,9 @@
             </h4>
             <p class="text-muted small mb-0">Interface de gestion des flux d'accueil FCPB</p>
         </div>
-        <a href="{{ route('visites.index') }}" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm bg-white border">
-            <i class="bi bi-arrow-left me-1"></i> Retour au Journal
-        </a>
+       <a href="{{ route('visites.index') }}" class="btn btn-outline-secondary text-dark shadow-sm">
+    <i class="fas fa-arrow-left mr-1"></i> Retour au Journal
+</a>
     </div>
 
     {{-- ALERTES RESSOURCES --}}
