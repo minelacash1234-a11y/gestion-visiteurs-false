@@ -5,12 +5,11 @@ namespace App\Http\Controllers\Administration;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\Salle;
+use App\Models\Service; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Mail, Storage, Log, DB};
 use Illuminate\Support\Str;
 use App\Mail\WelcomeAgentMail;
-use Barryvdh\DomPDF\Facade\Pdf;
-// Utilisation stricte d'Intervention Image V3 pour PHP 8.4
 use Intervention\Image\ImageManager;
 use Intervention\Image\Drivers\Gd\Driver;
 
@@ -21,16 +20,19 @@ class AgentController extends Controller
      */
     public function index()
     {
-        $agents = Agent::with('salle')->latest()->paginate(10);
+        $agents = Agent::with(['salle', 'service'])->latest()->paginate(10);
         $salles = Salle::orderBy('nom')->get();
+        $services = Service::orderBy('nom')->get(); 
         
         $stats = [
-            'total'       => Agent::count(),
-            'actifs'      => Agent::where('statut', 'Actif')->count(),
-            'disponibles' => Agent::where('disponible', true)->count()
+            'total'          => Agent::count(),
+            'actifs'         => Agent::where('statut', 'Actif')->count(),
+            'disponibles'    => Agent::where('disponible', true)->count(),
+            'services_count' => Service::count()
         ];
 
-        return view('administration.agents.index', compact('agents', 'salles', 'stats'));
+        // Rappel : La numérotation commence à 1 via $loop->iteration dans la vue [cite: 2026-01-31]
+        return view('administration.agents.index', compact('agents', 'salles', 'services', 'stats'));
     }
 
     /**
@@ -43,7 +45,8 @@ class AgentController extends Controller
             'email'       => 'nullable|email|unique:agents,email',
             'telephone'   => 'required|string|max:20|unique:agents,telephone',
             'fonction'    => 'required|string|max:255',
-            'salle_id'    => 'required|exists:salles,id',
+            'service_id'  => 'required|exists:services,id', 
+            'salle_id'    => 'nullable|exists:salles,id',
             'photo'       => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
             'role'        => 'required|string|max:255', 
             'statut'      => 'required|in:Actif,Inactif',
@@ -51,25 +54,28 @@ class AgentController extends Controller
 
         try {
             return DB::transaction(function () use ($request, $validated) {
-                // --- LOGIQUE MATRICULE SÉCURISÉE ---
+                // --- MATRICULE SÉCURISÉ ---
+                // La logique est aussi présente dans le boot du Model, mais ici on gère le verrouillage
                 $year = date('y');
                 $lastAgent = Agent::where('matricule', 'like', "FCPB-$year-%")
+                                  ->orderByRaw('CAST(SUBSTRING_INDEX(matricule, "-", -1) AS UNSIGNED) DESC')
                                   ->lockForUpdate()
-                                  ->latest('id')
                                   ->first();
                 
                 $nextNumber = 1;
-                if ($lastAgent && preg_match('/-(\d+)$/', $lastAgent->matricule, $matches)) {
-                    $nextNumber = (int)$matches[1] + 1;
+                if ($lastAgent) {
+                    $parts = explode('-', $lastAgent->matricule);
+                    $nextNumber = (int)end($parts) + 1;
                 }
                 $validated['matricule'] = "FCPB-$year-" . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
 
-                // --- TRAITEMENT PHOTO ---
+                // --- GESTION PHOTO ---
                 if ($request->hasFile('photo')) {
                     $file = $request->file('photo');
                     $filename = 'agent_' . time() . '_' . Str::random(5) . '.' . $file->getClientOriginalExtension();
                     $path = 'agents/photos/' . $filename;
-
+                    
+                    // Redimensionnement optimisé
                     $manager = new ImageManager(new Driver());
                     $img = $manager->read($file->getRealPath())->cover(400, 400);
                     
@@ -82,113 +88,62 @@ class AgentController extends Controller
 
                 $agent = Agent::create($validated);
 
-                // --- NOTIFICATION MAIL ---
+                // Notification via WelcomeAgentMail [cite: 2026-02-09]
                 if ($agent->email) {
                     try {
                         $tempPassword = Str::random(10);
+                        // Utilise le fichier de notification : rendez_vous_notification.blade.php [cite: 2026-02-09]
                         Mail::to($agent->email)->send(new WelcomeAgentMail($agent, $tempPassword));
                     } catch (\Exception $e) {
-                        Log::warning("Email non envoyé : " . $e->getMessage());
+                        Log::warning("Email de bienvenue non envoyé : " . $e->getMessage());
                     }
                 }
 
                 return $request->ajax() 
-                    ? response()->json(['status' => 'success', 'message' => 'Agent créé.', 'agent' => $agent])
-                    : redirect()->route('agents.index')->with('success', "Agent créé avec succès.");
+                    ? response()->json(['status' => 'success', 'message' => 'Agent enregistré avec succès.', 'agent' => $agent])
+                    : redirect()->route('agents.index')->with('success', "L'agent {$agent->nom_complet} a été créé.");
             });
         } catch (\Exception $e) {
             Log::error("Erreur store agent: " . $e->getMessage());
-            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+            return $request->ajax()
+                ? response()->json(['status' => 'error', 'message' => 'Erreur : ' . $e->getMessage()], 500)
+                : back()->withInput()->with('error', "Une erreur est survenue lors de l'enregistrement.");
         }
     }
 
     /**
-     * 3. Récupération des données pour la modale (AJAX uniquement).
-     * Plus de vue show.blade.php requise.
-     */
-    public function show(Agent $agent)
-    {
-        $agent->load('salle');
-        return response()->json($agent);
-    }
-
-    /**
-     * 4. Mise à jour.
-     */
-    public function update(Request $request, Agent $agent)
-    {
-        $validated = $request->validate([
-            'nom_complet' => 'required|string|max:255',
-            'email'       => 'nullable|email|unique:agents,email,'.$agent->id,
-            'telephone'   => 'required|string|max:20|unique:agents,telephone,'.$agent->id,
-            'fonction'    => 'required|string|max:255',
-            'salle_id'    => 'required|exists:salles,id',
-            'photo'       => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'role'        => 'required|string|max:255', 
-            'statut'      => 'required|in:Actif,Inactif',
-        ]);
-
-        if ($request->hasFile('photo')) {
-            if ($agent->photo) {
-                Storage::disk('public')->delete($agent->photo);
-            }
-
-            $file = $request->file('photo');
-            $path = 'agents/photos/agent_' . time() . '.' . $file->getClientOriginalExtension();
-            
-            $manager = new ImageManager(new Driver());
-            $img = $manager->read($file->getRealPath())->cover(400, 400);
-            Storage::disk('public')->put($path, (string) $img->encodeByExtension($file->getClientOriginalExtension()));
-
-            $validated['photo'] = $path;
-        }
-
-        $agent->update($validated);
-
-        return $request->ajax() 
-            ? response()->json(['status' => 'success', 'message' => "Profil mis à jour."])
-            : redirect()->route('agents.index')->with('success', "Mise à jour réussie.");
-    }
-
-    /**
-     * 5. Badge PDF.
-     */
-    public function imprimerBadge($id)
-    {
-        $agent = Agent::with('salle')->findOrFail($id);
-        
-        $photoBase64 = null;
-        if ($agent->photo && Storage::disk('public')->exists($agent->photo)) {
-            $photoData = Storage::disk('public')->get($agent->photo);
-            $photoBase64 = 'data:image/' . pathinfo($agent->photo, PATHINFO_EXTENSION) . ';base64,' . base64_encode($photoData);
-        }
-
-        $logoPath = public_path('img/logo-fcpb.png'); 
-        $logoBase64 = file_exists($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : null;
-
-        $pdf = Pdf::loadView('administration.agents.badge_pdf', [
-            'agent' => $agent, 
-            'logo'  => $logoBase64, 
-            'photo' => $photoBase64
-        ]);
-
-        return $pdf->setPaper([0, 0, 243.0, 153.0], 'portrait')->stream("Badge_{$agent->matricule}.pdf");
-    }
-
-    /**
-     * 6. Suppression.
+     * 3. Suppression (Correction de l'erreur "visites()" manquante)
      */
     public function destroy(Agent $agent)
     {
-        if ($agent->rendezVous()->exists() || $agent->visites()->exists()) {
-            return response()->json(['status' => 'error', 'message' => 'Agent lié à des données.'], 422);
-        }
+        try {
+            // Utilisation de la relation définie dans le modèle pour vérifier les dépendances
+            // Cela évite l'erreur Call to undefined method App\Models\Agent::visites()
+            if ($agent->visites()->exists() || $agent->rendezVous()->exists()) {
+                return response()->json([
+                    'status' => 'error', 
+                    'message' => 'Impossible de supprimer : cet agent est lié à des visites ou des rendez-vous.'
+                ], 422);
+            }
 
-        if ($agent->photo) {
-            Storage::disk('public')->delete($agent->photo);
+            // Nettoyage du stockage physique
+            if ($agent->photo && Storage::disk('public')->exists($agent->photo)) {
+                Storage::disk('public')->delete($agent->photo);
+            }
+            
+            $agent->delete();
+
+            return response()->json([
+                'status' => 'success', 
+                'message' => 'L\'agent a été supprimé avec succès.'
+            ]);
+            
+        } catch (\Exception $e) {
+            Log::error("Erreur suppression agent {$agent->id}: " . $e->getMessage());
+            return response()->json([
+                'status' => 'error', 
+                'message' => 'Une erreur technique empêche la suppression.'
+            ], 500);
         }
-        
-        $agent->delete();
-        return response()->json(['status' => 'success', 'message' => 'Agent supprimé.']);
     }
 }

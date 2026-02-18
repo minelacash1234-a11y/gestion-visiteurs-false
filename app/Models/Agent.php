@@ -23,6 +23,7 @@ class Agent extends Model
         'photo',
         'role',
         'statut',
+        'service_id', 
         'salle_id',
         'disponible',
         'user_id'
@@ -30,12 +31,14 @@ class Agent extends Model
 
     protected $casts = [
         'disponible' => 'boolean',
+        'service_id' => 'integer',
         'salle_id'   => 'integer',
         'user_id'    => 'integer',
     ];
 
     /**
      * LOGIQUE D'AUTO-GÉNÉRATION DU MATRICULE
+     * Format : FCPB-26-00X
      */
     protected static function boot()
     {
@@ -43,20 +46,18 @@ class Agent extends Model
 
         static::creating(function ($agent) {
             if (empty($agent->matricule)) {
-                $annee = date('Y');
-                // On cherche le dernier matricule de cette année uniquement
-                $dernierAgent = self::where('matricule', 'LIKE', "AG-$annee-%")
-                                    ->orderBy('matricule', 'desc')
+                $annee = date('y'); // '26' pour 2026
+                $dernierAgent = self::where('matricule', 'LIKE', "FCPB-$annee-%")
+                                    ->orderBy('id', 'desc')
                                     ->first();
 
                 $nombre = 1;
                 if ($dernierAgent) {
-                    // Extraction sécurisée du numéro (les 4 derniers chiffres)
                     $parties = explode('-', $dernierAgent->matricule);
                     $nombre = ((int) end($parties)) + 1;
                 }
                 
-                $agent->matricule = 'AG-' . $annee . '-' . str_pad($nombre, 4, '0', STR_PAD_LEFT);
+                $agent->matricule = 'FCPB-' . $annee . '-' . str_pad($nombre, 3, '0', STR_PAD_LEFT);
             }
         });
     }
@@ -66,6 +67,23 @@ class Agent extends Model
     | RELATIONS
     |--------------------------------------------------------------------------
     */
+
+    /**
+     * Correction de l'erreur "undefined method visites()" vue dans le terminal
+     */
+    public function visites(): HasMany
+    {
+        return $this->hasMany(Visite::class, 'agent_id');
+    }
+
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(Service::class, 'service_id')->withDefault([
+            'nom' => 'Indépendant',
+            'etage' => 'N/A',
+            'bureau_nom' => 'Non localisé'
+        ]);
+    }
 
     public function salle(): BelongsTo
     {
@@ -77,26 +95,17 @@ class Agent extends Model
         return $this->hasMany(RendezVous::class, 'agent_id');
     }
 
-    public function visites(): HasMany
-    {
-        return $this->hasMany(Visite::class, 'agent_id');
-    }
-
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSEURS (Getters)
+    | ACCESSEURS
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * URL de la photo avec Fallback dynamique.
-     * Usage : $agent->photo_url
-     */
     protected function photoUrl(): Attribute
     {
         return Attribute::make(
@@ -104,38 +113,36 @@ class Agent extends Model
                 if ($this->photo && Storage::disk('public')->exists($this->photo)) {
                     return asset('storage/' . $this->photo);
                 }
-                // Fallback : Initiales de l'agent si pas de photo
-                return "https://ui-avatars.com/api/?name=" . urlencode($this->nom_complet) . "&background=2d8a42&color=fff&size=128";
+                return "https://ui-avatars.com/api/?name=" . urlencode($this->nom_complet) . "&background=2d8a42&color=fff";
             }
         );
     }
 
     /*
     |--------------------------------------------------------------------------
-    | LOGIQUE MÉTIER (Horaires & Disponibilité)
+    | LOGIQUE MÉTIER
     |--------------------------------------------------------------------------
     */
 
     /**
-     * Vérifie si l'agent est dans ses heures de service.
-     * Contraintes : Pas de RDV entre 12h30-13h30, après 16h00, et week-end.
+     * Vérifie la disponibilité selon les règles de la FCPB.
      */
     public function estDansLesHeuresDeTravail(): bool
     {
         $maintenant = Carbon::now();
         $heure = $maintenant->format('H:i');
 
-        // 1. Vérification Week-end
+        // 1. Personne n'est au travail les samedis et dimanches [cite: 2026-02-09]
         if ($maintenant->isWeekend()) {
             return false;
         }
 
-        // 2. Vérification Heure de fin (après 16h00)
-        if ($heure >= '16:00') {
+        // 2. On ne peut pas prendre de rendez-vous entre 16h00 et 8h00 [cite: 2026-02-09]
+        if ($heure < '08:00' || $heure >= '16:00') {
             return false;
         }
 
-        // 3. Vérification Pause Déjeuner (12h30 - 13h30)
+        // 3. On ne peut pas prendre de rendez-vous entre 12h30 et 13h30 [cite: 2026-02-09]
         if ($heure >= '12:30' && $heure <= '13:30') {
             return false;
         }

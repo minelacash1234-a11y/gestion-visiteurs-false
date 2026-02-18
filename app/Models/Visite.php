@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
@@ -13,7 +14,7 @@ class Visite extends Model
 {
     use HasFactory;
 
-    // 1. Constantes de statut (Harmonisées avec la migration)
+    // 1. Constantes de statut (Harmonisées)
     const STATUT_EN_COURS = 'en_cours';
     const STATUT_TERMINE  = 'termine'; 
     const STATUT_ANNULE   = 'annule';
@@ -46,6 +47,7 @@ class Visite extends Model
         'agent_id'          => 'integer',
         'salle_id'          => 'integer',
         'visiteur_id'       => 'integer',
+        'user_id'           => 'integer',
     ];
 
     /**
@@ -66,39 +68,32 @@ class Visite extends Model
                 $visite->user_id = auth()->id();
             }
 
-            // 3. Heure par défaut si non précisée
+            // 3. Heure par défaut
             $visite->heure_entree = $visite->heure_entree ?? now();
 
             // 4. RÉSOLUTION AUTO (AGENT & SALLE)
             if ($visite->agent_id) {
-                // Utilisation du namespace complet pour éviter les erreurs de cycle de boot
                 $agent = \App\Models\Agent::find($visite->agent_id);
                 if ($agent) {
-                    // Sauvegarde textuelle pour l'historique (Denormalisation)
                     $visite->agent_visite = $visite->agent_visite ?? $agent->nom_complet;
-                    $visite->service_visite = $visite->service_visite ?? ($agent->fonction ?? $agent->service);
+                    $visite->service_visite = $visite->service_visite ?? ($agent->service ?? $agent->fonction);
                     
-                    // Si aucune salle n'est forcée, on prend celle de l'agent
                     if (empty($visite->salle_id)) {
                         $visite->salle_id = $agent->salle_id;
                     }
                 }
             }
 
-            // 5. Normalisation des textes (Majuscules pour la propreté)
-            $visite->service_visite = Str::upper(trim($visite->service_visite ?? 'SECRETARIAT'));
+            // 5. Normalisation des textes
+            $visite->service_visite = Str::upper(trim($visite->service_visite ?? 'DIRECTION'));
             $visite->agent_visite   = Str::upper(trim($visite->agent_visite ?? 'INCONNU'));
-            $visite->motif          = Str::upper(trim($visite->motif ?? 'VISITE PROFESSIONNELLE'));
+            $visite->motif          = Str::upper(trim($visite->motif ?? 'VISITE'));
         });
     }
 
-    /**
-     * Générateur de code métier robuste
-     */
     public static function genererCodeUnique()
     {
         do {
-            // Format : VIS-20260208-A1B2C
             $code = 'VIS-' . date('Ymd') . '-' . strtoupper(Str::random(5));
         } while (self::where('code_visite', $code)->exists());
         
@@ -107,9 +102,17 @@ class Visite extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | RELATIONS
+    | RELATIONS (Inclus la correction pour l'erreur 500)
     |--------------------------------------------------------------------------
     */
+
+    /**
+     * Correction de l'erreur : Ajout de la relation accompagnants
+     */
+    public function accompagnants(): HasMany
+    {
+        return $this->hasMany(Accompagnant::class, 'visite_id');
+    }
 
     public function agent(): BelongsTo
     {
@@ -143,14 +146,10 @@ class Visite extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSEURS (Formatting pour la Vue)
+    | ACCESSEURS
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Calcule la durée de présence
-     * Usage : $visite->duree_formatee
-     */
     protected function dureeFormatee(): Attribute
     {
         return Attribute::make(
@@ -168,24 +167,20 @@ class Visite extends Model
         );
     }
 
-    /**
-     * Retourne le badge HTML du statut
-     * Usage : {!! $visite->status_badge !!}
-     */
     protected function statusBadge(): Attribute
     {
         return Attribute::make(
             get: function () {
                 $config = [
                     self::STATUT_EN_COURS => ['class' => 'bg-warning text-dark', 'label' => 'En cours'],
-                    self::STATUT_TERMINE  => ['class' => 'bg-success', 'label' => 'Terminée'],
-                    self::STATUT_ANNULE   => ['class' => 'bg-danger', 'label' => 'Annulée'],
+                    self::STATUT_TERMINE  => ['class' => 'bg-success text-white', 'label' => 'Terminée'],
+                    self::STATUT_ANNULE   => ['class' => 'bg-danger text-white', 'label' => 'Annulée'],
                 ];
                 
-                $current = $config[$this->statut] ?? ['class' => 'bg-secondary', 'label' => $this->statut];
+                $current = $config[$this->statut] ?? ['class' => 'bg-secondary text-white', 'label' => $this->statut];
 
                 return sprintf(
-                    '<span class="badge %s px-3 rounded-pill shadow-sm text-uppercase" style="font-size: 0.75rem;">%s</span>',
+                    '<span class="badge %s px-3 rounded-pill shadow-sm text-uppercase" style="font-size: 0.7rem; font-weight: 700;">%s</span>',
                     $current['class'],
                     $current['label']
                 );

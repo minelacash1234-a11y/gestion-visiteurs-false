@@ -7,12 +7,13 @@
     
     <title>{{ \App\Models\Setting::get('app_name', 'FCPB') }} - @yield('title', 'Système de Gestion')</title>
 
+    {{-- CSS Local --}}
     <link rel="stylesheet" href="{{ asset('css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/theme.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/bootstrap-4.css') }}">
-
+    
+    {{-- CSS CDN --}}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
 
@@ -77,11 +78,11 @@
         .avatar-circle { background-color: var(--fcpb-green-dark); color: white; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: bold; border: 2px solid white; overflow: hidden; }
         .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
 
-        /* CORRECTIF POUR LE BOUTON JOURNAL */
-        .custom-btn-journal:hover {
-            background-color: #212529 !important;
-            color: #ffffff !important;
-            border-color: #212529 !important;
+        /* Style pour l'alerte de fermeture */
+        .alert-hors-service {
+            background: #fff3cd; color: #856404; border: 1px solid #ffeeba;
+            border-radius: 10px; padding: 10px 20px; margin-bottom: 20px;
+            display: flex; align-items: center; font-weight: 500;
         }
 
         @media (max-width: 992px) { 
@@ -98,15 +99,12 @@
     <nav class="sidebar shadow" id="sidebar">
         <div class="sidebar-header">
             @php $logo = \App\Models\Setting::get('logo', 'img/logo-fcpb.png'); @endphp
-            <img src="{{ asset($logo) }}" 
-                 alt="Logo" class="bg-white rounded-circle p-1 mb-2 shadow-sm" width="60" height="60" style="object-fit: contain;">
-            
+            <img src="{{ asset($logo) }}" alt="Logo" class="bg-white rounded-circle p-1 mb-2 shadow-sm" width="60" height="60" style="object-fit: contain;">
             <h5 class="fw-bold mb-0 text-white">{{ \App\Models\Setting::get('app_name', 'FCPB') }}</h5>
             <small class="opacity-75">{{ \App\Models\Setting::get('app_slogan', 'Gestion Visiteurs') }}</small>
         </div>
 
         <div class="nav flex-column mt-2 flex-grow-1">
-            {{-- 1. PRINCIPAL --}}
             <div class="sidebar-label">1. Principal</div>
             <a href="{{ route('tableau_de_bord.index') }}" class="nav-link {{ request()->routeIs('tableau_de_bord.*') ? 'active' : '' }}">
                 <i class="bi bi-grid-1x2"></i> <span>Tableau de Bord</span>
@@ -121,7 +119,6 @@
                 <i class="bi bi-calendar-event"></i> <span>Rendez-vous</span>
             </a>
 
-            {{-- 2. PERSONNEL & LIEUX --}}
             <div class="sidebar-label">2. Personnel & Lieux</div>
             <a href="{{ route('agents.index') }}" class="nav-link {{ request()->routeIs('agents.*') ? 'active' : '' }}">
                 <i class="bi bi-person-badge"></i> <span>Personnel (Agents)</span>
@@ -133,7 +130,6 @@
                 <i class="bi bi-vignette"></i> <span>Stock Badges</span>
             </a>
 
-            {{-- 3. SÛRETÉ & ANALYSES --}}
             <div class="sidebar-label">3. Sûreté & Analyses</div>
             <a href="{{ route('rapports.index') }}" class="nav-link {{ request()->routeIs('rapports.*') ? 'active' : '' }}">
                 <i class="bi bi-file-earmark-bar-graph"></i> <span>Rapports</span>
@@ -142,7 +138,6 @@
                 <i class="bi bi-exclamation-octagon"></i> <span>Alertes</span>
             </a>
 
-            {{-- 4. ADMINISTRATION --}}
             @if(auth()->user()->role === 'admin')
                 <div class="sidebar-label">4. Administration</div>
                 <a href="{{ route('utilisateurs.index') }}" class="nav-link {{ request()->routeIs('utilisateurs.*') ? 'active' : '' }}">
@@ -153,6 +148,17 @@
                 </a>
                 <a href="{{ route('parametres.index') }}" class="nav-link {{ request()->routeIs('parametres.*') ? 'active' : '' }}">
                     <i class="bi bi-gear-wide-connected"></i> <span>Paramètres</span>
+                </a>
+
+                <div class="sidebar-label">5. Organisation</div>
+                <a href="{{ route('entites.index') }}" class="nav-link {{ request()->routeIs('entites.*') ? 'active' : '' }}">
+                    <i class="bi bi-diagram-3"></i> <span>Entités</span>
+                </a>
+                <a href="{{ route('directions.index') }}" class="nav-link {{ request()->routeIs('directions.*') ? 'active' : '' }}">
+                    <i class="bi bi-signpost-split"></i> <span>Directions</span>
+                </a>
+                <a href="{{ route('services.index') }}" class="nav-link {{ request()->routeIs('services.*') ? 'active' : '' }}">
+                    <i class="bi bi-briefcase"></i> <span>Services</span>
                 </a>
             @endif
         </div>
@@ -191,8 +197,27 @@
             </div>
         </header>
 
+        {{-- Alerte automatique de fermeture (12h30-13h30 ou après 16h00 et Week-end) --}}
+        @php
+            $heure = now()->format('H:i');
+            $jour = now()->dayOfWeek; // 0 (Dimanche) à 6 (Samedi)
+            $estFerme = ($heure >= '12:30' && $heure <= '13:30') || ($heure >= '16:00' || $heure < '08:00') || ($jour == 0 || $jour == 6);
+        @endphp
+
+        @if($estFerme)
+            <div class="alert-hors-service">
+                <i class="bi bi-clock-fill me-2 fs-5"></i>
+                Le service est actuellement fermé. Les prises de rendez-vous et visites sont suspendues.
+            </div>
+        @endif
+
         <main>
-            @yield('contenu')
+            {{-- CORRECTION ICI : On accepte 'contenu' (vos index) ET 'content' (standard) --}}
+            @hasSection('contenu')
+                @yield('contenu')
+            @else
+                @yield('content')
+            @endif
         </main>
     </div>
 @endauth
@@ -200,8 +225,13 @@
 @guest
     <div class="container py-5">
         <div class="row justify-content-center">
-            <div class="col-md-6">
-                @yield('contenu') 
+            <div class="col-md-10">
+                {{-- Pareil pour le mode invité --}}
+                @hasSection('contenu')
+                    @yield('contenu')
+                @else
+                    @yield('content')
+                @endif
             </div>
         </div>
     </div>
@@ -214,13 +244,32 @@
 
 <script>
     $(document).ready(function() {
+        // Toggle Sidebar Mobile
         $('#btnToggleSidebar').on('click', function() {
             $('#sidebar').toggleClass('show');
         });
 
-        $('.select2').select2({
-            theme: 'bootstrap-5',
-            width: '100%'
+        // Fermer le sidebar en cliquant à l'extérieur (Mobile)
+        $(document).on('click', function(e) {
+            if ($(window).width() <= 992) {
+                if (!$(e.target).closest('#sidebar, #btnToggleSidebar').length) {
+                    $('#sidebar').removeClass('show');
+                }
+            }
+        });
+
+        // Initialize Select2
+        $('.select2').each(function() {
+            $(this).select2({
+                theme: 'bootstrap-5',
+                width: '100%',
+                placeholder: $(this).data('placeholder')
+            });
+        });
+
+        // Nettoyage session au logout
+        $('#logout-form').on('submit', function() {
+            sessionStorage.clear();
         });
     });
 </script>

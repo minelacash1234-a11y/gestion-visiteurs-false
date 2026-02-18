@@ -4,73 +4,63 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Service extends Model
 {
     use HasFactory;
 
     /**
-     * La table associée au modèle.
-     * @var string
-     */
-    protected $table = 'services';
-
-    /**
      * Les attributs qui sont assignables en masse.
-     * @var array
+     * Note : 'salle_id' est crucial pour l'attribution automatique du bureau [cite: 2026-02-18].
      */
     protected $fillable = [
-        'nom',
-        'code',
-        'responsable',
-        'description',
-        'est_actif'
+        'direction_id', 
+        'salle_id', 
+        'nom', 
+        'chef_service_nom', 
+        'chef_service_email', // Utilisé pour rendez_vous_notification.blade.php [cite: 2026-02-09]
+        'chef_service_telephone', 
+        'bureau_nom', 
+        'etage'
     ];
 
     /**
-     * Les attributs qui doivent être castés.
-     * @var array
+     * Relation : Un Service appartient à une Direction.
      */
-    protected $casts = [
-        'est_actif' => 'boolean',
-    ];
-
-    /**
-     * --- RELATIONS ---
-     */
-
-    /**
-     * Récupérer toutes les visites effectuées pour ce service.
-     * * @return HasMany
-     */
-    public function visites(): HasMany
+    public function direction(): BelongsTo
     {
-        return $this->hasMany(Visite::class, 'service_id');
+        return $this->belongsTo(Direction::class);
     }
 
     /**
-     * --- SCOPES ---
+     * Relation : Un Service est localisé dans une Salle (Bureau).
+     * Cette méthode permet de récupérer dynamiquement le nom du bureau (ex: Yonli Alida) [cite: 2026-02-18].
      */
-
-    /**
-     * Scope pour ne récupérer que les services actifs.
-     */
-    public function scopeActif($query)
+    public function salle(): BelongsTo
     {
-        return $query->where('est_actif', true);
+        // On précise 'salle_id' comme clé étrangère pour éviter tout conflit
+        return $this->belongsTo(Salle::class, 'salle_id');
     }
 
     /**
-     * --- ACCESSEURS ---
+     * Accesseur pour le nom complet de la localisation.
+     * Utile pour afficher "Yonli Alida (RDC)" directement dans la vue.
      */
+    public function getLocalisationCompleteAttribute(): string
+    {
+        if ($this->salle) {
+            $etage = $this->salle->etage == 0 ? 'RDC' : $this->salle->etage . 'e étage';
+            return "{$this->salle->nom} ({$etage})";
+        }
+        return 'Non défini';
+    }
 
     /**
-     * Retourne le nom du service avec son code entre parenthèses.
-     * Exemple: "Ressources Humaines (RH)"
+     * Accesseur pour faciliter la récupération du responsable.
      */
-    public function getNomCompletAttribute(): string
+    public function getResponsableAttribute()
     {
-        return $this->code ? "{$this->nom} ({$this->code})" : $this->nom;
+        return $this->chef_service_nom ?? 'Non défini';
     }
 }

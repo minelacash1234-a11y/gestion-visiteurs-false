@@ -1,0 +1,84 @@
+@extends('layouts.principal')
+
+@section('title', 'Gestion des Entités')
+
+@section('content')
+<div class="container-fluid py-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+                    <div>
+                        <h5 class="fw-bold text-dark mb-0">🏢 Nos Entités / Agences</h5>
+                        <p class="text-muted small mb-0">Définissez les sites principaux de l'organisation</p>
+                    </div>
+                    <a href="{{ route('entites.create') }}" class="btn btn-primary rounded-pill px-4">
+                        <i class="bi bi-plus-lg me-2"></i>Nouvelle Entité
+                    </a>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr class="text-uppercase text-secondary x-small fw-bolder">
+                                    <th class="text-center" style="width: 70px;">#</th>
+                                    <th>Nom de l'Entité</th>
+                                    <th>Localisation / Adresse</th>
+                                    <th class="text-center">Directions rattachées</th>
+                                    <th class="text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($entites as $entite)
+                                <tr>
+                                    <td class="text-center fw-bold text-muted">
+                                        {{-- Numérotation à partir de 1 [cite: 2026-01-31] --}}
+                                        {{ $loop->iteration }}
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <div class="avatar avatar-sm bg-primary-soft text-primary me-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #e7f1ff;">
+                                                <i class="bi bi-building"></i>
+                                            </div>
+                                            <span class="fw-bold text-dark">{{ $entite->nom }}</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <i class="bi bi-geo-alt me-1 text-muted"></i> {{ $entite->adresse ?? 'Adresse non spécifiée' }}
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-info-subtle text-info rounded-pill px-3">
+                                            {{ $entite->directions_count ?? $entite->directions->count() }} Directions
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="btn-group">
+                                            <a href="{{ route('entites.edit', $entite->id) }}" class="btn btn-outline-warning btn-sm border-0" title="Modifier">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </a>
+                                            <form action="{{ route('entites.destroy', $entite->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Supprimer cette entité supprimera toutes ses directions et services rattachés. Continuer ?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-outline-danger btn-sm border-0" title="Supprimer">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                                @empty
+                                <tr>
+                                    <td colspan="5" class="text-center py-5">
+                                        <p class="text-muted">Aucune entité configurée.</p>
+                                    </td>
+                                </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection

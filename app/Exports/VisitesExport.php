@@ -2,12 +2,12 @@
 
 namespace App\Exports;
 
-use App\Models\Visite;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 
-class VisitesExport implements FromCollection, WithHeadings, WithMapping
+class VisitesExport implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize
 {
     protected $visites;
 
@@ -16,12 +16,17 @@ class VisitesExport implements FromCollection, WithHeadings, WithMapping
         $this->visites = $visites;
     }
 
+    /**
+    * @return \Illuminate\Support\Collection
+    */
     public function collection()
     {
         return $this->visites;
     }
 
-    // Définit les titres des colonnes Excel
+    /**
+    * Définit les titres des colonnes Excel
+    */
     public function headings(): array
     {
         return [
@@ -35,17 +40,20 @@ class VisitesExport implements FromCollection, WithHeadings, WithMapping
         ];
     }
 
-    // Mappe les données pour chaque ligne
+    /**
+    * Mappe les données pour chaque ligne
+    * Ajout de sécurités pour éviter l'écran blanc si une donnée est nulle
+    */
     public function map($visite): array
     {
         return [
-            $visite->created_at->format('d/m/Y'),
-            $visite->created_at->format('H:i'),
-            $visite->visiteur->nom_complet,
-            $visite->visiteur->entreprise ?? 'N/A',
-            $visite->motif,
-            $visite->user->name ?? 'N/A',
-            $visite->statut === 'terminee' ? 'Sorti' : 'En cours',
+            $visite->created_at ? $visite->created_at->format('d/m/Y') : 'N/A',
+            $visite->created_at ? $visite->created_at->format('H:i') : 'N/A',
+            optional($visite->visiteur)->nom_complet ?? 'Visiteur inconnu',
+            optional($visite->visiteur)->entreprise ?? 'N/A',
+            $visite->motif ?? 'Non spécifié',
+            optional($visite->agent)->name ?? optional($visite->user)->name ?? 'N/A',
+            ($visite->statut === 'terminee' || $visite->statut === 'termine') ? 'Sorti' : 'En cours',
         ];
     }
 }

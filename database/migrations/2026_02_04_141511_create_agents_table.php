@@ -16,26 +16,36 @@ return new class extends Migration
             $table->id();
 
             // 2. Identifiant professionnel
-            // Correction : Suppression de after() et ajout de nullable pour éviter les blocages SQL
+            // nullable() est correct ici car le matricule est généré par le boot() du modèle après instanciation
             $table->string('matricule')->unique()->nullable()->index();
 
             // 3. Informations personnelles & Contact
             $table->string('nom_complet')->index();
             $table->string('email')->unique()->nullable();
-            $table->string('telephone')->nullable(); // Mis en nullable par prudence pour les tests
-            $table->string('fonction')->nullable();  // Idem
+            $table->string('telephone')->nullable(); 
+            $table->string('fonction')->nullable(); 
 
             // 4. Gestion de l'image
             $table->string('photo')->nullable();
 
-            // 5. Affectation
+            // 5. Affectations (Liaisons cruciales)
+            // AJOUT : Lien vers le service (Indispensable pour corriger l'erreur RelationNotFoundException)
+            $table->foreignId('service_id')
+                  ->nullable() 
+                  ->constrained('services')
+                  ->onDelete('set null');
+
             $table->foreignId('salle_id')
                   ->nullable()
                   ->constrained('salles')
                   ->onDelete('set null');
 
-            // 6. Rôles et Droits
-            $table->string('role')->default('Personnel'); // String est plus souple que enum pour les évolutions
+            // 6. Rôles, Droits et Liaison Utilisateur
+            $table->string('role')->default('Personnel');
+            $table->foreignId('user_id')
+                  ->nullable()
+                  ->constrained('users')
+                  ->onDelete('set null');
 
             // 7. États de l'agent
             $table->string('statut')->default('Actif');
