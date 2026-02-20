@@ -11,12 +11,11 @@
                     <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-plus-circle me-2"></i>Nouveau Service</h5>
                 </div>
                 <div class="card-body p-4">
-                    {{-- L'attribut method="POST" est crucial pour éviter l'erreur 405 --}}
                     <form action="{{ route('services.store') }}" method="POST">
                         @csrf
                         
-                        <div class="row g-3">
-                            {{-- Sélection Direction --}}
+                        <div class="row g-4">
+                            {{-- 1. Sélection Direction --}}
                             <div class="col-md-12">
                                 <label class="form-label fw-bold">Direction Parente <span class="text-danger">*</span></label>
                                 <select name="direction_id" class="form-select @error('direction_id') is-invalid @enderror" required>
@@ -32,7 +31,7 @@
                                 @enderror
                             </div>
 
-                            {{-- Nom du Service --}}
+                            {{-- 2. Nom du Service --}}
                             <div class="col-md-12">
                                 <label class="form-label fw-bold">Nom du Service <span class="text-danger">*</span></label>
                                 <input type="text" name="nom" class="form-control @error('nom') is-invalid @enderror" 
@@ -42,43 +41,33 @@
                                 @enderror
                             </div>
 
-                            {{-- Infos Chef de Service --}}
-                            <div class="col-md-6">
-                                <label class="form-label fw-bold">Nom du Chef de Service</label>
-                                <input type="text" name="chef_service_nom" class="form-control" 
-                                       placeholder="Nom complet" value="{{ old('chef_service_nom') }}">
-                            </div>
-                            
-                            <div class="col-md-6">
-                                <label class="form-label fw-bold">Email du Chef (pour notifications)</label>
-                                <input type="email" name="chef_service_email" class="form-control @error('chef_service_email') is-invalid @enderror" 
-                                       placeholder="email@fcpb.bf" value="{{ old('chef_service_email') }}">
-                                <small class="text-muted">Utilisé pour envoyer le fichier : <strong>rendez_vous_notification.blade.php</strong> [cite: 2026-02-09]</small>
-                                @error('chef_service_email')
+                            {{-- 3. Sélection du Responsable (Chef de Service) --}}
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">Responsable (Chef de Service) <span class="text-danger">*</span></label>
+                                <select name="agent_id" class="form-select @error('agent_id') is-invalid @enderror" required>
+                                    <option value="">Choisir l'agent responsable de ce service...</option>
+                                    @foreach($agents as $agent)
+                                        <option value="{{ $agent->id }}" {{ old('agent_id') == $agent->id ? 'selected' : '' }}>
+                                            {{ $agent->nom_complet }} ({{ $agent->matricule }})
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text text-muted">
+                                    <i class="bi bi-info-circle me-1"></i> Les informations de contact, bureau et étage seront récupérées automatiquement depuis le profil de l'agent.
+                                </div>
+                                @error('agent_id')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div>
+                        </div>
 
-                            <div class="col-md-6">
-                                <label class="form-label fw-bold">Téléphone du Chef</label>
-                                <input type="text" name="chef_service_telephone" class="form-control" value="{{ old('chef_service_telephone') }}">
-                            </div>
-
-                            {{-- Localisation --}}
-                            <div class="col-md-3">
-                                <label class="form-label fw-bold">Nom du Bureau</label>
-                                <input type="text" name="bureau_nom" class="form-control" placeholder="ex: Bureau 10" value="{{ old('bureau_nom') }}">
-                            </div>
-                            
-                            <div class="col-md-3">
-                                <label class="form-label fw-bold">Étage</label>
-                                <select name="etage" class="form-select">
-                                    <option value="RDC" {{ old('etage') == 'RDC' ? 'selected' : '' }}>RDC</option>
-                                    <option value="1er étage" {{ old('etage') == '1er étage' ? 'selected' : '' }}>1er étage</option>
-                                    <option value="2ème étage" {{ old('etage') == '2ème étage' ? 'selected' : '' }}>2ème étage</option>
-                                    <option value="3ème étage" {{ old('etage') == '3ème étage' ? 'selected' : '' }}>3ème étage</option>
-                                </select>
-                            </div>
+                        {{-- Rappel de gestion automatique --}}
+                        <div class="alert alert-info mt-4 border-0 bg-light">
+                            <small class="d-block mb-1"><strong>Note de gestion :</strong></small>
+                            <ul class="small mb-0">
+                                <li>L'email de l'agent choisi recevra les fichiers <code>rendez_vous_notification.blade.php</code> [cite: 2026-02-09].</li>
+                                <li>Les rendez-vous seront automatiquement restreints aux horaires de travail (hors 12h30-13h30, après 16h00 et weekends) [cite: 2026-02-09].</li>
+                            </ul>
                         </div>
 
                         <div class="mt-4 pt-3 border-top d-flex justify-content-end gap-2">

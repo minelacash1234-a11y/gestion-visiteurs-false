@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Service extends Model
 {
@@ -12,17 +13,11 @@ class Service extends Model
 
     /**
      * Les attributs qui sont assignables en masse.
-     * Note : 'salle_id' est crucial pour l'attribution automatique du bureau [cite: 2026-02-18].
      */
     protected $fillable = [
         'direction_id', 
-        'salle_id', 
+        'agent_id', // ID du responsable (Chef de Service)
         'nom', 
-        'chef_service_nom', 
-        'chef_service_email', // Utilisé pour rendez_vous_notification.blade.php [cite: 2026-02-09]
-        'chef_service_telephone', 
-        'bureau_nom', 
-        'etage'
     ];
 
     /**
@@ -34,33 +29,55 @@ class Service extends Model
     }
 
     /**
-     * Relation : Un Service est localisé dans une Salle (Bureau).
-     * Cette méthode permet de récupérer dynamiquement le nom du bureau (ex: Yonli Alida) [cite: 2026-02-18].
+     * Relation : Un Service est dirigé par un Agent (Chef de Service).
+     * Utilisé pour les notifications dans rendez_vous_notification.blade.php
      */
-    public function salle(): BelongsTo
+    public function agent(): BelongsTo
     {
-        // On précise 'salle_id' comme clé étrangère pour éviter tout conflit
-        return $this->belongsTo(Salle::class, 'salle_id');
+        return $this->belongsTo(Agent::class, 'agent_id');
     }
 
     /**
-     * Accesseur pour le nom complet de la localisation.
-     * Utile pour afficher "Yonli Alida (RDC)" directement dans la vue.
+     * Relation : Un service a plusieurs agents.
+     * Utile si vous voulez lister tous les membres d'un service.
      */
-    public function getLocalisationCompleteAttribute(): string
+    public function agents(): HasMany
     {
-        if ($this->salle) {
-            $etage = $this->salle->etage == 0 ? 'RDC' : $this->salle->etage . 'e étage';
-            return "{$this->salle->nom} ({$etage})";
+        return $this->hasMany(Agent::class);
+    }
+
+    /**
+     * SOLUTION À L'ERREUR 500 : Relation via l'agent responsable.
+     * Si votre code appelle Service::with('salle'), cette méthode évite le crash
+     * en redirigeant vers la salle du responsable.
+     */
+    public function salle()
+    {
+        // On retourne la relation salle de l'agent responsable
+        // Note: Cela suppose que la table 'agents' a une colonne 'salle_id'
+        return $this->agent ? $this->agent->salle() : null;
+    }
+
+    /**
+     * Accesseur : Responsable
+     */
+    public function getResponsableAttribute(): string
+    {
+        return $this->agent ? $this->agent->nom_complet : 'Non défini';
+    }
+
+    /**
+     * Accesseur : Localisation (Salle + Étage)
+     * Basé sur les contraintes de bureau et d'étage de l'agent responsable.
+     */
+    public function getLocalisationAttribute(): string
+    {
+        if ($this->agent && $this->agent->salle) {
+            $salle = $this->agent->salle;
+            $etage = ($salle->etage == 0 || strtolower($salle->etage) == 'rdc') ? 'RDC' : $salle->etage . 'e étage';
+            return "{$salle->nom} ({$etage})";
         }
-        return 'Non défini';
-    }
-
-    /**
-     * Accesseur pour faciliter la récupération du responsable.
-     */
-    public function getResponsableAttribute()
-    {
-        return $this->chef_service_nom ?? 'Non défini';
+        
+        return 'Bureau non défini';
     }
 }

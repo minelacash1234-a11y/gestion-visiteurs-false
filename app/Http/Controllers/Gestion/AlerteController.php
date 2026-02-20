@@ -28,7 +28,7 @@ class AlerteController extends Controller
      */
     public function index()
     {
-        // On récupère les alertes paginées
+        // On récupère les alertes paginées (commence à 1 selon vos préférences)
         $alertes = Alerte::with(['salle'])
             ->orderBy('created_at', 'desc')
             ->paginate(15);
@@ -44,16 +44,23 @@ class AlerteController extends Controller
     }
 
     /**
-     * 3. Traite la diffusion (24h/24, 7j/7)
+     * 3. Traite la diffusion (Traduction des erreurs incluse)
      */
     public function envoyerNotification(Request $request)
     {
+        // CORRECTION : Ajout des messages personnalisés pour éviter "validation.min.string"
         $validated = $request->validate([
             'nature_intervention' => 'required|string',
             'perimetre_concerne'  => 'nullable|string',
             'objet_message'       => 'required|string|min:5|max:150',
             'details'             => 'required|string|min:5',
             'notifier_email'      => 'nullable', 
+        ], [
+            'nature_intervention.required' => 'La nature de l\'intervention est obligatoire.',
+            'objet_message.required'       => 'L\'objet du message est requis.',
+            'objet_message.min'            => 'L\'objet doit contenir au moins 5 caractères.',
+            'details.required'             => 'Les détails et instructions sont obligatoires.',
+            'details.min'                  => 'Les détails doivent être plus explicites (minimum 5 caractères).',
         ]);
 
         DB::beginTransaction();
@@ -63,26 +70,25 @@ class AlerteController extends Controller
             $priorite = (str_contains(strtolower($validated['nature_intervention']), 'danger')) ? 'haute' : 'normale';
 
             // ÉTAPE 1 : Création de l'alerte
-            // Correction SQL : Ajout de visite_id => null pour éviter l'erreur 1364 [cite: 2026-02-09]
             $alerte = Alerte::create([
                 'message'      => $validated['objet_message'] . " - " . $validated['details'],
                 'type'         => $validated['nature_intervention'],
                 'priorite'     => $priorite,
                 'statut'       => 'actif', 
                 'est_resolue'  => false,
-                'visite_id'    => null, // Champ rendu nullable par migration
+                'visite_id'    => null, 
                 'created_at'   => now(),
             ]);
 
             DB::commit(); 
 
-            // ÉTAPE 2 : Envoi aux agents (Ignorer les pauses de 12h30-13h30) [cite: 2026-02-09]
+            // ÉTAPE 2 : Envoi aux agents (Même hors horaires car c'est une alerte de vigilance)
             if ($request->has('notifier_email')) {
                 try {
                     $emails = Agent::whereNotNull('email')->pluck('email')->toArray();
 
                     if (!empty($emails)) {
-                        $details = [
+                        $detailsData = [
                             'sujet'   => $validated['objet_message'],
                             'message' => $validated['details'],
                             'nature'  => $validated['nature_intervention'],
@@ -90,19 +96,17 @@ class AlerteController extends Controller
                         ];
 
                         // Utilisation du template spécifié [cite: 2026-02-09]
-                        Mail::send('emails.rendez_vous_notification', $details, function($m) use ($emails, $validated) {
-                            $m->to($emails)->subject('⚠️ NOTIFICATION FCPB : ' . $validated['objet_message']);
+                        Mail::send('emails.rendez_vous_notification', $detailsData, function($m) use ($emails, $validated) {
+                            $m->to($emails)->subject('⚠️ VIGILANCE FCPB : ' . $validated['objet_message']);
                         });
                     }
                 } catch (Exception $mailError) {
                     Log::error("Échec Gmail FCPB : " . $mailError->getMessage());
-                    return redirect()->route('alertes.index')
-                        ->with('success', 'La vigilance est publiée sur le tableau de bord.')
-                        ->with('warning', 'Note : Problème de connexion mail, mais l\'alerte est enregistrée.');
+                    // On ne bloque pas l'utilisateur si seul l'email échoue
                 }
             }
 
-            return redirect()->route('alertes.index')->with('success', 'La vigilance a été publiée et envoyée aux agents.');
+            return redirect()->route('alertes.index')->with('success', 'La vigilance a été publiée sur le tableau de bord.');
 
         } catch (Exception $e) {
             DB::rollBack();

@@ -5,7 +5,7 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. NOTIFICATIONS AVEC DISPARITION AUTOMATIQUE --}}
+    {{-- 1. NOTIFICATIONS --}}
     @if(session('error'))
         <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4 auto-close" role="alert">
             <div class="d-flex align-items-center">
@@ -28,13 +28,13 @@
         </div>
     @endif
 
-    {{-- 2. CARTES DE STATISTIQUES --}}
+    {{-- 2. CARTES DE STATISTIQUES NUMÉROTÉES [cite: 2026-01-31] --}}
     <div class="row g-3 mb-4">
         <div class="col-md-4">
             <div class="card border-0 shadow-sm text-white bg-primary bg-gradient" style="border-radius: 15px;">
                 <div class="card-body d-flex align-items-center justify-content-between p-4">
                     <div>
-                        <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">Visites Jour</h6>
+                        <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">1. Visites Jour</h6>
                         <h2 class="fw-bold mb-0">{{ $stats['visites_jour'] ?? 0 }}</h2>
                     </div>
                     <div class="bg-white bg-opacity-25 rounded-circle p-3">
@@ -48,7 +48,7 @@
             <div class="card border-0 shadow-sm text-white bg-success bg-gradient" style="border-radius: 15px;">
                 <div class="card-body d-flex align-items-center justify-content-between p-4">
                     <div>
-                        <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">En cours</h6>
+                        <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">2. En cours</h6>
                         <h2 class="fw-bold mb-0">{{ $stats['en_cours'] ?? 0 }}</h2>
                     </div>
                     <div class="bg-white bg-opacity-25 rounded-circle p-3">
@@ -62,7 +62,7 @@
             <div class="card border-0 shadow-sm text-white bg-warning bg-gradient" style="border-radius: 15px;">
                 <div class="card-body d-flex align-items-center justify-content-between p-4">
                     <div>
-                        <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">Terminées</h6>
+                        <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">3. Terminées</h6>
                         <h2 class="fw-bold mb-0">{{ $stats['terminees'] ?? 0 }}</h2>
                     </div>
                     <div class="bg-white bg-opacity-25 rounded-circle p-3">
@@ -159,9 +159,14 @@
                                     </span>
                                 </div>
                             @else
+                                {{-- FIX DURÉE : Affiche secondes si < 1 min --}}
+                                @php
+                                    $diffInSeconds = $v->heure_entree->diffInSeconds($v->heure_sortie);
+                                    $diffInMinutes = round($diffInSeconds / 60);
+                                @endphp
                                 <div class="text-primary-emphasis fw-bold fs-6 border border-primary-subtle rounded px-3 py-2 bg-primary-subtle bg-opacity-10 text-center">
                                     <i class="bi bi-stopwatch-fill me-1"></i>
-                                    {{ $v->duree_formatee }}
+                                    {{ $diffInMinutes > 0 ? $diffInMinutes . ' min' : $diffInSeconds . ' sec' }}
                                 </div>
                             @endif
                         </td>
@@ -218,13 +223,11 @@
     .visite-row:hover { background-color: #f8faff !important; }
     .live-counter { min-width: 130px; }
     .timer-display { font-variant-numeric: tabular-nums; }
-    
-    /* Transition pour la disparition des alertes */
     .alert { transition: opacity 0.6s ease, transform 0.6s ease; }
 </style>
 
 <script>
-/** 1. Disparition automatique des alertes après 5 secondes **/
+/** Disparition automatique des alertes après 5 secondes **/
 document.addEventListener('DOMContentLoaded', function() {
     const autoCloseAlerts = document.querySelectorAll('.auto-close');
     autoCloseAlerts.forEach(function(alert) {
@@ -234,12 +237,12 @@ document.addEventListener('DOMContentLoaded', function() {
             setTimeout(function() {
                 const bsAlert = new bootstrap.Alert(alert);
                 bsAlert.close();
-            }, 600); // Attend la fin de la transition CSS
-        }, 5000); // 5 secondes
+            }, 600);
+        }, 5000);
     });
 });
 
-/** 2. Filtrage du tableau **/
+/** Filtrage du tableau **/
 function filterVisites() {
     const input = document.getElementById("searchInput");
     const filter = input.value.toLowerCase();
@@ -250,7 +253,7 @@ function filterVisites() {
     });
 }
 
-/** 3. Timers en temps réel **/
+/** Timers en temps réel - Plus précis **/
 function updateLiveTimers() {
     document.querySelectorAll('.live-counter').forEach(function(counter) {
         const startTimeStr = counter.getAttribute('data-start').replace(/-/g, "/");

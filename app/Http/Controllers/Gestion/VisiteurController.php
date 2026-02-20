@@ -12,7 +12,7 @@ use Carbon\Carbon;
 class VisiteurController extends Controller
 {
     /**
-     * 1. RECHERCHE AJAX (Optimisée pour TomSelect)
+     * 1. RECHERCHE AJAX (Optimisée pour Select2 avec Téléphone et CNIB)
      */
     public function search(Request $request)
     {
@@ -26,6 +26,7 @@ class VisiteurController extends Controller
                 $query->where('nom', 'like', "%{$term}%")
                       ->orWhere('prenom', 'like', "%{$term}%")
                       ->orWhere('entreprise', 'like', "%{$term}%")
+                      ->orWhere('numero_piece', 'like', "%{$term}%") // Ajout recherche par CNIB
                       ->orWhere('telephone', 'like', "%{$term}%");
             })
             ->where('statut', 'actif') 
@@ -37,8 +38,11 @@ class VisiteurController extends Controller
                 'id'           => $v->id,
                 'nom'          => Str::upper($v->nom),
                 'prenom'       => $v->prenom,
+                'telephone'    => $v->telephone, // Important pour le Select2
+                'numero_piece' => $v->numero_piece, // Important pour le Select2
                 'entreprise'   => $v->entreprise ?? 'Individuel',
-                'display_name' => Str::upper($v->nom) . " " . $v->prenom . " (" . ($v->entreprise ?? 'Individuel') . ")"
+                // On garde display_name au cas où, mais le JS utilisera les champs individuels
+                'display_name' => Str::upper($v->nom) . " " . $v->prenom . " [" . $v->telephone . "]"
             ];
         });
 
@@ -66,6 +70,7 @@ class VisiteurController extends Controller
             $query->where('type', Str::lower($request->type));
         }
 
+        // Pagination à 10 comme demandé
         $visiteurs = $query->orderBy('id', 'desc')->paginate(10);
         
         $stats = [
@@ -81,7 +86,7 @@ class VisiteurController extends Controller
     }
 
     /**
-     * 3. FORMULAIRES (Création, Édition, Détails)
+     * 3. FORMULAIRES
      */
     public function create()
     {
@@ -116,7 +121,7 @@ class VisiteurController extends Controller
             'signature_base64' => 'nullable|string',
         ], [
             'required' => 'Le champ :attribute est obligatoire.',
-            'unique'   => 'Cette information est déjà enregistrée.',
+            'unique'   => 'Cette information (Tél ou Pièce) appartient déjà à un autre visiteur.',
         ]);
 
         try {
@@ -197,7 +202,7 @@ class VisiteurController extends Controller
         $nouveauStatut = ($visiteur->statut === 'actif') ? 'bloque' : 'actif';
         $visiteur->update(['statut' => $nouveauStatut]);
         
-        return back()->with('success', "Le visiteur est désormais " . $nouveauStatut);
+        return back()->with('success', "Le statut du visiteur a été mis à jour : " . $nouveauStatut);
     }
 
     public function destroy(Visiteur $visiteur)
@@ -206,11 +211,11 @@ class VisiteurController extends Controller
         if ($visiteur->signature) Storage::disk('public')->delete($visiteur->signature);
         
         $visiteur->delete();
-        return redirect()->route('visiteurs.index')->with('success', 'Visiteur supprimé.');
+        return redirect()->route('visiteurs.index')->with('success', 'Visiteur supprimé définitivement.');
     }
 
     /**
-     * 7. UTILITAIRE PRIVÉ : Stockage Base64
+     * 7. UTILITAIRE : Stockage Base64
      */
     private function storeBase64($base64String, $folder)
     {

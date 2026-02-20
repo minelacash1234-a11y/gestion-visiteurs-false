@@ -13,11 +13,19 @@ return new class extends Migration
     {
         Schema::create('services', function (Blueprint $table) {
             $table->id();
-            $table->string('nom')->unique(); // Nom du service (ex: Comptabilité, Direction Générale)
-            $table->string('code')->nullable(); // Code abrégé (ex: COMPTA, DIR)
-            $table->string('responsable')->nullable(); // Nom du chef de service
+            
+            // Relation avec la Direction
+            $table->foreignId('direction_id')->constrained()->onDelete('cascade');
+            
+            // Relation avec l'Agent (Chef de Service)
+            // C'est cet agent qui recevra rendez_vous_notification.blade.php [cite: 2026-02-09]
+            $table->foreignId('agent_id')->constrained('agents')->onDelete('cascade');
+
+            $table->string('nom')->unique(); // ex: Service Informatique
+            $table->string('code')->nullable(); // ex: SERV-INFO
             $table->text('description')->nullable();
             $table->boolean('est_actif')->default(true);
+            
             $table->timestamps();
         });
     }
@@ -27,8 +35,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        // Avant de supprimer la table, il faut s'assurer qu'aucune contrainte 
-        // de clé étrangère ne bloque l'opération dans la table 'visites'
         Schema::disableForeignKeyConstraints();
         Schema::dropIfExists('services');
         Schema::enableForeignKeyConstraints();

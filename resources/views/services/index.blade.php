@@ -2,7 +2,7 @@
 
 @section('title', 'Gestion des Services')
 
-@section('contenu') {{-- Corrigé : 'contenu' pour correspondre à votre layout standard --}}
+@section('contenu') {{-- Utilisation de 'contenu' selon votre layout standard --}}
 <div class="container-fluid py-4">
     <div class="row">
         <div class="col-12">
@@ -10,7 +10,7 @@
                 <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
                     <div>
                         <h5 class="fw-bold text-dark mb-0">🏢 Liste des Services</h5>
-                        <p class="text-muted small mb-0">Gérez les départements et les responsables</p>
+                        <p class="text-muted small mb-0">Gérez les départements et leurs responsables</p>
                     </div>
                     <a href="{{ route('services.create') }}" class="btn btn-primary rounded-pill px-4 shadow-sm">
                         <i class="bi bi-plus-lg me-2"></i>Nouveau Service
@@ -44,22 +44,27 @@
                                         <div class="x-small text-muted text-uppercase">{{ optional($service->direction->entite)->nom }}</div>
                                     </td>
                                     <td>
-                                        <div class="fw-bold small">{{ $service->chef_service_nom ?? 'Non défini' }}</div>
+                                        {{-- Informations récupérées dynamiquement depuis l'Agent --}}
+                                        <div class="fw-bold small">{{ $service->agent->nom_complet ?? 'Non défini' }}</div>
                                         <div class="text-muted x-small">
-                                            <i class="bi bi-envelope me-1"></i>{{ $service->chef_service_email ?? 'Pas d\'email' }}
+                                            <i class="bi bi-envelope me-1"></i>{{ $service->agent->email ?? 'Pas d\'email' }}
                                         </div>
                                     </td>
                                     <td>
-                                        {{-- Précision de l'Étage et du Bureau avec badges distincts --}}
+                                        {{-- Localisation dynamique via l'agent et sa salle --}}
                                         <div class="d-flex flex-column gap-1">
-                                            <span class="badge bg-light text-dark border-start border-primary border-3 text-start py-2">
-                                                <i class="bi bi-layers text-primary me-2"></i>
-                                                <small class="text-muted">ÉTAGE :</small> {{ $service->etage ?? 'RDC' }}
-                                            </span>
-                                            <span class="badge bg-light text-dark border-start border-success border-3 text-start py-2">
-                                                <i class="bi bi-door-open text-success me-2"></i>
-                                                <small class="text-muted">BUREAU :</small> {{ $service->bureau_nom ?? 'N/A' }}
-                                            </span>
+                                            @if($service->agent && $service->agent->salle)
+                                                <span class="badge bg-light text-dark border-start border-primary border-3 text-start py-2">
+                                                    <i class="bi bi-layers text-primary me-2"></i>
+                                                    <small class="text-muted">ÉTAGE :</small> {{ $service->agent->salle->etage == 0 ? 'RDC' : $service->agent->salle->etage . 'e' }}
+                                                </span>
+                                                <span class="badge bg-light text-dark border-start border-success border-3 text-start py-2">
+                                                    <i class="bi bi-door-open text-success me-2"></i>
+                                                    <small class="text-muted">BUREAU :</small> {{ $service->agent->salle->nom }}
+                                                </span>
+                                            @else
+                                                <span class="text-muted x-small italic">Localisation non définie</span>
+                                            @endif
                                         </div>
                                     </td>
                                     <td class="text-center">
@@ -89,11 +94,12 @@
                         </table>
                     </div>
                 </div>
+                
                 {{-- Rappel des horaires de fermeture et pause déjeuner [cite: 2026-02-09] --}}
                 <div class="card-footer bg-light-subtle border-0 py-3">
                     <div class="alert alert-info border-0 shadow-sm rounded-3 mb-0">
                         <i class="bi bi-clock-history me-2"></i>
-                        <strong>Rappel de service :</strong> Aucun rendez-vous ne peut être pris entre **12h30 et 13h30**, après **16h00**, ou durant les weekends [cite: 2026-02-09].
+                        <strong>Note d'indisponibilité :</strong> Les rendez-vous sont impossibles entre <strong>12h30 et 13h30</strong>, après <strong>16h00</strong>, ainsi que les <strong>samedis et dimanches</strong> [cite: 2026-02-09].
                     </div>
                 </div>
             </div>

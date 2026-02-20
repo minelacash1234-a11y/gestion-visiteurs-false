@@ -36,17 +36,13 @@ class Agent extends Model
         'user_id'    => 'integer',
     ];
 
-    /**
-     * LOGIQUE D'AUTO-GÉNÉRATION DU MATRICULE
-     * Format : FCPB-26-00X
-     */
     protected static function boot()
     {
         parent::boot();
 
         static::creating(function ($agent) {
             if (empty($agent->matricule)) {
-                $annee = date('y'); // '26' pour 2026
+                $annee = date('y'); 
                 $dernierAgent = self::where('matricule', 'LIKE', "FCPB-$annee-%")
                                     ->orderBy('id', 'desc')
                                     ->first();
@@ -68,26 +64,26 @@ class Agent extends Model
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Correction de l'erreur "undefined method visites()" vue dans le terminal
-     */
     public function visites(): HasMany
     {
         return $this->hasMany(Visite::class, 'agent_id');
     }
 
+    /**
+     * Relation avec le service
+     * CORRECTION : On retire le withDefault qui masque les erreurs de données
+     */
     public function service(): BelongsTo
     {
-        return $this->belongsTo(Service::class, 'service_id')->withDefault([
-            'nom' => 'Indépendant',
-            'etage' => 'N/A',
-            'bureau_nom' => 'Non localisé'
-        ]);
+        return $this->belongsTo(Service::class, 'service_id');
     }
 
     public function salle(): BelongsTo
     {
-        return $this->belongsTo(Salle::class, 'salle_id');
+        return $this->belongsTo(Salle::class, 'salle_id')->withDefault([
+            'nom' => 'Non affecté',
+            'etage' => '0'
+        ]);
     }
 
     public function rendezVous(): HasMany
@@ -120,29 +116,26 @@ class Agent extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | LOGIQUE MÉTIER
+    | LOGIQUE MÉTIER FCPB [cite: 2026-02-09]
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Vérifie la disponibilité selon les règles de la FCPB.
-     */
     public function estDansLesHeuresDeTravail(): bool
     {
         $maintenant = Carbon::now();
         $heure = $maintenant->format('H:i');
 
-        // 1. Personne n'est au travail les samedis et dimanches [cite: 2026-02-09]
+        // 1. Personne n'est au travail les samedis et dimanches
         if ($maintenant->isWeekend()) {
             return false;
         }
 
-        // 2. On ne peut pas prendre de rendez-vous entre 16h00 et 8h00 [cite: 2026-02-09]
+        // 2. Bureaux fermés entre 16h00 et 08h00
         if ($heure < '08:00' || $heure >= '16:00') {
             return false;
         }
 
-        // 3. On ne peut pas prendre de rendez-vous entre 12h30 et 13h30 [cite: 2026-02-09]
+        // 3. Pause déjeuner (12h30 - 13h30)
         if ($heure >= '12:30' && $heure <= '13:30') {
             return false;
         }

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Carbon\Carbon;
 
 class Salle extends Model
 {
@@ -12,27 +14,34 @@ class Salle extends Model
     protected $table = 'salles';
 
     /**
-     * 1. Les attributs assignables en masse.
+     * 1. Attributs assignables
      */
     protected $fillable = [
         'nom',
-        'etage',
+        'batiment',
+        'etage',          // Assurez-vous que cette colonne existe en BD (string ou int)
+        'type',
         'capacite',
+        'capacite_max',
         'places_occupees',
         'statut',
     ];
 
     /**
-     * 2. Valeurs par défaut.
+     * 2. Valeurs par défaut
      */
     protected $attributes = [
-        'statut' => 'Libre', 
+        'statut' => 'Libre',
+        'type' => 'Réunion',
         'capacite' => 1,
+        'capacite_max' => 2,
         'places_occupees' => 0,
+        'etage' => 'RDC', // Valeur par défaut pour éviter le vide
     ];
 
     protected $casts = [
         'capacite' => 'integer',
+        'capacite_max' => 'integer',
         'places_occupees' => 'integer',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
@@ -40,79 +49,101 @@ class Salle extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | LOGIQUE AUTOMATIQUE
+    | LOGIQUE DE STATUT AUTOMATIQUE & RÈGLES HORAIRES
     |--------------------------------------------------------------------------
     */
     protected static function boot()
     {
         parent::boot();
 
-        // Met à jour le statut automatiquement avant chaque sauvegarde
         static::saving(function ($salle) {
-            if ($salle->statut !== 'Maintenance') {
-                if ($salle->places_occupees >= $salle->capacite) {
-                    $salle->statut = 'Occupée';
-                } elseif ($salle->places_occupees > 0) {
-                    $salle->statut = 'Partielle';
-                } else {
-                    $salle->statut = 'Libre';
-                }
+            $now = Carbon::now();
+            $heureActuelle = $now->format('H:i');
+            $jourSemaine = $now->dayOfWeek; // 0 = Dimanche, 6 = Samedi
+
+            // 1. GESTION DES HORAIRES DE FERMETURE (Selon vos consignes)
+            // Personne n'est au travail entre 16h00 et 08h00 ou le Weekend
+            if (
+                $heureActuelle >= '16:00' || 
+                $heureActuelle < '08:00' || 
+                in_array($jourSemaine, [0, 6])
+            ) {
+                $salle->statut = 'Maintenance'; // Ou un statut "Fermé"
+                return;
+            }
+
+            // 2. PAUSE DÉJEUNER (12h30 - 13h30)
+            if ($heureActuelle >= '12:30' && $heureActuelle <= '13:30') {
+                $salle->statut = 'Maintenance'; 
+                return;
+            }
+
+            // 3. LOGIQUE D'OCCUPATION SI OUVERT
+            if ($salle->statut === 'Maintenance') return; 
+
+            if ($salle->places_occupees >= $salle->capacite) {
+                $salle->statut = 'Occupée';
+            } elseif ($salle->places_occupees > 0) {
+                $salle->statut = 'Partielle';
+            } else {
+                // Vérification des réservations actives
+                $hasReservation = \App\Models\Reservation::where('salle_id', $salle->id)
+                    ->whereDate('date_reservation', today())
+                    ->where('heure_debut', '<=', $heureActuelle)
+                    ->where('heure_fin', '>=', $heureActuelle)
+                    ->exists();
+
+                $salle->statut = $hasReservation ? 'Réservée' : 'Libre';
             }
         });
     }
 
     /*
     |--------------------------------------------------------------------------
-    | RELATIONS (Crucial pour vos nouvelles colonnes)
+    | RELATIONS
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Relation vers les agents affectés à ce bureau
-     */
-    public function agents()
-    {
-        return $this->hasMany(Agent::class, 'salle_id');
+    public function reservations(): HasMany {
+        return $this->hasMany(Reservation::class, 'salle_id');
     }
 
-    /**
-     * Relation vers les visites en cours dans cette salle
-     */
-    public function visites()
-    {
-        return $this->hasMany(Visite::class);
+    public function visites(): HasMany {
+        return $this->hasMany(Visite::class, 'salle_id');
+    }
+
+    public function agents(): HasMany {
+        return $this->hasMany(Agent::class, 'salle_id');
     }
 
     /*
     |--------------------------------------------------------------------------
-    | SCOPES & ACCESSEURS
+    | ACCESSEURS (Pour l'affichage)
     |--------------------------------------------------------------------------
     */
 
     /**
-     * Scope pour récupérer les salles prêtes à recevoir des visiteurs
+     * Correction de l'affichage de l'étage
+     * Si l'étage est vide en BD, on retourne "RDC" ou "N/A" au lieu de rien
      */
-    public function scopeDisponibles($query)
+    public function getEtageAttribute($value)
     {
-        return $query->where('statut', '!=', 'Maintenance')
-                     ->whereColumn('places_occupees', '<', 'capacite');
+        return $value ?? 'RDC';
     }
 
-    /**
-     * Calcul des places restantes
-     */
-    public function getPlacesRestantesAttribute()
-    {
-        return max(0, $this->capacite - $this->places_occupees);
+    public function getTauxOccupationAttribute(): int {
+        if ($this->capacite <= 0) return 0;
+        return (int) (($this->places_occupees / $this->capacite) * 100);
     }
 
-    /**
-     * Vérifie si le nombre d'agents dépasse la capacité du bureau
-     */
-    public function getEstEnSurchargeAttribute()
-    {
-        // On utilise loadCount si ce n'est pas déjà fait pour la performance
-        $count = $this->agents_count ?? $this->agents()->count();
-        return $count > $this->capacite;
+    public function getCouleurStatutAttribute(): string {
+        return match($this->statut) {
+            'Libre'       => 'success', 
+            'Occupée'     => 'danger',  
+            'Réservée'    => 'warning', 
+            'Maintenance' => 'secondary', 
+            'Partielle'   => 'info',
+            default       => 'dark',
+        };
     }
 }

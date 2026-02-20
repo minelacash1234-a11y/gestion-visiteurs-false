@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Gestion;
 use App\Http\Controllers\Controller;
 use App\Models\{Visite, Visiteur, RendezVous, Badge, Salle, Agent, Accompagnant, Service};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{DB, Auth, Log, Storage};
+use Illuminate\Support\Facades\{DB, Auth, Log};
 use Carbon\Carbon;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
@@ -16,17 +16,16 @@ class VisiteController extends Controller
 
     /**
      * Vérification stricte des horaires FCPB [cite: 2026-02-09]
-     * Interdiction : 12h30-13h30, après 16h00, et week-ends.
      */
     private function estHorsService()
     {
         $maintenant = now();
         $heure = $maintenant->format('H:i');
         
-        // Personne n'est au travail les samedis et dimanches [cite: 2026-02-09]
+        // Personne ne travaille les samedis et dimanches
         if ($maintenant->isWeekend()) return true;
 
-        // Horaires autorisés : 08h00-12h30 et 13h30-16h00 [cite: 2026-02-09]
+        // On ne peut pas prendre de RDV entre 12h30 et 13h30, et entre 16h00 et 08h00
         $matin = ($heure >= '08:00' && $heure < '12:30');
         $apresMidi = ($heure >= '13:30' && $heure < '16:00');
 
@@ -62,17 +61,17 @@ class VisiteController extends Controller
 
     public function create()
     {
-        // Blocage si hors horaires [cite: 2026-02-09]
         if ($this->estHorsService()) {
             return redirect()->route('visites.index')
-                ->with('error', "Opération impossible : pause (12h30-13h30), fermeture (16h00) ou week-end.");
+                ->with('error', "Opération impossible : pause (12h30-13h30), fermeture (16h00-08h00) ou week-end.");
         }
 
-        // Récupération des agents avec leur salle pour l'attribution auto
-        $agents = Agent::with('salle')->orderBy('nom_complet', 'asc')->get(); 
+        // --- CORRECTION MAJEURE ICI ---
+        // Ajout de .with('service') pour charger le service de l'agent
+        $agents = Agent::with(['salle', 'service'])->orderBy('nom_complet', 'asc')->get(); 
         
-        // CORRECTION CRUCIALE : Eager loading de 'salle' pour charger le bureau (ex: Yonli Alida) [cite: 2026-02-18]
-        $services = Service::with('salle')->orderBy('nom', 'asc')->get(); 
+        // Chargement du responsable (agent) et de sa salle pour chaque service
+        $services = Service::with(['agent.salle'])->orderBy('nom', 'asc')->get(); 
         
         $badgesDisponibles = Badge::where('statut', 'disponible')->get();
         $sallesDisponibles = Salle::all();
@@ -87,7 +86,7 @@ class VisiteController extends Controller
     public function store(Request $request)
     {
         if ($this->estHorsService()) {
-            return back()->with('error', "Enregistrement impossible hors horaires de service [cite: 2026-02-09].");
+            return back()->with('error', "Enregistrement impossible hors horaires de service.");
         }
 
         $validated = $request->validate([
@@ -95,7 +94,7 @@ class VisiteController extends Controller
             'type_destination' => 'required|in:agent,service',
             'agent_id'         => 'required_if:type_destination,agent|nullable|exists:agents,id',
             'service_id'       => 'required_if:type_destination,service|nullable|exists:services,id',
-            'salle_id'         => 'required|exists:salles,id', // Transmis par le champ caché auto-rempli
+            'salle_id'         => 'required|exists:salles,id', 
             'numero_badge'     => 'required|exists:badges,code', 
             'motif'            => 'required|string|max:255',
             'rendez_vous_id'   => 'nullable|exists:rendez_vous,id',
@@ -109,23 +108,19 @@ class VisiteController extends Controller
             return back()->withInput()->with('error', "Le bureau {$salle->nom} est complet.");
         }
 
-        if (Visite::where('visiteur_id', $validated['visiteur_id'])->where('statut', self::STATUT_EN_COURS)->exists()) {
-            return back()->withInput()->with('error', "Ce visiteur est déjà présent.");
-        }
-
         try {
             DB::beginTransaction();
 
             $badge = Badge::where('code', $validated['numero_badge'])->lockForUpdate()->firstOrFail();
             
-            // Détermination dynamique des noms pour l'historique
+            // Logique de détermination des noms pour la table Visite
             if ($request->type_destination === 'agent') {
-                $agent = Agent::findOrFail($validated['agent_id']);
+                $agent = Agent::with('service')->findOrFail($validated['agent_id']);
                 $nomAgent = $agent->nom_complet;
-                $nomService = $agent->service->nom ?? $agent->fonction;
+                $nomService = $agent->service->nom ?? 'Direction Générale';
             } else {
-                $service = Service::findOrFail($validated['service_id']);
-                $nomAgent = $service->chef_service_nom ?? "Responsable Service";
+                $service = Service::with('agent')->findOrFail($validated['service_id']);
+                $nomAgent = $service->agent ? $service->agent->nom_complet : "Responsable du service";
                 $nomService = $service->nom;
             }
             
@@ -134,7 +129,7 @@ class VisiteController extends Controller
                 'agent_id'       => $validated['agent_id'] ?? null,
                 'agent_visite'   => $nomAgent, 
                 'service_visite' => $nomService, 
-                'salle_id'       => $validated['salle_id'], // Bureau attribué automatiquement (ex: Yonli Alida)
+                'salle_id'       => $validated['salle_id'],
                 'user_id'        => Auth::id(),
                 'motif'          => $validated['motif'],
                 'badge_id'       => $badge->id,
@@ -144,7 +139,7 @@ class VisiteController extends Controller
                 'rendez_vous_id' => $validated['rendez_vous_id'] ?? null,
             ]);
 
-            // Gestion des accompagnants (Numérotation à partir de 1 en JS) [cite: 2026-01-31]
+            // Accompagnants [cite: 2026-01-31]
             if ($request->has('accompagnants')) {
                 foreach ($request->accompagnants as $data) {
                     $photoPath = $data['photo_cnib']->store('cnib_delegations', 'public');
@@ -171,7 +166,7 @@ class VisiteController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error("Erreur Store Visite: " . $e->getMessage());
-            return back()->withInput()->with('error', "Erreur système : Impossible d'enregistrer la visite.");
+            return back()->withInput()->with('error', "Erreur système lors de l'enregistrement.");
         }
     }
 
@@ -221,7 +216,7 @@ class VisiteController extends Controller
                 }
             });
 
-            return redirect()->route('visites.index')->with('success', "Sortie validée avec succès.");
+            return redirect()->route('visites.index')->with('success', "Sortie validée.");
         } catch (\Exception $e) {
             Log::error("Erreur Clôture: " . $e->getMessage());
             return back()->with('error', "Erreur technique lors de la clôture.");
@@ -230,7 +225,6 @@ class VisiteController extends Controller
 
     private function getStats()
     {
-        // Numérotation commençant à 1 [cite: 2026-01-31]
         return [
             '1. Visites du jour' => Visite::whereDate('heure_entree', Carbon::today())->count(),
             '2. Présents'         => Visite::where('statut', self::STATUT_EN_COURS)->count(),

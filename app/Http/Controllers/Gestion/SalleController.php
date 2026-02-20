@@ -6,63 +6,106 @@ use App\Http\Controllers\Controller;
 use App\Models\Salle;
 use App\Models\Visite;
 use App\Models\Agent;
+use App\Models\Reservation; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Pagination\LengthAwarePaginator;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 
 class SalleController extends Controller
 {
     /**
-     * 1. Liste des salles avec statistiques et compte d'agents.
+     * 1. Liste des salles avec stats dynamiques
      */
-    public function index()
+    public function index(Request $request)
     {
         try {
-            $statsRaw = Salle::selectRaw('
-                COUNT(*) as total, 
-                SUM(capacite) as capacite_totale, 
-                SUM(places_occupees) as total_occupants,
-                SUM(CASE WHEN statut = "Maintenance" THEN 1 ELSE 0 END) as maintenance
-            ')->first();
+            $maintenant = Carbon::now();
+            $aujourdhui = $maintenant->toDateString();
+            $heureActuelle = $maintenant->format('H:i');
 
+            // --- LOGIQUE DES COMPTEURS ---
+            $allSalles = Salle::all();
+            
             $stats = [
-                'total'           => (int)($statsRaw->total ?? 0),
-                'places_libres'   => max(0, (int)($statsRaw->capacite_totale ?? 0) - (int)($statsRaw->total_occupants ?? 0)),
-                'total_occupants' => (int)($statsRaw->total_occupants ?? 0),
-                'maintenance'     => (int)($statsRaw->maintenance ?? 0),
+                'total'        => $allSalles->count(),
+                'libres'       => 0,
+                'occupees'     => 0, // Visiteurs physiques
+                'rdv_en_cours' => 0, // Réservations horaires [cite: 2026-02-09]
+                'maintenance'  => 0,
             ];
 
-            $salles = Salle::with(['agents'])
-                ->withCount('agents')
-                ->orderBy('nom', 'asc')
-                ->paginate(15);
+            foreach ($allSalles as $salle) {
+                // 1. Priorité Maintenance / Sécurité
+                if (in_array($salle->statut, ['Maintenance', 'Sécurité'])) {
+                    $stats['maintenance']++;
+                } 
+                // 2. Occupation physique (Priorité 2)
+                elseif ($salle->places_occupees > 0) {
+                    $stats['occupees']++;
+                }
+                // 3. Réservation horaire (Priorité 3)
+                else {
+                    $hasResa = Reservation::where('salle_id', $salle->id)
+                        ->whereDate('date_reservation', $aujourdhui)
+                        ->where('heure_debut', '<=', $heureActuelle)
+                        ->where('heure_fin', '>=', $heureActuelle)
+                        ->exists();
+                    
+                    if ($hasResa) {
+                        $stats['rdv_en_cours']++;
+                    } else {
+                        $stats['libres']++;
+                    }
+                }
+            }
+
+            // --- FILTRAGE & RECHERCHE ---
+            $query = Salle::with(['reservations' => function($q) use ($aujourdhui) {
+                $q->whereDate('date_reservation', $aujourdhui)->orderBy('heure_debut', 'asc');
+            }]);
+
+            if ($request->filled('search')) {
+                $search = $request->search;
+                $query->where(function($q) use ($search) {
+                    $q->where('nom', 'LIKE', "%{$search}%")
+                      ->orWhere('batiment', 'LIKE', "%{$search}%");
+                });
+            }
+
+            if ($request->filled('type')) {
+                $query->where('type', $request->type);
+            }
+
+            $salles = $query->orderBy('nom', 'asc')->paginate(15);
 
             return view('gestion.salles.index', compact('stats', 'salles'));
 
         } catch (\Exception $e) {
             Log::error("Erreur Index Salle: " . $e->getMessage());
-            $salles = new LengthAwarePaginator([], 0, 15);
-            return view('gestion.salles.index', [
-                'stats' => ['total' => 0, 'places_libres' => 0, 'total_occupants' => 0, 'maintenance' => 0],
-                'salles' => $salles
-            ])->with('error', 'Erreur de chargement des données.');
+            return redirect()->back()->with('error', 'Erreur de chargement des données.');
         }
     }
 
     /**
-     * 2. Détails d'une salle.
+     * 2. Détails d'une salle
      */
     public function show($id)
     {
         try {
-            $salle = Salle::with(['agents', 'visites' => function($q) {
-                $q->where('statut', 'en_cours')->with('visiteur');
-            }])->findOrFail($id);
+            $salle = Salle::with([
+                'agents', 
+                'reservations' => function($q) {
+                    $q->orderBy('date_reservation', 'desc')->orderBy('heure_debut', 'asc');
+                }, 
+                'visites' => function($q) {
+                    $q->whereNull('heure_sortie')->with('visiteur');
+                }
+            ])->findOrFail($id);
             
-            return view('gestion.salles.show', compact('salle'));
+            $alerteSeuil = $salle->places_occupees > $salle->capacite_max;
+
+            return view('gestion.salles.show', compact('salle', 'alerteSeuil'));
         } catch (\Exception $e) {
             Log::error("Erreur Show Salle ID $id: " . $e->getMessage());
             return redirect()->route('salles.index')->with('error', 'Salle introuvable.');
@@ -70,27 +113,36 @@ class SalleController extends Controller
     }
 
     /**
-     * 3. Stocker une nouvelle salle.
+     * 3. Stocker une nouvelle salle (CORRECTION validation.in)
      */
     public function store(Request $request)
     {
+        // On autorise "Bureau" car il est souvent utilisé dans les formulaires
         $validated = $request->validate([
-            'nom'      => 'required|string|max:255|unique:salles,nom',
-            'etage'    => 'required|string|max:50',
-            'capacite' => 'required|integer|min:1',
+            'nom'          => 'required|string|max:255|unique:salles,nom',
+            'batiment'     => 'required|string|max:100',
+            'etage'        => 'required|string|max:50',
+            'type'         => 'required|in:Réunion,Conférence,Sécurité,Bureau', 
+            'capacite'     => 'required|integer|min:1',
+            'capacite_max' => 'required|integer|gte:capacite',
+        ], [
+            'type.in' => 'Le type d\'espace sélectionné n\'est pas valide.',
+            'capacite_max.gte' => 'Le seuil de sécurité doit être supérieur ou égal à la capacité nominale.'
         ]);
 
         try {
             Salle::create([
                 'nom'             => strtoupper($validated['nom']),
+                'batiment'        => $validated['batiment'],
                 'etage'           => $validated['etage'],
+                'type'            => $validated['type'],
                 'capacite'        => $validated['capacite'],
+                'capacite_max'    => $validated['capacite_max'],
                 'places_occupees' => 0,
                 'statut'          => 'Libre',
             ]);
 
-            return redirect()->route('salles.index')->with('success', 'La salle a été créée avec succès.');
-
+            return redirect()->route('salles.index')->with('success', 'Salle créée avec succès.');
         } catch (\Exception $e) {
             Log::error("Erreur Store Salle: " . $e->getMessage());
             return redirect()->back()->with('error', 'Échec de la création.')->withInput();
@@ -98,133 +150,64 @@ class SalleController extends Controller
     }
 
     /**
-     * 4. Exporter le répertoire complet en PDF.
-     */
-    public function exportGlobalPDF()
-    {
-        try {
-            $salles = Salle::with('agents')->withCount('agents')->orderBy('nom', 'asc')->get();
-            $date = Carbon::now()->format('d/m/Y H:i');
-
-            $pdf = Pdf::loadView('gestion.salles.pdf_global', compact('salles', 'date'))
-                      ->setPaper('a4', 'landscape')
-                      ->setOption('defaultFont', 'sans-serif');
-
-            return $pdf->download("repertoire_salles_fcpb_" . now()->format('Ymd_Hi') . ".pdf");
-        } catch (\Exception $e) {
-            Log::error("Erreur PDF Global: " . $e->getMessage());
-            return redirect()->back()->with('error', "Erreur lors de la génération du répertoire PDF.");
-        }
-    }
-
-    /**
-     * 5. Exporter les occupants d'une salle précise (Fiche individuelle).
-     */
-    public function exporterPDF($id)
-    {
-        try {
-            $salle = Salle::with(['agents'])->findOrFail($id);
-            
-            $occupants = Visite::where('salle_id', $id)
-                ->where('statut', 'en_cours')
-                ->with('visiteur')
-                ->get();
-
-            $date = Carbon::now()->format('d/m/Y H:i');
-
-            $pdf = Pdf::loadView('gestion.salles.pdf_export', compact('salle', 'occupants', 'date'))
-                      ->setPaper('a4', 'portrait');
-
-            return $pdf->download("fiche_occupation_{$salle->nom}.pdf");
-        } catch (\Exception $e) {
-            Log::error("Erreur PDF Individuel ID $id: " . $e->getMessage());
-            return redirect()->back()->with('error', "Erreur lors de la génération du PDF.");
-        }
-    }
-
-    /**
-     * 6. Mettre à jour le statut.
+     * 4. Mise à jour du Statut
      */
     public function updateStatut(Request $request, $id)
     {
         $request->validate([
-            'statut' => 'required|string|in:Libre,Occupée,Maintenance,Partielle'
+            'statut' => 'required|string|in:Libre,Occupée,Maintenance,Sécurité'
         ]);
 
         try {
-            $salle = Salle::findOrFail($id);
-            
-            DB::transaction(function() use ($salle, $request) {
-                $statutSaisi = $request->statut;
-                $statutFinal = ($statutSaisi === 'Partielle') ? 'Partiellement Occupée' : $statutSaisi;
+            DB::transaction(function() use ($request, $id) {
+                $salle = Salle::lockForUpdate()->findOrFail($id);
+                $nouveauStatut = $request->statut;
 
-                $updateData = ['statut' => $statutFinal];
-
-                if ($statutSaisi === 'Maintenance' || $statutSaisi === 'Libre') {
-                    $updateData['places_occupees'] = 0;
+                // Sécurité : Si maintenance, on libère la salle immédiatement
+                if (in_array($nouveauStatut, ['Maintenance', 'Sécurité'])) {
                     Visite::where('salle_id', $salle->id)
-                          ->where('statut', 'en_cours')
+                          ->whereNull('heure_sortie')
                           ->update([
-                              'statut' => ($statutSaisi === 'Maintenance' ? 'annulee' : 'terminee'), 
+                              'statut' => 'annulee', 
                               'heure_sortie' => now()
                           ]);
+                    $salle->places_occupees = 0;
                 }
-                $salle->update($updateData);
+
+                $salle->statut = $nouveauStatut;
+                $salle->save();
             });
 
-            return redirect()->back()->with('success', 'Statut de la salle mis à jour.');
+            return redirect()->back()->with('success', 'Statut de sécurité mis à jour.');
         } catch (\Exception $e) {
             Log::error("Erreur Update Statut ID $id: " . $e->getMessage());
-            return redirect()->back()->with('error', "Erreur lors de la mise à jour.");
+            return redirect()->back()->with('error', "Erreur lors de la modification.");
         }
     }
 
     /**
-     * 7. Réinitialisation complète (Libération forcée).
-     */
-    public function forcerLiberation($id)
-    {
-        try {
-            $salle = Salle::findOrFail($id);
-            DB::transaction(function() use ($salle) {
-                $salle->update(['places_occupees' => 0, 'statut' => 'Libre']);
-                Visite::where('salle_id', $salle->id)->where('statut', 'en_cours')->update(['statut' => 'terminee', 'heure_sortie' => now()]);
-            });
-            return redirect()->back()->with('success', "La salle {$salle->nom} a été réinitialisée.");
-        } catch (\Exception $e) {
-            Log::error("Erreur Forcer Libération ID $id: " . $e->getMessage());
-            return redirect()->back()->with('error', "Erreur lors de la réinitialisation.");
-        }
-    }
-
-    /**
-     * 8. SUPPRESSION CORRIGÉE
+     * 5. Suppression
      */
     public function destroy($id)
     {
         try {
             $salle = Salle::findOrFail($id);
             
-            // On vérifie UNIQUEMENT s'il y a des visiteurs (places_occupees)
-            // On autorise la suppression même s'il y a des agents (ils seront détachés)
             if ($salle->places_occupees > 0) {
-                return redirect()->back()->with('error', 'Impossible : des visiteurs sont actuellement dans cette salle. Terminez les visites d\'abord.');
+                return redirect()->back()->with('error', 'Action refusée : salle actuellement occupée.');
             }
 
             DB::transaction(function() use ($salle) {
-                // ÉTAPE 1 : On détache les agents de cette salle pour ne pas bloquer la suppression
-                // (On met leur salle_id à NULL dans la table agents)
+                // Nettoyage des relations avant suppression
                 $salle->agents()->update(['salle_id' => null]);
-
-                // ÉTAPE 2 : On supprime la salle
+                $salle->reservations()->delete();
                 $salle->delete();
             });
 
-            return redirect()->route('salles.index')->with('success', 'La salle a été supprimée. Le personnel rattaché est désormais sans bureau.');
-            
+            return redirect()->route('salles.index')->with('success', 'Salle retirée du système.');
         } catch (\Exception $e) {
             Log::error("Erreur Delete Salle ID $id: " . $e->getMessage());
-            return redirect()->back()->with('error', 'Erreur lors de la suppression : ' . $e->getMessage());
+            return redirect()->back()->with('error', 'Erreur de suppression.');
         }
     }
 }

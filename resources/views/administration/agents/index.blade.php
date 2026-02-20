@@ -11,7 +11,7 @@
             <h4 class="fw-bold text-dark mb-1">
                 <i class="bi bi-person-badge-fill me-2 text-primary"></i>Répertoire des Agents
             </h4>
-            <p class="text-muted small mb-0">Gestion centralisée du personnel, des services et des accès.</p>
+            <p class="text-muted small mb-0">Gestion centralisée du personnel, des services et des accès sécurisés.</p>
         </div>
         <div class="col-md-6 text-md-end">
             <button class="btn btn-primary rounded-pill px-4 shadow-sm" onclick="ouvrirModalAjout()">
@@ -20,20 +20,23 @@
         </div>
     </div>
 
-    {{-- Affichage des alertes de succès ou d'erreur --}}
+    {{-- Alertes avec Auto-fermeture (JS en bas) --}}
     @if(session('success'))
-        <div class="alert alert-success border-0 shadow-sm rounded-4 mb-4">
-            {{ session('success') }}
+        <div id="alert-success" class="alert alert-success border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center alert-dismissible fade show">
+            <i class="bi bi-check-circle-fill me-2"></i>
+            <div>{{ session('success') }}</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
 
     @if ($errors->any())
-        <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4">
+        <div id="alert-error" class="alert alert-danger border-0 shadow-sm rounded-4 mb-4 alert-dismissible fade show">
             <ul class="mb-0">
                 @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
+                    <li><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ $error }}</li>
                 @endforeach
             </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
 
@@ -75,7 +78,7 @@
     </div>
 
     {{-- 3. TABLEAU DES AGENTS --}}
-    <div class="card border-0 shadow-sm rounded-4">
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -92,36 +95,38 @@
                     <tbody>
                         @forelse($agents as $agent)
                         <tr>
-                            {{-- Numérotation commençant à 1 [cite: 2026-01-31] --}}
                             <td class="ps-4 fw-bold text-muted">{{ ($agents->currentPage() - 1) * $agents->perPage() + $loop->iteration }}</td>
                             <td>
                                 <div class="d-flex align-items-center">
                                     <div class="position-relative">
                                         @php
-                                            $photoUrl = ($agent->photo && Storage::disk('public')->exists($agent->photo)) 
+                                            $photoUrl = ($agent->photo) 
                                                 ? asset('storage/' . $agent->photo) 
-                                                : "https://ui-avatars.com/api/?name=" . urlencode($agent->nom_complet) . "&background=2d8a42&color=fff";
+                                                : "https://ui-avatars.com/api/?name=" . urlencode($agent->nom_complet) . "&background=0d6efd&color=fff";
                                         @endphp
                                         <img src="{{ $photoUrl }}" class="rounded-circle object-fit-cover shadow-sm border" width="45" height="45" alt="Avatar">
-                                        <span class="position-absolute bottom-0 end-0 p-1 {{ $agent->statut == 'Actif' ? 'bg-success' : 'bg-danger' }} border border-white rounded-circle"></span>
+                                        <span class="position-absolute bottom-0 end-0 p-1 {{ $agent->statut == 'Actif' ? 'bg-success' : 'bg-danger' }} border border-white rounded-circle shadow-sm"></span>
                                     </div>
                                     <div class="ms-3">
                                         <div class="fw-bold text-dark mb-0">{{ $agent->nom_complet }}</div>
-                                        <code class="small text-primary fw-bold">{{ $agent->matricule ?? 'N/A' }}</code>
+                                        <code class="small text-primary fw-bold">{{ $agent->matricule ?? 'NON GÉNÉRÉ' }}</code>
                                     </div>
                                 </div>
                             </td>
                             <td>
-                                <div class="small fw-semibold">{{ $agent->telephone }}</div>
-                                <div class="small text-muted text-lowercase">{{ $agent->email ?? 'Sans email' }}</div>
+                                <div class="small fw-semibold text-dark"><i class="bi bi-telephone me-1 text-muted"></i>{{ $agent->telephone }}</div>
+                                <div class="small text-muted"><i class="bi bi-envelope me-1"></i>{{ $agent->email ?? 'N/A' }}</div>
                             </td>
                             <td>
-                                <div class="mb-1 fw-bold small text-dark">{{ $agent->service->nom ?? 'Indépendant' }}</div>
-                                @if($agent->service)
-                                    <span class="text-muted small">
-                                        <i class="bi bi-geo-alt"></i> Étage {{ $agent->service->etage }}
+                                <div class="mb-1 fw-bold small text-dark">{{ $agent->service->nom ?? 'Service non défini' }}</div>
+                                <div class="d-flex gap-1 flex-wrap">
+                                    <span class="badge bg-info-subtle text-info border border-info-subtle fw-normal small">
+                                        <i class="bi bi-layers me-1"></i>Étage {{ $agent->etage_nom }}
                                     </span>
-                                @endif
+                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-normal small">
+                                        <i class="bi bi-door-closed me-1"></i>Bureau: {{ $agent->salle->nom ?? 'Non affecté' }}
+                                    </span>
+                                </div>
                             </td>
                             <td>
                                 <span class="badge {{ $agent->statut == 'Actif' ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }} px-3 py-2 rounded-pill">
@@ -130,17 +135,17 @@
                             </td>
                             <td class="pe-4 text-end">
                                 <div class="dropdown">
-                                    <button class="btn btn-light btn-sm rounded-circle" data-bs-toggle="dropdown">
+                                    <button class="btn btn-light btn-sm rounded-circle border shadow-sm" data-bs-toggle="dropdown">
                                         <i class="bi bi-three-dots-vertical"></i>
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-sm rounded-3">
+                                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow rounded-3">
                                         <li>
-                                            <a class="dropdown-item small" href="javascript:void(0)" onclick='voirAgent(@json($agent->load('service')))'>
+                                            <a class="dropdown-item small py-2" href="javascript:void(0)" onclick='voirAgent(@json($agent->load(["service", "salle"])))'>
                                                 <i class="bi bi-eye me-2 text-info"></i> Voir la fiche
                                             </a>
                                         </li>
                                         <li>
-                                            <a class="dropdown-item small btn-edit" href="javascript:void(0)" 
+                                            <a class="dropdown-item small py-2 btn-edit" href="javascript:void(0)" 
                                                data-agent='@json($agent)'
                                                data-url="{{ route('agents.update', $agent->id) }}">
                                                 <i class="bi bi-pencil me-2 text-warning"></i> Modifier
@@ -148,7 +153,7 @@
                                         </li>
                                         <li><hr class="dropdown-divider"></li>
                                         <li>
-                                            <button onclick="confirmerSuppression('{{ $agent->id }}', '{{ addslashes($agent->nom_complet) }}')" class="dropdown-item small text-danger">
+                                            <button onclick="confirmerSuppression('{{ $agent->id }}', '{{ addslashes($agent->nom_complet) }}')" class="dropdown-item small py-2 text-danger">
                                                 <i class="bi bi-trash me-2"></i> Supprimer
                                             </button>
                                         </li>
@@ -159,15 +164,17 @@
                         @empty
                         <tr>
                             <td colspan="6" class="text-center py-5">
-                                <i class="bi bi-people fs-1 text-muted d-block mb-2"></i>
-                                <span class="text-muted">Aucun agent enregistré dans le répertoire.</span>
+                                <div class="py-4">
+                                    <i class="bi bi-person-x fs-1 text-muted"></i>
+                                    <p class="text-muted mt-2">Aucun agent trouvé dans la base.</p>
+                                </div>
                             </td>
                         </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <div class="p-3">
+            <div class="p-4 border-top">
                 {{ $agents->links() }}
             </div>
         </div>
@@ -175,10 +182,10 @@
 </div>
 
 {{-- 4. MODAL UNIQUE (AJOUT/MODIF) --}}
-<div class="modal fade" id="modalAgent" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="modalAgent" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header border-0 p-4 pb-0">
+            <div class="modal-header bg-light border-0 p-4">
                 <h5 class="fw-bold mb-0" id="modalTitle">Nouvel Agent</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -187,55 +194,72 @@
                 <div id="methodField"></div>
                 
                 <div class="modal-body p-4">
-                    <h6 class="text-primary fw-bold small text-uppercase mb-3 border-bottom pb-2">1. État Civil & Photo</h6>
-                    <div class="row g-3 mb-4">
-                        <div class="col-md-8">
-                            <label class="small fw-bold mb-1">Nom Complet *</label>
-                            <input type="text" name="nom_complet" class="form-control border-0 bg-light" required>
+                    <div class="row g-4">
+                        <div class="col-12">
+                            <h6 class="text-primary fw-bold small text-uppercase mb-3"><i class="bi bi-info-circle me-2"></i>Informations Personnelles</h6>
+                            <div class="row g-3">
+                                <div class="col-md-8">
+                                    <label class="small fw-bold mb-1">Nom Complet <span class="text-danger">*</span></label>
+                                    <input type="text" name="nom_complet" class="form-control border-1 shadow-none" required placeholder="Ex: Jean ZONGO">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="small fw-bold mb-1">Photo de profil</label>
+                                    <input type="file" name="photo" class="form-control border-1 shadow-none" accept="image/*">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Email Professionnel</label>
+                                    <input type="email" name="email" class="form-control border-1 shadow-none" placeholder="agent@fcpb.bf">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Téléphone <span class="text-danger">*</span></label>
+                                    <input type="text" name="telephone" class="form-control border-1 shadow-none" required placeholder="+226 XX XX XX XX">
+                                </div>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <label class="small fw-bold mb-1">Photo</label>
-                            <input type="file" name="photo" class="form-control border-0 bg-light" accept="image/*">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="small fw-bold mb-1">Email (pour notifications)</label>
-                            <input type="email" name="email" class="form-control border-0 bg-light">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="small fw-bold mb-1">Téléphone *</label>
-                            <input type="text" name="telephone" class="form-control border-0 bg-light" required>
-                        </div>
-                    </div>
 
-                    <h6 class="text-primary fw-bold small text-uppercase mb-3 border-bottom pb-2">2. Affectation & Service</h6>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="small fw-bold mb-1">Service d'affectation *</label>
-                            <select name="service_id" class="form-select border-0 bg-light" required>
-                                <option value="" disabled selected>-- Choisir le service --</option>
-                                @foreach($services as $service)
-                                    <option value="{{ $service->id }}">{{ $service->nom }} (Étage {{ $service->etage }})</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="small fw-bold mb-1">Fonction Précise *</label>
-                            <input type="text" name="fonction" class="form-control border-0 bg-light" required placeholder="Ex: Chef Comptable...">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="small fw-bold mb-1">Rôle / Accès *</label>
-                            <select name="role" class="form-select border-0 bg-light" required>
-                                <option value="Agent standard">Agent standard</option>
-                                <option value="Chef de Service">Chef de Service</option>
-                                <option value="Réceptionniste">Réceptionniste</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="small fw-bold mb-1">Statut du compte</label>
-                            <select name="statut" class="form-select border-0 bg-light">
-                                <option value="Actif">Actif</option>
-                                <option value="Inactif">Inactif / Suspendu</option>
-                            </select>
+                        <div class="col-12">
+                            <h6 class="text-primary fw-bold small text-uppercase mb-3 mt-2"><i class="bi bi-geo-alt-fill me-2"></i>Affectation & Emplacement</h6>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Bureau / Salle <span class="text-danger">*</span></label>
+                                    <select name="salle_id" id="select_salle" class="form-select border-1 shadow-none" required>
+                                        <option value="" disabled selected>-- Choisir le bureau --</option>
+                                        @foreach($salles as $salle)
+                                            <option value="{{ $salle->id }}">
+                                                {{ $salle->nom }} (Étage: {{ $salle->etage ?? 'RDC' }})
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Service d'affectation <span class="text-danger">*</span></label>
+                                    <select name="service_id" id="select_service" class="form-select border-1 shadow-none" required>
+                                        <option value="" disabled selected>-- Choisir le service --</option>
+                                        @foreach($services as $service)
+                                            <option value="{{ $service->id }}">
+                                                Service {{ $service->nom }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="small fw-bold mb-1">Fonction Précise <span class="text-danger">*</span></label>
+                                    <input type="text" name="fonction" class="form-control border-1 shadow-none" required placeholder="Ex: Analyste financier">
+                                </div>
+
+                                <div class="col-md-6 d-flex align-items-end justify-content-end">
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="statut" id="statutActif" value="Actif" checked>
+                                        <label class="form-check-label small fw-bold text-success" for="statutActif">Actif</label>
+                                    </div>
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="statut" id="statutInactif" value="Inactif">
+                                        <label class="form-check-label small fw-bold text-danger" for="statutInactif">Inactif</label>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -251,12 +275,34 @@
 
 @push('scripts')
 <script>
+    // --- 1. GESTION DES NOTIFICATIONS (AUTO-HIDE) ---
+    document.addEventListener('DOMContentLoaded', function() {
+        // Liste des alertes à faire disparaître
+        const alerts = document.querySelectorAll('.alert-success, .alert-danger');
+        
+        alerts.forEach(function(alert) {
+            setTimeout(function() {
+                // Animation de sortie en fondu
+                alert.style.transition = "opacity 0.6s ease, transform 0.6s ease";
+                alert.style.opacity = "0";
+                alert.style.transform = "translateY(-20px)";
+                
+                // Suppression définitive du DOM après l'animation
+                setTimeout(() => {
+                    const bsAlert = new bootstrap.Alert(alert);
+                    bsAlert.close();
+                }, 600);
+            }, 4000); // 4 secondes de visibilité
+        });
+    });
+
+    // --- 2. GESTION DU MODAL ET FORMULAIRE ---
     const modalElement = document.getElementById('modalAgent');
     const modalAgent = new bootstrap.Modal(modalElement);
     const form = document.getElementById('formAgent');
 
     function ouvrirModalAjout() {
-        document.getElementById('modalTitle').innerHTML = '<i class="bi bi-person-plus-fill me-2 text-primary"></i>Nouvel Agent';
+        document.getElementById('modalTitle').innerHTML = '<i class="bi bi-person-plus-fill me-2 text-primary"></i>Ajouter un nouvel agent';
         form.action = "{{ route('agents.store') }}";
         form.reset();
         document.getElementById('methodField').innerHTML = '';
@@ -267,7 +313,7 @@
         const agent = $(this).data('agent');
         const url = $(this).data('url');
 
-        document.getElementById('modalTitle').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Modifier l\'agent';
+        document.getElementById('modalTitle').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Modifier le profil';
         form.action = url;
         document.getElementById('methodField').innerHTML = '@method("PUT")';
 
@@ -276,34 +322,41 @@
         form.querySelector('[name="telephone"]').value = agent.telephone;
         form.querySelector('[name="fonction"]').value = agent.fonction;
         form.querySelector('[name="service_id"]').value = agent.service_id;
-        form.querySelector('[name="role"]').value = agent.role || 'Agent standard';
-        form.querySelector('[name="statut"]').value = agent.statut;
+        form.querySelector('[name="salle_id"]').value = agent.salle_id;
+        
+        document.getElementById('statutActif').checked = (agent.statut === 'Actif');
+        document.getElementById('statutInactif').checked = (agent.statut === 'Inactif');
 
         modalAgent.show();
     });
 
+    // --- 3. FICHE AGENT (AVEC RAPPEL HORAIRES) ---
     function voirAgent(agent) {
+        const etage = (agent.salle && agent.salle.etage) ? agent.salle.etage : 'RDC';
         const photoUrl = agent.photo 
             ? `/storage/${agent.photo}` 
-            : `https://ui-avatars.com/api/?name=${encodeURIComponent(agent.nom_complet)}&background=2d8a42&color=fff`;
+            : `https://ui-avatars.com/api/?name=${encodeURIComponent(agent.nom_complet)}&background=0d6efd&color=fff`;
 
         Swal.fire({
-            title: `<strong>Fiche Agent</strong>`,
+            title: `<strong>Fiche de l'Agent</strong>`,
             html: `
                 <div class="text-center mb-3">
-                    <img src="${photoUrl}" class="rounded-circle shadow-sm border" style="width: 90px; height: 90px; object-fit: cover;">
-                    <h5 class="mt-2 mb-0"><strong>${agent.nom_complet}</strong></h5>
-                    <code class="text-primary fw-bold">${agent.matricule || 'Génération auto...'}</code>
+                    <img src="${photoUrl}" class="rounded-circle shadow border" style="width: 90px; height: 90px; object-fit: cover;">
+                    <h5 class="mt-3 mb-0 text-dark fw-bold">${agent.nom_complet}</h5>
+                    <code class="text-primary fw-bold d-block mt-1">${agent.matricule || 'N/A'}</code>
                 </div>
-                <div class="text-start small p-3 bg-light rounded shadow-sm">
-                    <p class="mb-2"><i class="bi bi-building me-2 text-muted"></i><b>Service:</b> ${agent.service ? agent.service.nom : 'Non défini'}</p>
-                    <p class="mb-2"><i class="bi bi-telephone me-2 text-muted"></i><b>Contact:</b> ${agent.telephone}</p>
-                    <p class="mb-2"><i class="bi bi-envelope me-2 text-muted"></i><b>Email:</b> ${agent.email || 'N/A'}</p>
-                    <p class="mb-0"><i class="bi bi-geo-alt me-2 text-muted"></i><b>Localisation:</b> ${agent.service ? 'Étage ' + agent.service.etage : 'N/A'}</p>
-                    <hr>
-                    <div class="alert alert-warning py-2 mb-0 border-0 shadow-none" style="font-size: 0.75rem;">
-                        <i class="bi bi-clock-history me-1"></i>
-                        <b>Disponibilité :</b> Pas de rendez-vous entre 12h30-13h30 & après 16h00. Samedis et dimanches non-ouvrables.
+                <div class="text-start p-3 bg-light rounded-3 border small">
+                    <div class="mb-2"><i class="bi bi-briefcase me-2 text-primary"></i><b>Service:</b> ${agent.service ? agent.service.nom : 'Non défini'}</div>
+                    <div class="mb-2"><i class="bi bi-layers me-2 text-primary"></i><b>Étage:</b> ${etage}</div>
+                    <div class="mb-2"><i class="bi bi-door-closed me-2 text-primary"></i><b>Bureau:</b> ${agent.salle ? agent.salle.nom : 'Non affecté'}</div>
+                    <div class="mb-2"><i class="bi bi-telephone me-2 text-primary"></i><b>Contact:</b> ${agent.telephone}</div>
+                    <div class="mb-2"><i class="bi bi-envelope me-2 text-primary"></i><b>Email:</b> ${agent.email || 'N/A'}</div>
+                    
+                    <div class="alert alert-warning py-2 mt-3 mb-0 border-0 shadow-none" style="font-size: 0.75rem;">
+                        <i class="bi bi-clock-fill me-2"></i>
+                        <b>Disponibilité Professionnelle :</b><br>
+                        • Lun-Ven : 08h00 - 12h30 | 13h30 - 16h00<br>
+                        • Sam-Dim : Aucun rendez-vous possible.
                     </div>
                 </div>
             `,
@@ -312,10 +365,11 @@
         });
     }
 
+    // --- 4. SUPPRESSION ---
     function confirmerSuppression(id, nom) {
         Swal.fire({
             title: 'Supprimer ' + nom + ' ?',
-            text: "Cette action est irréversible et pourrait échouer si l'agent a des visites liées.",
+            text: "Attention : Cette action est irréversible.",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',
@@ -323,23 +377,21 @@
             cancelButtonText: 'Annuler'
         }).then((result) => {
             if (result.isConfirmed) {
-                // Utilisation de Fetch pour une suppression propre en AJAX avec gestion d'erreur
                 fetch(`/administration/agents/${id}`, {
                     method: 'DELETE',
-                    headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        'Accept': 'application/json'
+                    headers: { 
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}', 
+                        'Accept': 'application/json' 
                     }
                 })
-                .then(response => response.json())
+                .then(r => r.json())
                 .then(data => {
                     if (data.status === 'success') {
                         Swal.fire('Supprimé !', data.message, 'success').then(() => location.reload());
                     } else {
                         Swal.fire('Erreur', data.message, 'error');
                     }
-                })
-                .catch(() => Swal.fire('Erreur', 'Impossible de joindre le serveur.', 'error'));
+                });
             }
         });
     }

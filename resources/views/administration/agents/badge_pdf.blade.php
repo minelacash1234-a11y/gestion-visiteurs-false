@@ -24,11 +24,11 @@
             height: 5.4cm;
             position: relative;
             overflow: hidden;
-            border: 0.1pt solid #1a7d32;
+            border: 0.2pt solid #1a7d32; /* Légèrement accentué pour la découpe */
             box-sizing: border-box;
         }
 
-        /* En-tête */
+        /* En-tête institutionnel */
         .header {
             background: #1a7d32;
             height: 1.1cm;
@@ -48,9 +48,9 @@
         }
 
         .logo-container img {
-            width: 90%;
-            height: 90%;
-            margin-top: 5%;
+            width: 85%;
+            height: 85%;
+            margin-top: 7.5%;
             object-fit: contain;
         }
 
@@ -58,21 +58,21 @@
             padding-left: 1.3cm;
             line-height: 1.1cm;
             color: white;
-            font-size: 10px; /* Réduit légèrement pour éviter le débordement */
+            font-size: 9.5px; 
             font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.8px;
         }
 
-        /* Photo de l'agent */
+        /* Photo de l'agent (Respect du ratio identité) */
         .photo-area {
             position: absolute;
             top: 1.3cm;
             left: 0.3cm;
             width: 2.3cm;
             height: 2.9cm;
-            border: 0.5pt solid #1a7d32;
-            background: #f0f0f0;
+            border: 0.8pt solid #1a7d32;
+            background: #f8f9fa;
             overflow: hidden;
         }
 
@@ -82,7 +82,7 @@
             object-fit: cover;
         }
 
-        /* Détails de l'agent */
+        /* Bloc Détails */
         .details {
             position: absolute;
             top: 1.25cm;
@@ -94,44 +94,50 @@
             font-size: 10px;
             font-weight: bold;
             color: #1a7d32;
-            margin-bottom: 1px;
+            margin-bottom: 2px;
             text-transform: uppercase;
-            display: block;
+            white-space: nowrap;
         }
 
         .fonction-agent {
             font-size: 8px;
-            color: #333;
+            color: #444;
             font-weight: bold;
-            margin-bottom: 4px;
-            border-bottom: 1pt solid #ffcc00;
+            margin-bottom: 5px;
+            border-bottom: 1.2pt solid #ffcc00; /* Jaune institutionnel */
             padding-bottom: 2px;
-            text-transform: capitalize;
+            text-transform: uppercase;
         }
 
         .info-row {
             font-size: 7.5px;
-            margin-bottom: 2px;
-            line-height: 1.2;
+            margin-bottom: 2.5px;
+            line-height: 1.1;
         }
 
         .label {
             font-weight: bold;
             color: #1a7d32;
-            width: 1.2cm;
+            width: 1.3cm;
             display: inline-block;
+        }
+
+        .value {
+            color: #333;
+            font-weight: 500;
         }
 
         .matricule-badge {
             background: #1a7d32;
             color: #ffffff;
-            padding: 1px 3px;
-            font-size: 7.5px;
+            padding: 1px 4px;
+            font-size: 7px;
             font-weight: bold;
             border-radius: 2px;
+            display: inline-block;
         }
 
-        /* Bas de page */
+        /* Pied de page institutionnel */
         .footer {
             position: absolute;
             bottom: 0;
@@ -144,67 +150,79 @@
             line-height: 0.5cm;
             font-weight: bold;
             text-transform: uppercase;
-            border-top: 0.5pt solid #ccc;
+            border-top: 0.5pt solid #ddd;
         }
 
-        /* Élément décoratif */
+        /* Filigrane décoratif */
         .decoration {
             position: absolute;
-            bottom: 0.5cm;
-            right: -0.5cm;
-            width: 2cm;
-            height: 2cm;
-            background: rgba(26, 125, 50, 0.05);
+            bottom: 0.4cm;
+            right: -0.4cm;
+            width: 2.2cm;
+            height: 2.2cm;
+            background: rgba(26, 125, 50, 0.04);
             border-radius: 50%;
+            z-index: -1;
         }
     </style>
 </head>
 <body>
     <div class="badge-card">
+        {{-- En-tête --}}
         <div class="header">
             <div class="logo-container">
                 @if($logo)
-                    <img src="{{ $logo }}" alt="Logo">
+                    <img src="{{ $logo }}" alt="Logo FCPB">
                 @endif
             </div>
             <div class="header-text">Carte Professionnelle</div>
         </div>
 
+        {{-- Photo --}}
         <div class="photo-area">
             @if($photo)
-                <img src="{{ $photo }}" alt="Agent">
+                <img src="{{ $photo }}" alt="Photo Agent">
             @else
-                <div style="text-align: center; padding-top: 1.2cm; font-size: 7px; color: #999;">PAS DE<br>PHOTO</div>
+                <div style="text-align: center; padding-top: 1.1cm; font-size: 6px; color: #bbb; line-height: 1.2;">
+                    PHOTO<br>OBLIGATOIRE
+                </div>
             @endif
         </div>
 
         <div class="decoration"></div>
 
+        {{-- Corps --}}
         <div class="details">
-            <div class="nom-agent">{{ $agent->nom_complet }}</div>
+            <div class="nom-agent">{{ Str::upper($agent->nom_complet) }}</div>
             <div class="fonction-agent">{{ $agent->fonction }}</div>
             
-            <div class="info-row" style="margin-top: 4px;">
+            <div class="info-row" style="margin-top: 6px;">
                 <span class="label">Matricule:</span>
-                <span class="matricule-badge">{{ $agent->matricule }}</span>
+                <span class="matricule-badge">{{ $agent->matricule ?? '2026-PROV' }}</span>
             </div>
             
+            <div class="info-row">
+                <span class="label">Service:</span>
+                <span class="value">{{ $agent->service->nom ?? 'Siège Social' }}</span>
+            </div>
+
             <div class="info-row">
                 <span class="label">Bureau:</span>
-                <span style="font-weight: bold; color: #333;">{{ $agent->salle->nom ?? 'N/A' }}</span>
+                <span class="value">Étage {{ $agent->service->etage ?? '0' }} - {{ $agent->salle->nom ?? 'N/A' }}</span>
             </div>
             
             <div class="info-row">
-                <span class="label">Tél:</span>
-                <span style="color: #333;">{{ $agent->telephone }}</span>
+                <span class="label">Contact:</span>
+                <span class="value">{{ $agent->telephone }}</span>
             </div>
 
             <div class="info-row">
                 <span class="label">Email:</span>
-                <span style="font-size: 6.5px; color: #555;">{{ Str::limit($agent->email ?? 'N/A', 28) }}</span>
+                <span class="value" style="font-size: 6px;">{{ Str::lower(Str::limit($agent->email ?? 'contact@fcpb.bf', 35)) }}</span>
             </div>
         </div>
 
+        {{-- Bas de page --}}
         <div class="footer">Faîtière des Caisses Populaires du Burkina</div>
     </div>
 </body>

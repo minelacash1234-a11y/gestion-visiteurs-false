@@ -29,12 +29,13 @@
             margin: 0; padding: 0; min-height: 100vh;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: var(--fcpb-light);
-            background-image: linear-gradient(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.85)), url('{{ asset("img/batiment_fcpb.jpg") }}');
+            background-image: linear-gradient(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.9)), url('{{ asset("img/batiment_fcpb.jpg") }}');
             background-size: cover;
             background-position: center;
             background-attachment: fixed;
         }
 
+        /* Sidebar Glassmorphism */
         .sidebar { 
             width: var(--sidebar-width); height: 100vh; position: fixed; 
             left: 0; top: 0; background: var(--fcpb-green); color: white; 
@@ -78,11 +79,18 @@
         .avatar-circle { background-color: var(--fcpb-green-dark); color: white; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: bold; border: 2px solid white; overflow: hidden; }
         .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
 
-        /* Style pour l'alerte de fermeture */
+        /* Style Alerte Fermeture */
         .alert-hors-service {
             background: #fff3cd; color: #856404; border: 1px solid #ffeeba;
-            border-radius: 10px; padding: 10px 20px; margin-bottom: 20px;
-            display: flex; align-items: center; font-weight: 500;
+            border-radius: 12px; padding: 15px 20px; margin-bottom: 25px;
+            display: flex; align-items: center; font-weight: 600;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            animation: fadeInDown 0.5s ease-out;
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
         @media (max-width: 992px) { 
@@ -166,7 +174,7 @@
         <div class="logout-section mt-auto">
             <form action="{{ route('logout') }}" id="logout-form" method="POST">
                 @csrf
-                <button type="submit" class="nav-link border-0 bg-transparent w-100 text-start text-white">
+                <button type="submit" class="nav-link border-0 bg-transparent w-100 text-start text-white py-3">
                     <i class="bi bi-box-arrow-left"></i> <span>Déconnexion</span>
                 </button>
             </form>
@@ -182,58 +190,74 @@
                 <h5 class="fw-bold mb-0">@yield('title')</h5>
             </div>
             
-            <div class="d-flex align-items-center bg-white p-1 rounded-pill px-3 shadow-sm border">
-                <div class="avatar-circle me-2">
-                    @if(auth()->user()->photo)
-                        <img src="{{ asset('storage/' . auth()->user()->photo) }}" alt="Profil">
-                    @else
-                        <span>{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
-                    @endif
+            <div class="d-flex align-items-center">
+                {{-- Date et Heure en direct --}}
+                <div class="me-4 d-none d-md-block text-end">
+                    <div class="fw-bold small">{{ now()->translatedFormat('d F Y') }}</div>
+                    <div class="text-muted small" id="liveClock">{{ now()->format('H:i:s') }}</div>
                 </div>
-                <div class="d-flex flex-column">
-                    <span class="fw-semibold small">{{ auth()->user()->name }}</span>
-                    <small class="text-muted" style="font-size: 0.65rem;">{{ strtoupper(auth()->user()->role) }}</small>
+
+                <div class="d-flex align-items-center bg-white p-1 rounded-pill px-3 shadow-sm border">
+                    <div class="avatar-circle me-2">
+                        @if(auth()->user()->photo)
+                            <img src="{{ asset('storage/' . auth()->user()->photo) }}" alt="Profil">
+                        @else
+                            <span>{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
+                        @endif
+                    </div>
+                    <div class="d-flex flex-column">
+                        <span class="fw-semibold small">{{ auth()->user()->name }}</span>
+                        <small class="text-muted" style="font-size: 0.65rem;">{{ strtoupper(auth()->user()->role) }}</small>
+                    </div>
                 </div>
             </div>
         </header>
 
-        {{-- Alerte automatique de fermeture (12h30-13h30 ou après 16h00 et Week-end) --}}
+        {{-- Logique de fermeture (Contraintes métier) --}}
         @php
-            $heure = now()->format('H:i');
-            $jour = now()->dayOfWeek; // 0 (Dimanche) à 6 (Samedi)
-            $estFerme = ($heure >= '12:30' && $heure <= '13:30') || ($heure >= '16:00' || $heure < '08:00') || ($jour == 0 || $jour == 6);
+            $heureNow = now()->format('H:i');
+            $jourSemaine = now()->dayOfWeek; // 0=Dim, 6=Sam
+            $isPause = ($heureNow >= '12:30' && $heureNow <= '13:30');
+            $isFermeture = ($heureNow >= '16:00' || $heureNow < '08:00');
+            $isWeekend = ($jourSemaine == 0 || $jourSemaine == 6);
         @endphp
 
-        @if($estFerme)
+        @if($isPause || $isFermeture || $isWeekend)
             <div class="alert-hors-service">
-                <i class="bi bi-clock-fill me-2 fs-5"></i>
-                Le service est actuellement fermé. Les prises de rendez-vous et visites sont suspendues.
+                <i class="bi bi-clock-history me-3 fs-4"></i>
+                <div>
+                    <strong>Accès Restreint :</strong> 
+                    @if($isWeekend) 
+                        Nous sommes en week-end. Personne n'est au travail.
+                    @elseif($isPause) 
+                        Pause déjeuner (12h30 - 13h30).
+                    @else 
+                        L'établissement est fermé (Fermeture à 16h00).
+                    @endif
+                    [cite: 2026-02-09]
+                </div>
+            </div>
+        @endif
+
+        {{-- Messages Flash Laravel --}}
+        @if(session('success'))
+            <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         @endif
 
         <main>
-            {{-- CORRECTION ICI : On accepte 'contenu' (vos index) ET 'content' (standard) --}}
-            @hasSection('contenu')
-                @yield('contenu')
-            @else
-                @yield('content')
-            @endif
+            @yield('contenu')
+            @yield('content')
         </main>
     </div>
 @endauth
 
 @guest
     <div class="container py-5">
-        <div class="row justify-content-center">
-            <div class="col-md-10">
-                {{-- Pareil pour le mode invité --}}
-                @hasSection('contenu')
-                    @yield('contenu')
-                @else
-                    @yield('content')
-                @endif
-            </div>
-        </div>
+        @yield('contenu')
+        @yield('content')
     </div>
 @endguest
 
@@ -244,32 +268,33 @@
 
 <script>
     $(document).ready(function() {
-        // Toggle Sidebar Mobile
+        // Horloge en temps réel
+        setInterval(function() {
+            const now = new Date();
+            const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
+                             now.getMinutes().toString().padStart(2, '0') + ":" + 
+                             now.getSeconds().toString().padStart(2, '0');
+            $('#liveClock').text(timeString);
+        }, 1000);
+
+        // Sidebar Toggle
         $('#btnToggleSidebar').on('click', function() {
             $('#sidebar').toggleClass('show');
         });
 
-        // Fermer le sidebar en cliquant à l'extérieur (Mobile)
-        $(document).on('click', function(e) {
-            if ($(window).width() <= 992) {
-                if (!$(e.target).closest('#sidebar, #btnToggleSidebar').length) {
-                    $('#sidebar').removeClass('show');
-                }
-            }
-        });
-
-        // Initialize Select2
+        // Select2 global
         $('.select2').each(function() {
             $(this).select2({
                 theme: 'bootstrap-5',
                 width: '100%',
-                placeholder: $(this).data('placeholder')
+                dropdownParent: $(this).parent()
             });
         });
 
-        // Nettoyage session au logout
-        $('#logout-form').on('submit', function() {
-            sessionStorage.clear();
+        // Tooltips Bootstrap
+        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+        var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+          return new bootstrap.Tooltip(tooltipTriggerEl)
         });
     });
 </script>
