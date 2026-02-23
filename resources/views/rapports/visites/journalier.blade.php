@@ -14,7 +14,7 @@
                         <div class="d-flex align-items-center">
                             <label class="fw-bold me-2 mb-0 text-nowrap text-dark">Rapport :</label>
                             <select id="reportType" name="type" class="form-select rounded-pill shadow-sm w-auto fw-bold text-primary">
-                                <option value="visites" {{ (isset($type) && $type == 'visite') ? 'selected' : '' }}>📋 Visites</option>
+                                <option value="visites" selected>📋 Visites</option>
                                 <option value="rendezvous">📅 Rendez-vous</option>
                             </select>
                         </div>
@@ -30,6 +30,7 @@
                     <button type="button" onclick="window.print()" class="btn btn-dark rounded-pill px-4 shadow-sm">
                         <i class="bi bi-printer me-2"></i>Imprimer
                     </button>
+                    {{-- Route d'export corrigée selon votre web.php --}}
                     <a href="{{ route('rapports.visites.export.excel', ['date' => $date ?? date('Y-m-d')]) }}" class="btn btn-outline-success rounded-pill px-4 shadow-sm ms-2">
                         <i class="bi bi-file-earmark-excel me-2"></i>Excel
                     </a>
@@ -44,7 +45,7 @@
         <div class="row mb-5 align-items-center border-bottom pb-4">
             <div class="col-8">
                 <h1 class="fw-bold text-dark mb-0 text-uppercase" style="letter-spacing: -0.5px; font-size: 1.8rem;">Registre Journalier des Visites</h1>
-                <p class="text-muted mb-0 fs-5">Journal du : <span class="text-primary fw-bold">{{ $stats['periode'] ?? 'Date inconnue' }}</span></p>
+                <p class="text-muted mb-0 fs-5">Journal du : <span class="text-primary fw-bold">{{ $stats['periode'] ?? \Carbon\Carbon::parse($date)->translatedFormat('d F Y') }}</span></p>
             </div>
             <div class="col-4 text-end">
                 <div class="bg-light d-inline-block p-3 rounded-3 mb-2 border">
@@ -98,8 +99,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if(isset($data) && count($data) > 0)
-                        @foreach($data as $visite)
+                    @forelse($data as $visite)
                         <tr>
                             <td class="text-center fw-bold text-primary">
                                 {{ $visite->created_at ? $visite->created_at->format('H:i') : '--:--' }}
@@ -114,21 +114,24 @@
                             <td class="small">{{ $visite->motif ?? 'Non spécifié' }}</td>
                             <td><span class="fw-bold text-dark">{{ optional($visite->agent)->name ?? optional($visite->user)->name ?? 'N/A' }}</span></td>
                             <td class="text-center">
-                                @if(in_array(strtolower($visite->statut ?? ''), ['terminee', 'termine', 'sorti']))
+                                @php
+                                    $st = strtolower($visite->statut ?? '');
+                                    $isSorti = in_array($st, ['terminee', 'termine', 'sorti', 'cloturé']);
+                                @endphp
+                                @if($isSorti)
                                     <span class="badge rounded-pill bg-success text-white px-3 py-2 w-100 border-0">SORTI</span>
                                 @else
                                     <span class="badge rounded-pill bg-warning text-dark px-3 py-2 w-100 border-0">PRÉSENT</span>
                                 @endif
                             </td>
                         </tr>
-                        @endforeach
-                    @else
+                    @empty
                         <tr>
                             <td colspan="6" class="text-center py-5">
                                 <p class="text-dark mt-3 fw-bold">Aucune visite enregistrée pour cette journée.</p>
                             </td>
                         </tr>
-                    @endif
+                    @endforelse
                 </tbody>
             </table>
         </div>
@@ -144,7 +147,12 @@ document.addEventListener('DOMContentLoaded', function() {
         reportType.addEventListener('change', function() {
             const selectedValue = this.value;
             const dateValue = reportDate.value;
-            let url = (selectedValue === 'rendezvous') ? "{{ route('rapports.rendezvous.journalier') }}" : "{{ route('rapports.visites.journalier') }}";
+            
+            // Correction des routes pour correspondre à web.php (utilisation de l'underscore _)
+            let url = (selectedValue === 'rendezvous') 
+                ? "{{ route('rapports.rendez_vous.journalier') }}" 
+                : "{{ route('rapports.visites.journalier') }}";
+                
             window.location.href = url + "?date=" + dateValue;
         });
     }

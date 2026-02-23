@@ -21,25 +21,26 @@ class TableauDeBordController extends Controller
             'dateSysteme'       => $now->translatedFormat('d F Y'),
             'heureSysteme'      => $now->format('H:i'),
             
-            // 1. Statistiques (Aujourd'hui + Historique total)
+            // 1. Statistiques détaillées (Compteurs des cartes)
             'stats'             => $this->getDetailedStatistics($today, $now),
             
             // 2. Graphique : Fréquentation mensuelle
             'fluxHebdomadaire'  => $this->getMonthlyWeeksStats($now),
             
-            // 3. Alertes (Retards)
+            // 3. Alertes (Retards de sortie)
             'alertesRecentes'   => $this->getVisitorsInDelay($now),
             
-            // 4. Prochains rendez-vous
+            // 4. À VENIR : Prochains rendez-vous
+            // Note : Harmonisation des statuts avec la base de données
             'prochainsRDV'      => RendezVous::with(['visiteur'])
-                                    ->whereDate('date_rendez_vous', '>=', $today)
-                                    ->whereIn('statut', ['Programmé', 'Confirmé', 'en_attente'])
+                                    ->where('date_rendez_vous', '>=', $today)
+                                    ->whereIn('statut', ['programmé', 'confirmé', 'en_attente']) 
                                     ->orderBy('date_rendez_vous', 'asc')
                                     ->orderBy('heure_debut', 'asc')
                                     ->limit(5)
                                     ->get(),
 
-            // 5. Visiteurs présents
+            // 5. PRÉSENTS : Visiteurs actuellement sur place
             'visiteursPresents' => Visite::with(['visiteur'])
                                     ->where('statut', 'en_cours')
                                     ->orderBy('heure_entree', 'desc')
@@ -48,18 +49,21 @@ class TableauDeBordController extends Controller
         ]);
     }
 
+    /**
+     * Calcule les compteurs pour les cartes du haut et le monitoring
+     */
     private function getDetailedStatistics(string $today, Carbon $now): array
     {
         return [
-            // --- STATS DU JOUR (Pour les cartes du haut) ---
+            // Stats du jour
             'visiteurs_aujourdhui' => Visite::whereDate('heure_entree', $today)->count(),
             'rdv_aujourdhui'       => RendezVous::whereDate('date_rendez_vous', $today)->count(),
             
-            // --- STATS HISTORIQUES (Pour la zone sous le graphique) ---
-            'total_global_visites' => Visite::count(), // Total depuis le début
-            'total_global_rdv'     => RendezVous::count(), // Total depuis le début
+            // Stats globales
+            'total_global_visites' => Visite::count(),
+            'total_global_rdv'     => RendezVous::count(),
             
-            // --- MONITORING ---
+            // Monitoring Temps Réel
             'visiteurs_presents'   => Visite::where('statut', 'en_cours')->count(),
             'alertes_actives'      => Visite::where('statut', 'en_cours')
                                         ->whereNotNull('heure_sortie_prevue')
@@ -68,24 +72,33 @@ class TableauDeBordController extends Controller
         ];
     }
 
+    /**
+     * Prépare les données pour le graphique (Visites groupées par semaine)
+     */
     private function getMonthlyWeeksStats(Carbon $now): array
     {
         $visitesParSemaine = Visite::whereMonth('heure_entree', $now->month)
             ->whereYear('heure_entree', $now->year)
-            ->select(DB::raw('CEIL(DAY(heure_entree) / 7) as semaine'), DB::raw('count(*) as total'))
+            ->select(
+                DB::raw('CEIL(DAY(heure_entree) / 7) as semaine'), 
+                DB::raw('count(*) as total')
+            )
             ->groupBy('semaine')
             ->pluck('total', 'semaine');
 
         $stats = [];
         for ($i = 1; $i <= 5; $i++) {
-            $stats["Semaine $i"] = $visitesParSemaine->get($i, 0);
+            $stats["Sem. $i"] = $visitesParSemaine->get($i, 0);
         }
 
-        if ($stats['Semaine 5'] === 0) unset($stats['Semaine 5']);
+        if ($stats['Sem. 5'] === 0) unset($stats['Sem. 5']);
 
         return $stats;
     }
 
+    /**
+     * Récupère les visiteurs en dépassement de temps
+     */
     private function getVisitorsInDelay(Carbon $now)
     {
         return Visite::with(['visiteur'])

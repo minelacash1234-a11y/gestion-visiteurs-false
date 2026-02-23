@@ -14,25 +14,28 @@ return new class extends Migration
         Schema::create('badges', function (Blueprint $table) {
             $table->id();
             
-            // 1. Code unique du badge (ex: BDG-001, VIS-101)
-            $table->string('code')->unique();
+            // 1. Code unique du badge (ex: BDG-001)
+            // Ajout de 'index' pour optimiser les recherches par code
+            $table->string('code')->unique()->index();
             
-            // 2. Type de badge pour filtrer (Visiteur, Prestataire, VIP, Employé)
+            // 2. Type de badge (Visiteur, Prestataire, VIP)
             $table->string('type')->default('visiteur'); 
 
             /** * 3. État du badge :
-             * - disponible : prêt à être assigné
-             * - occupe : actuellement utilisé par une visite en cours
-             * - perdu : badge déclaré égaré
-             * - defectueux : badge hors d'usage
+             * Indexé pour accélérer le filtrage des badges 'disponibles' 
+             * dans votre formulaire d'enregistrement de visite.
              */
             $table->enum('statut', ['disponible', 'occupe', 'perdu', 'defectueux'])
                   ->default('disponible')
-                  ->index(); // Indexé pour accélérer les requêtes de filtrage
+                  ->index();
 
-            // 4. Commentaire optionnel (Ex: "Rayé", "Nécessite remplacement")
+            // 4. Commentaire optionnel
             $table->text('description')->nullable();
 
+            // 5. SoftDeletes : permet de "supprimer" un badge du système 
+            // tout en gardant les traces dans la table 'visites' (intégrité référentielle)
+            $table->softDeletes();
+            
             $table->timestamps();
         });
     }

@@ -14,7 +14,7 @@ class Visite extends Model
 {
     use HasFactory;
 
-    // 1. Constantes de statut (Harmonisées)
+    // 1. Constantes de statut
     const STATUT_EN_COURS = 'en_cours';
     const STATUT_TERMINE  = 'termine'; 
     const STATUT_ANNULE   = 'annule';
@@ -51,32 +51,32 @@ class Visite extends Model
     ];
 
     /**
-     * Boot logic : Automatisation et Sécurité des données
+     * Boot logic : Automatisation et Sécurité
      */
     protected static function boot()
     {
         parent::boot();
 
         static::creating(function ($visite) {
-            // 1. Génération du Code métier unique
+            // Génération du Code métier unique
             if (empty($visite->code_visite)) {
                 $visite->code_visite = self::genererCodeUnique();
             }
             
-            // 2. Attribution auto du réceptionniste
+            // Attribution automatique du réceptionniste
             if (empty($visite->user_id) && auth()->check()) {
                 $visite->user_id = auth()->id();
             }
 
-            // 3. Heure par défaut
+            // Heure d'entrée par défaut
             $visite->heure_entree = $visite->heure_entree ?? now();
 
-            // 4. RÉSOLUTION AUTO (AGENT & SALLE)
+            // Résolution automatique Agent et Salle
             if ($visite->agent_id) {
                 $agent = \App\Models\Agent::find($visite->agent_id);
                 if ($agent) {
                     $visite->agent_visite = $visite->agent_visite ?? $agent->nom_complet;
-                    $visite->service_visite = $visite->service_visite ?? ($agent->service ?? $agent->fonction);
+                    $visite->service_visite = $visite->service_visite ?? ($agent->service->nom ?? $agent->fonction);
                     
                     if (empty($visite->salle_id)) {
                         $visite->salle_id = $agent->salle_id;
@@ -84,10 +84,10 @@ class Visite extends Model
                 }
             }
 
-            // 5. Normalisation des textes
+            // Normalisation des textes en Majuscules
             $visite->service_visite = Str::upper(trim($visite->service_visite ?? 'DIRECTION'));
             $visite->agent_visite   = Str::upper(trim($visite->agent_visite ?? 'INCONNU'));
-            $visite->motif          = Str::upper(trim($visite->motif ?? 'VISITE'));
+            $visite->motif           = Str::upper(trim($visite->motif ?? 'VISITE'));
         });
     }
 
@@ -100,15 +100,10 @@ class Visite extends Model
         return $code;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONS (Inclus la correction pour l'erreur 500)
-    |--------------------------------------------------------------------------
-    */
+    /* -------------------------------------------------------------------------- */
+    /* RELATIONS                                 */
+    /* -------------------------------------------------------------------------- */
 
-    /**
-     * Correction de l'erreur : Ajout de la relation accompagnants
-     */
     public function accompagnants(): HasMany
     {
         return $this->hasMany(Accompagnant::class, 'visite_id');
@@ -144,29 +139,65 @@ class Visite extends Model
         return $this->belongsTo(Badge::class, 'badge_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | ACCESSEURS
-    |--------------------------------------------------------------------------
-    */
+    /* -------------------------------------------------------------------------- */
+    /* ACCESSEURS                                 */
+    /* -------------------------------------------------------------------------- */
 
-    protected function dureeFormatee(): Attribute
+    /**
+     * Retourne la durée exacte HH:MM:SS
+     * Idéal pour les calculs ou affichages stricts
+     */
+    protected function dureeHms(): Attribute
     {
         return Attribute::make(
             get: function () {
-                if (!$this->heure_entree) return '--';
+                if (!$this->heure_entree) return '00:00:00';
                 
                 $debut = $this->heure_entree;
-                $fin = $this->heure_sortie ?? now();
+                $fin = ($this->statut === self::STATUT_TERMINE && $this->heure_sortie) 
+                       ? $this->heure_sortie 
+                       : now();
                 
                 $diff = $debut->diff($fin);
 
-                if ($diff->h > 0) return $diff->format('%hh %im');
-                return $diff->format('%im');
+                return sprintf('%02d:%02d:%02d', 
+                    ($diff->days * 24) + $diff->h, 
+                    $diff->i, 
+                    $diff->s
+                );
             }
         );
     }
 
+    /**
+     * Version textuelle (ex: 1h 20m 05s) - Correspond à votre demande visuelle
+     */
+    protected function dureeFormatee(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                if (!$this->heure_entree) return '0s';
+                
+                $debut = $this->heure_entree;
+                $fin = ($this->statut === self::STATUT_TERMINE && $this->heure_sortie) 
+                       ? $this->heure_sortie 
+                       : now();
+                
+                $diff = $debut->diff($fin);
+
+                $parts = [];
+                if ($diff->h > 0) $parts[] = $diff->h . 'h';
+                if ($diff->i > 0 || $diff->h > 0) $parts[] = $diff->i . 'm';
+                $parts[] = $diff->s . 's';
+
+                return implode(' ', $parts);
+            }
+        );
+    }
+
+    /**
+     * Badge de statut HTML
+     */
     protected function statusBadge(): Attribute
     {
         return Attribute::make(

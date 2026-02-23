@@ -7,8 +7,7 @@ use App\Models\{RendezVous, Visite, Visiteur, Agent, Badge};
 use App\Mail\{NotificationRendezVous, DecisionAgentNotification};
 use Illuminate\Http\Request;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\{DB, Mail, Log, Storage, URL};
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
+use Illuminate\Support\Facades\{DB, Mail, Log, URL};
 use Twilio\Rest\Client as TwilioClient;
 
 /**
@@ -73,65 +72,54 @@ class RendezVousController extends Controller
             'visiteur_id'      => 'required|exists:visiteurs,id',
             'agent_id'         => 'required|exists:agents,id',
             'objet'            => 'required|string|max:255',
-            'date_rendez_vous' => [
-                'required', 'date', 'after_or_equal:today',
-                function ($attribute, $value, $fail) {
-                    if (Carbon::parse($value)->isWeekend()) {
-                        $fail("L'établissement est fermé les samedis et dimanches.");
-                    }
-                },
-            ], 
-            'heure_debut'      => [
-                'required',
-                function ($attribute, $value, $fail) {
-                    if ($value >= '12:30' && $value < '13:30') $fail("Pas de rendez-vous entre 12h30 et 13h30.");
-                    if ($value < '08:00' || $value >= '16:00') $fail("L'agence est fermée entre 16h00 et 08h00.");
-                },
-            ],
-            'priorite' => 'required|in:Basse,Normale,Urgente,Très urgente',
+            'date_rendez_vous' => $this->getValidationRulesDate(),
+            'heure_debut'      => $this->getValidationRulesHeure(),
+            'priorite'         => 'required|in:Basse,Normale,Urgente,Très urgente',
         ]);
 
         try {
             $rdv = DB::transaction(function () use ($validated, $request) {
                 $agent = Agent::findOrFail($validated['agent_id']);
-                return RendezVous::create(array_merge($validated, [
+                
+                $rdv = RendezVous::create(array_merge($validated, [
                     'nom_hote'   => $agent->nom_complet ?? $agent->nom, 
                     'email_hote' => $agent->email,
                     'statut'     => 'en_attente',
                     'type_rdv'   => $request->type_rdv ?? 'Professionnel'
                 ]));
-            });
 
-            if ($rdv->email_hote) {
-                Mail::to($rdv->email_hote)->send(new NotificationRendezVous($rdv));
-            }
+                if ($rdv->email_hote) {
+                    Mail::to($rdv->email_hote)->send(new NotificationRendezVous($rdv));
+                }
+
+                return $rdv;
+            });
 
             return redirect()->route('rendez_vous.index')->with('success', "Demande enregistrée.");
         } catch (\Exception $e) {
-            return back()->with('error', "Erreur : " . $e->getMessage());
+            Log::error("Erreur Store RDV: " . $e->getMessage());
+            return back()->with('error', "Une erreur est survenue lors de l'enregistrement.");
         }
     }
 
     /**
-     * 4. CONFIRMATION SIMPLE
+     * 4. MISE À JOUR DU STATUT (Confirmation directe)
      */
     public function updateStatut($id, $statut)
     {
         $rdv = RendezVous::with('visiteur')->findOrFail($id);
 
-        if (in_array($rdv->statut, ['en_cours', 'termine'])) {
-            return redirect()->route('action.reussie', ['id' => $id, 'statut' => $rdv->statut]);
+        if (in_array($rdv->statut, ['confirme', 'refuse', 'reprogramme', 'en_cours', 'termine'])) {
+             return redirect()->route('action.reussie', ['id' => $id, 'statut' => $rdv->statut]);
         }
 
         DB::transaction(function () use ($rdv, $statut) {
             $rdv->update(['statut' => $statut]);
             
-            // Envoi Mail au Visiteur
             if ($rdv->visiteur && $rdv->visiteur->email) {
                 Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, $statut));
             }
 
-            // Envoi SMS si confirmé
             if ($statut === 'confirme' && $rdv->visiteur->telephone) {
                 $dateF = Carbon::parse($rdv->date_rendez_vous)->format('d/m/Y');
                 $msg = "FCPB : Votre RDV est CONFIRME pour le $dateF a {$rdv->heure_debut}.";
@@ -143,9 +131,9 @@ class RendezVousController extends Controller
     }
 
     /**
-     * 5. GESTION DU REFUS
+     * 5. GESTION DU REFUS AVEC MOTIF
      */
-    public function formularioRefus($id) 
+    public function formulaireRefus($id) 
     {
         $rdv = RendezVous::findOrFail($id);
         return view('Gestion.notifications.motif_refus', compact('rdv'));
@@ -153,21 +141,20 @@ class RendezVousController extends Controller
 
     public function validerRefus(Request $request, $id) 
     {
-        $request->validate(['motif' => 'nullable|string|max:200']);
+        $request->validate(['motif' => 'required|string|max:200']);
         $rdv = RendezVous::with('visiteur')->findOrFail($id);
         
-        $motifText = trim($request->motif) ?: 'RAS';
+        DB::transaction(function () use ($rdv, $request) {
+            $rdv->update(['statut' => 'refuse', 'notes' => $request->motif]);
 
-        $rdv->update(['statut' => 'refuse', 'notes' => $motifText]);
+            if ($rdv->visiteur && $rdv->visiteur->email) {
+                Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, 'refuse'));
+            }
 
-        // Mail au visiteur
-        if ($rdv->visiteur && $rdv->visiteur->email) {
-            Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, 'refuse'));
-        }
-
-        if ($rdv->visiteur->telephone) {
-            $this->envoyerSMS($rdv->visiteur->telephone, "FCPB : RDV refuse. Motif : " . $motifText);
-        }
+            if ($rdv->visiteur && $rdv->visiteur->telephone) {
+                $this->envoyerSMS($rdv->visiteur->telephone, "FCPB : RDV refuse. Motif : " . $request->motif);
+            }
+        });
 
         return redirect()->route('action.reussie', ['id' => $id, 'statut' => 'refuse']);
     }
@@ -184,40 +171,31 @@ class RendezVousController extends Controller
     public function validerReprogrammation(Request $request, $id) 
     {
         $request->validate([
-            'nouvelle_date' => [
-                'required', 'date', 'after_or_equal:today',
-                function ($attribute, $value, $fail) {
-                    if (Carbon::parse($value)->isWeekend()) $fail("Fermé le weekend.");
-                },
-            ],
-            'nouvelle_heure' => [
-                'required',
-                function ($attribute, $value, $fail) {
-                    if ($value >= '12:30' && $value < '13:30') $fail("Pause déjeuner (12h30-13h30).");
-                    if ($value < '08:00' || $value >= '16:00') $fail("Fermé (16h00-08h00).");
-                },
-            ],
-            'motif' => 'nullable|string'
+            'nouvelle_date'  => $this->getValidationRulesDate(),
+            'nouvelle_heure' => $this->getValidationRulesHeure(),
+            'motif'          => 'nullable|string|max:255'
         ]);
         
         $rdv = RendezVous::with('visiteur')->findOrFail($id);
-        $rdv->update([
-            'date_rendez_vous' => $request->nouvelle_date,
-            'heure_debut'      => $request->nouvelle_heure,
-            'statut'           => 'reprogramme',
-            'notes'            => $request->motif ?: 'RAS'
-        ]);
 
-        // Mail au visiteur
-        if ($rdv->visiteur && $rdv->visiteur->email) {
-            Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, 'reprogramme'));
-        }
+        DB::transaction(function () use ($rdv, $request) {
+            $rdv->update([
+                'date_rendez_vous' => $request->nouvelle_date,
+                'heure_debut'      => $request->nouvelle_heure,
+                'statut'           => 'reprogramme',
+                'notes'            => $request->motif ?: 'Reprogrammation par l\'agent'
+            ]);
 
-        if ($rdv->visiteur->telephone) {
-            $dateF = Carbon::parse($request->nouvelle_date)->format('d/m/Y');
-            $msg = "FCPB : Votre RDV est REPROGRAMME au $dateF a {$request->nouvelle_heure}.";
-            $this->envoyerSMS($rdv->visiteur->telephone, $msg);
-        }
+            if ($rdv->visiteur && $rdv->visiteur->email) {
+                Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, 'reprogramme'));
+            }
+
+            if ($rdv->visiteur && $rdv->visiteur->telephone) {
+                $dateF = Carbon::parse($request->nouvelle_date)->format('d/m/Y');
+                $msg = "FCPB : Votre RDV est REPROGRAMME au $dateF a {$request->nouvelle_heure}.";
+                $this->envoyerSMS($rdv->visiteur->telephone, $msg);
+            }
+        });
 
         return redirect()->route('action.reussie', ['id' => $id, 'statut' => 'reprogramme']);
     }
@@ -234,22 +212,29 @@ class RendezVousController extends Controller
                 $rdv = RendezVous::lockForUpdate()->findOrFail($id);
                 $badge = Badge::lockForUpdate()->findOrFail($request->badge_id);
 
-                if ($badge->statut !== 'disponible') throw new \Exception('Badge occupé.');
+                if ($badge->statut !== 'disponible') {
+                    throw new \Exception('Ce badge est déjà utilisé.');
+                }
 
-                $rdv->update(['statut' => 'en_cours', 'date_entree' => now(), 'badge_id' => $badge->id]);
+                $rdv->update([
+                    'statut' => 'en_cours', 
+                    'date_entree' => now(), 
+                    'badge_id' => $badge->id
+                ]);
+
                 $badge->update(['statut' => 'occupe']);
 
                 Visite::create([
-                    'visiteur_id' => $rdv->visiteur_id,
-                    'agent_id'    => $rdv->agent_id,
-                    'user_id'     => auth()->id(),
-                    'heure_entree'=> now(),
-                    'statut'      => 'en_cours',
-                    'badge_id'    => $badge->id,
+                    'visiteur_id'    => $rdv->visiteur_id,
+                    'agent_id'       => $rdv->agent_id,
+                    'user_id'        => auth()->id(),
+                    'heure_entree'   => now(),
+                    'statut'         => 'en_cours',
+                    'badge_id'       => $badge->id,
                     'rendez_vous_id' => $rdv->id
                 ]);
             });
-            return back()->with('success', "Visiteur entré.");
+            return back()->with('success', "Le visiteur a été enregistré.");
         } catch (\Exception $e) { 
             return back()->with('error', $e->getMessage()); 
         }
@@ -260,17 +245,22 @@ class RendezVousController extends Controller
      */
     public function checkOut($id)
     {
-        DB::transaction(function () use ($id) {
-            $rdv = RendezVous::findOrFail($id);
-            $visite = Visite::where('rendez_vous_id', $rdv->id)->where('statut', 'en_cours')->first();
-            
-            if ($visite) {
-                $visite->update(['heure_sortie' => now(), 'statut' => 'termine']);
-                Badge::where('id', $visite->badge_id)->update(['statut' => 'disponible']);
-            }
-            $rdv->update(['statut' => 'termine', 'date_sortie' => now()]);
-        });
-        return back()->with('success', "Visite terminée.");
+        try {
+            DB::transaction(function () use ($id) {
+                $rdv = RendezVous::findOrFail($id);
+                $visite = Visite::where('rendez_vous_id', $rdv->id)->where('statut', 'en_cours')->first();
+                
+                if ($visite) {
+                    $visite->update(['heure_sortie' => now(), 'statut' => 'termine']);
+                    Badge::where('id', $visite->badge_id)->update(['statut' => 'disponible']);
+                }
+                
+                $rdv->update(['statut' => 'termine', 'date_sortie' => now()]);
+            });
+            return back()->with('success', "Visite terminée.");
+        } catch (\Exception $e) {
+            return back()->with('error', "Erreur : " . $e->getMessage());
+        }
     }
 
     /**
@@ -279,19 +269,55 @@ class RendezVousController extends Controller
     public function destroy($id)
     {
         $rdv = RendezVous::findOrFail($id);
-        if ($rdv->statut === 'en_cours') return back()->with('error', "Action impossible : visite en cours.");
+        if ($rdv->statut === 'en_cours') {
+            return back()->with('error', "Une visite est actuellement en cours.");
+        }
         $rdv->delete();
-        return redirect()->route('rendez_vous.index')->with('success', "Supprimé.");
+        return redirect()->route('rendez_vous.index')->with('success', "Rendez-vous supprimé.");
     }
 
     /**
-     * 10. SMS TWILIO
+     * LOGIQUE DE VALIDATION (Contraintes 2026-02-09)
+     */
+    private function getValidationRulesDate() {
+        return [
+            'required', 'date', 'after_or_equal:today',
+            function ($attribute, $value, $fail) {
+                if (Carbon::parse($value)->isWeekend()) {
+                    $fail("L'établissement est fermé les samedis et dimanches.");
+                }
+            },
+        ];
+    }
+
+    private function getValidationRulesHeure() {
+        return [
+            'required',
+            function ($attribute, $value, $fail) {
+                if ($value >= '12:30' && $value < '13:30') {
+                    $fail("Pause déjeuner (12h30 - 13h30). Aucun RDV possible.");
+                }
+                if ($value < '08:00' || $value >= '16:00') {
+                    $fail("L'établissement est fermé (service : 08h00 - 16h00).");
+                }
+            },
+        ];
+    }
+
+    /**
+     * 10. SMS TWILIO (VERSION SÉCURISÉE)
      */
     private function envoyerSMS($telephone, $message)
     {
-        $sid = config('services.twilio.sid');
+        // Protection si le SDK Twilio n'est pas installé
+        if (!class_exists('Twilio\Rest\Client')) {
+            Log::warning("SDK Twilio non trouvé. SMS ignoré.");
+            return;
+        }
+
+        $sid   = config('services.twilio.sid');
         $token = config('services.twilio.token');
-        $from = config('services.twilio.from');
+        $from  = config('services.twilio.from');
 
         if (empty($sid) || str_contains($sid, 'ACXXXX')) return;
 

@@ -44,7 +44,6 @@
             </div>
         </div>
         <div class="col-md-3">
-            {{-- Le bouton utilise le modal_create que nous allons lier au filtrage par service --}}
             <button class="btn btn-primary w-100 h-100 rounded-4 shadow py-3 fw-bold" data-bs-toggle="modal" data-bs-target="#modalCreateRDV">
                 <i class="bi bi-plus-lg me-2"></i>Nouveau RDV
             </button>
@@ -58,7 +57,8 @@
                 <div class="col-md-4">
                     <div class="input-group border rounded-3 overflow-hidden">
                         <span class="input-group-text bg-white border-0"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" name="search" class="form-control border-0 bg-white text-dark fw-medium" placeholder="Visiteur, hôte ou objet..." value="{{ request('search') }}">
+                        {{-- Correction : Agent au lieu de hôte --}}
+                        <input type="text" name="search" class="form-control border-0 bg-white text-dark fw-medium" placeholder="Visiteur, agent ou objet..." value="{{ request('search') }}">
                     </div>
                 </div>
                 <div class="col-md-2">
@@ -86,10 +86,10 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="bg-light">
                     <tr>
-                        <th class="ps-4 py-3 text-dark small fw-black">#</th>
+                        <th class="ps-4 py-3 text-dark small fw-black">1. #</th> {{-- Numérotation commençant par 1 --}}
                         <th class="py-3 text-dark small fw-black">PLANIFICATION</th>
                         <th class="py-3 text-dark small fw-black">VISITEUR</th>
-                        <th class="py-3 text-dark small fw-black">HÔTE & OBJET</th>
+                        <th class="py-3 text-dark small fw-black">AGENT & OBJET</th> {{-- Correction label --}}
                         <th class="py-3 text-dark small fw-black">LOCALISATION</th>
                         <th class="py-3 text-dark small fw-black">STATUT</th>
                         <th class="text-end pe-4 py-3 text-dark small fw-black">ACTIONS</th>
@@ -124,6 +124,7 @@
                             </div>
                         </td>
                         <td>
+                            {{-- Agent remplace Hôte --}}
                             <div class="fw-bold text-primary mb-0">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'Agent FCPB' }}</div>
                             <div class="text-dark small text-truncate fw-medium" style="max-width: 180px;">
                                 <i class="bi bi-chat-left-text me-1 text-muted"></i>{{ $rdv->objet ?? $rdv->objet_visite }}
@@ -245,41 +246,16 @@
                                         <span class="fw-bold text-dark">{{ substr($rdv->heure_debut, 0, 5) }}</span>
                                     </div>
                                     <div class="col-12 mb-3">
+                                        <label class="text-muted small d-block">Agent responsable</label>
+                                        <span class="fw-bold text-primary">{{ $rdv->agent->nom_complet ?? 'Agent FCPB' }}</span>
+                                    </div>
+                                    <div class="col-12 mb-3">
                                         <label class="text-muted small d-block">Lieu / Destination</label>
                                         <span class="fw-bold text-danger"><i class="bi bi-geo-alt-fill me-1"></i> {{ $rdv->destination ?? $rdv->salle_bureau ?? 'Siège' }}</span>
                                     </div>
                                     <div class="col-12">
                                         <label class="text-muted small d-block">Objet de la visite</label>
                                         <div class="p-2 bg-white border rounded small fw-medium mt-1 text-dark">{{ $rdv->objet ?? $rdv->objet_visite }}</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-12">
-                            <div class="card border-0 shadow-sm rounded-3 overflow-hidden border-start border-4 {{ in_array(strtolower($rdv->statut), ['refuse', 'annule']) ? 'border-danger' : 'border-success' }}">
-                                <div class="card-header bg-white py-2">
-                                    <span class="fw-bold small text-uppercase"><i class="bi bi-shield-check me-2 text-success"></i>Avis et Traitement</span>
-                                </div>
-                                <div class="card-body">
-                                    <div class="row align-items-center">
-                                        <div class="col-md-8">
-                                            <p class="mb-1 small"><strong>Responsable :</strong> <span class="text-muted">{{ $rdv->agent->nom_complet ?? 'Système FCPB' }}</span></p>
-                                            <div class="bg-light p-3 rounded-3 border-0">
-                                                <span class="text-dark fw-medium">
-                                                    @php
-                                                        $commentaire = trim($rdv->motif_reprogrammation ?? ($rdv->motif ?? ($rdv->notes ?? ($rdv->objet ?? ''))));
-                                                    @endphp
-                                                    {{ $commentaire !== '' ? $commentaire : 'RAS' }}
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-4 text-center">
-                                            <div class="display-8 fw-bold {{ in_array(strtolower($rdv->statut), ['refuse', 'annule']) ? 'text-danger' : 'text-success' }}" style="word-break: break-word; line-height: 1.2;">
-                                                {{ strtoupper(str_replace('_', ' ', $rdv->statut)) }}
-                                            </div>
-                                            <small class="text-muted fw-bold">DÉCISION FINALE</small>
-                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -305,13 +281,14 @@
                     <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2"></i>Modifier le Rendez-vous</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <form action="{{ route('rendez_vous.update', $rdv->id) }}" method="POST">
+                <form action="{{ route('rendez_vous.update', $rdv->id) }}" method="POST" class="formEditRDV">
                     @csrf @method('PUT')
                     <div class="modal-body p-4">
-                        {{-- RAPPEL DES HORAIRES (Contraintes demandées) --}}
-                        <div class="alert alert-danger small py-2 mb-3">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i> 
-                            <strong>Horaires de Bureau :</strong> 08h00-12h30 | 13h30-16h00 (Lundi au Vendredi).
+                        {{-- Rappel des contraintes (2026-02-09) --}}
+                        <div class="alert alert-info border-0 rounded-3 small mb-3">
+                            <i class="bi bi-info-circle-fill me-2"></i>
+                            <strong>Note :</strong> Les rendez-vous ne sont pas autorisés entre <strong>12h30 et 13h30</strong>, 
+                            après <strong>16h00</strong>, ou pendant le <strong>week-end</strong>.
                         </div>
 
                         <div class="row g-3">
@@ -321,11 +298,11 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-black text-dark">Date *</label>
-                                <input type="date" name="date_rendez_vous" class="form-control rounded-3 border-secondary-subtle" value="{{ $rdv->date_rendez_vous ? \Carbon\Carbon::parse($rdv->date_rendez_vous)->format('Y-m-d') : '' }}" required>
+                                <input type="date" name="date_rendez_vous" class="form-control date-input rounded-3 border-secondary-subtle" value="{{ $rdv->date_rendez_vous ? \Carbon\Carbon::parse($rdv->date_rendez_vous)->format('Y-m-d') : '' }}" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-black text-dark">Heure *</label>
-                                <input type="time" name="heure_debut" class="form-control rounded-3 border-secondary-subtle" value="{{ substr($rdv->heure_debut, 0, 5) }}" required min="08:00" max="16:00">
+                                <input type="time" name="heure_debut" class="form-control time-input rounded-3 border-secondary-subtle" value="{{ substr($rdv->heure_debut, 0, 5) }}" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-black text-dark">Priorité</label>
@@ -349,6 +326,32 @@
         </div>
     </div>
 @endforeach
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Validation des formulaires de modification (Validation temporelle)
+    const editForms = document.querySelectorAll('.formEditRDV');
+    
+    editForms.forEach(form => {
+        form.addEventListener('submit', function(e) {
+            const dateInput = form.querySelector('.date-input').value;
+            const timeInput = form.querySelector('.time-input').value;
+            const day = new Date(dateInput).getDay(); // 0: Dim, 6: Sam
+
+            if (day === 0 || day === 6) {
+                e.preventDefault();
+                alert("❌ Impossible de prendre rendez-vous le week-end.");
+            } else if (timeInput >= "12:30" && timeInput < "13:30") {
+                e.preventDefault();
+                alert("⏳ Créneau indisponible (12h30 - 13h30).");
+            } else if (timeInput < "08:00" || timeInput >= "16:00") {
+                e.preventDefault();
+                alert("🌙 Les bureaux sont fermés avant 08h00 et après 16h00.");
+            }
+        });
+    });
+});
+</script>
 
 <style>
     .bg-primary-soft { background-color: rgba(13, 110, 253, 0.12); }

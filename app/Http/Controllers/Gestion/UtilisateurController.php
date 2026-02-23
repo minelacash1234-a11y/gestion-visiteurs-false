@@ -8,19 +8,16 @@ use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB; // Sécurité pour les transactions si besoin
+use Illuminate\Support\Str;
 
 class UtilisateurController extends Controller
 {
     /**
      * LISTE DES UTILISATEURS
-     * La numérotation commence à 1 dans la vue grâce à paginate().
      */
     public function index()
     {
         $utilisateurs = Utilisateur::orderBy('name')->paginate(10);
-        
-        // Correction confirmée du chemin de vue
         return view('utilisateurs.index', compact('utilisateurs'));
     }
 
@@ -52,19 +49,34 @@ class UtilisateurController extends Controller
             'status' => 'actif',
         ]);
 
-        // TRACABILITÉ FCPB
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'CREATE_USER',
             'table_name' => 'utilisateurs',
             'record_id'  => $utilisateur->id,
-            'new_values' => $utilisateur->only(['name', 'email', 'role']), // JSON auto
+            'new_values' => json_encode($utilisateur->only(['name', 'email', 'role', 'status'])),
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
 
         return redirect()->route('utilisateurs.index')
-            ->with('success', 'Utilisateur ' . $utilisateur->name . ' créé avec succès.');
+            ->with('success', "L'utilisateur {$utilisateur->name} a été créé.");
+    }
+
+    /**
+     * VOIR L'HISTORIQUE (Méthode qui manquait et causait l'erreur 500)
+     */
+    public function show($id)
+    {
+        $utilisateur = Utilisateur::findOrFail($id);
+        
+        // On récupère les logs liés à cet utilisateur
+        $logs = AuditLog::where('user_id', $id)
+                        ->orderBy('created_at', 'desc')
+                        ->take(50)
+                        ->get();
+
+        return view('utilisateurs.show', compact('utilisateur', 'logs'));
     }
 
     /**
@@ -99,20 +111,43 @@ class UtilisateurController extends Controller
             'status' => $request->status,
         ]);
 
-        // TRACABILITÉ FCPB
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'UPDATE_USER',
             'table_name' => 'utilisateurs',
             'record_id'  => $utilisateur->id,
-            'old_values' => $oldValues,
-            'new_values' => $utilisateur->only(['name', 'email', 'role', 'status']),
+            'old_values' => json_encode($oldValues),
+            'new_values' => json_encode($utilisateur->only(['name', 'email', 'role', 'status'])),
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
 
         return redirect()->route('utilisateurs.index')
-            ->with('success', 'Utilisateur mis à jour avec succès.');
+            ->with('success', 'Mise à jour effectuée avec succès.');
+    }
+
+    /**
+     * RÉINITIALISATION DU MOT DE PASSE (Nouvelle Action)
+     */
+    public function resetPassword($id)
+    {
+        $utilisateur = Utilisateur::findOrFail($id);
+        $nouveauMdp = "FCPB-" . Str::upper(Str::random(6)); // Génère un code type FCPB-A1B2C3
+
+        $utilisateur->update([
+            'password' => Hash::make($nouveauMdp)
+        ]);
+
+        AuditLog::create([
+            'user_id'    => Auth::id(),
+            'action'     => 'RESET_PASSWORD',
+            'table_name' => 'utilisateurs',
+            'record_id'  => $utilisateur->id,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+        ]);
+
+        return back()->with('success', "Le mot de passe de {$utilisateur->name} a été réinitialisé par : {$nouveauMdp}");
     }
 
     /**
@@ -122,18 +157,16 @@ class UtilisateurController extends Controller
     {
         $utilisateur = Utilisateur::findOrFail($id);
 
-        // Sécurité FCPB : On ne se supprime pas soi-même
         if ($utilisateur->id === Auth::id()) {
             return back()->with('error', 'Action interdite : vous ne pouvez pas supprimer votre propre compte.');
         }
 
-        // TRACABILITÉ FCPB
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'DELETE_USER',
             'table_name' => 'utilisateurs',
             'record_id'  => $utilisateur->id,
-            'old_values' => $utilisateur->only(['name', 'email']),
+            'old_values' => json_encode($utilisateur->only(['name', 'email'])),
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
         ]);
@@ -141,6 +174,6 @@ class UtilisateurController extends Controller
         $utilisateur->delete();
 
         return redirect()->route('utilisateurs.index')
-            ->with('success', 'Utilisateur supprimé de la base FCPB.');
+            ->with('success', 'Utilisateur supprimé définitivement.');
     }
 }

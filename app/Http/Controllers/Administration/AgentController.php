@@ -45,7 +45,6 @@ class AgentController extends Controller
      */
     public function store(Request $request)
     {
-        // CORRECTION : Suppression de 'role' dans la validation car enlevé du formulaire
         $validated = $request->validate([
             'nom_complet' => 'required|string|max:255',
             'email'       => 'nullable|email|unique:agents,email',
@@ -69,7 +68,7 @@ class AgentController extends Controller
                 $nextNumber = $lastAgent ? (int)Str::afterLast($lastAgent->matricule, '-') + 1 : 1;
                 $validated['matricule'] = "FCPB-$year-" . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
 
-                // Valeurs par défaut pour les champs non présents dans le formulaire
+                // Valeurs par défaut
                 $validated['role'] = 'Agent standard'; 
                 $validated['disponible'] = true;
                 $validated['email'] = $request->filled('email') ? Str::lower($request->email) : null;
@@ -93,11 +92,20 @@ class AgentController extends Controller
     }
 
     /**
+     * AJAX : Récupération des détails d'un agent pour le remplissage auto du formulaire RDV.
+     * Cette méthode répond à votre besoin de charger l'Email, le Bureau et l'Étage.
+     */
+    public function getDetails(Agent $agent)
+    {
+        // On charge la salle pour avoir le nom du bureau et l'étage
+        return response()->json($agent->load(['salle', 'service']));
+    }
+
+    /**
      * 3. Mise à jour.
      */
     public function update(Request $request, Agent $agent)
     {
-        // CORRECTION : Suppression de 'role' dans la validation
         $validated = $request->validate([
             'nom_complet' => 'required|string|max:255',
             'email'       => 'nullable|email|unique:agents,email,'.$agent->id,
@@ -123,9 +131,11 @@ class AgentController extends Controller
      */
     public function destroy(Agent $agent)
     {
-        // Vérification des relations avant suppression
         if ($agent->visites()->exists() || $agent->rendezVous()->exists()) {
-            return response()->json(['status' => 'error', 'message' => 'Impossible de supprimer : cet agent possède un historique de visites ou de rendez-vous.'], 422);
+            return response()->json([
+                'status' => 'error', 
+                'message' => 'Impossible de supprimer : cet agent possède un historique de visites ou de rendez-vous.'
+            ], 422);
         }
 
         if ($agent->photo) Storage::disk('public')->delete($agent->photo);
@@ -134,11 +144,13 @@ class AgentController extends Controller
         return response()->json(['status' => 'success', 'message' => 'L\'agent a été supprimé du répertoire.']);
     }
 
+    /**
+     * Optimisation de l'image (400x400) pour éviter les lenteurs de chargement.
+     */
     private function uploadPhoto($file) {
         $filename = 'agent_' . time() . '.' . $file->getClientOriginalExtension();
         $path = 'agents/photos/' . $filename;
         
-        // Utilisation de Intervention Image pour redimensionner
         $manager = new ImageManager(new Driver());
         $img = $manager->read($file->getRealPath())->cover(400, 400);
         

@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Service;
 use App\Models\Direction;
-use App\Models\Agent; // Ajouté pour lier les chefs de service
+use App\Models\Agent; 
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule; // Ajouté pour gérer l'exception de l'update
 
 class ServiceController extends Controller
 {
     public function index()
     {
-        // On charge aussi l'agent pour afficher le nom du chef dans la liste
         $services = Service::with(['direction.entite', 'agent'])->get();
         return view('services.index', compact('services'));
     }
@@ -19,7 +19,6 @@ class ServiceController extends Controller
     public function create()
     {
         $directions = Direction::all();
-        // On récupère tous les agents pour pouvoir les désigner comme Chef de Service
         $agents = Agent::all(); 
         return view('services.create', compact('directions', 'agents'));
     }
@@ -28,8 +27,11 @@ class ServiceController extends Controller
     {
         $data = $request->validate([
             'direction_id' => 'required|exists:directions,id',
-            'nom'          => 'required|string|max:255',
-            'agent_id'     => 'required|exists:agents,id', // Remplace les anciens champs email, tel, bureau, etage
+            // Ajout de unique:services pour éviter l'erreur SQL Duplicate Entry
+            'nom'          => 'required|string|max:255|unique:services,nom',
+            'agent_id'     => 'required|exists:agents,id', 
+        ], [
+            'nom.unique'   => 'Ce service est déjà enregistré dans le système.'
         ]);
 
         Service::create($data);
@@ -48,8 +50,16 @@ class ServiceController extends Controller
     {
         $data = $request->validate([
             'direction_id' => 'required|exists:directions,id',
-            'nom'          => 'required|string|max:255',
+            // On vérifie l'unicité mais on ignore le service actuel (indispensable pour l'update)
+            'nom'          => [
+                'required', 
+                'string', 
+                'max:255', 
+                Rule::unique('services')->ignore($service->id)
+            ],
             'agent_id'     => 'required|exists:agents,id',
+        ], [
+            'nom.unique'   => 'Ce nom de service est déjà utilisé par un autre enregistrement.'
         ]);
 
         $service->update($data);

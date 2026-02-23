@@ -21,7 +21,6 @@
                     </button>
                     
                     @if($visite->statut === 'en_cours')
-                        {{-- Correction : Appel de la route visites.terminer définie dans web.php --}}
                         <form action="{{ route('visites.terminer', $visite->id) }}" method="POST">
                             @csrf @method('PATCH')
                             <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm" onclick="return confirm('Confirmer la sortie du visiteur ?')">
@@ -81,17 +80,23 @@
                                 <div class="col-md-6 text-md-end">
                                     <label class="small text-muted fw-bold text-uppercase d-block mb-2">N° DE BADGE</label>
                                     <span class="badge bg-primary rounded-pill px-4 py-2 fs-6 shadow-sm">
-                                        <i class="bi bi-hash me-1"></i>{{ $visite->numero_badge ?? 'N/A' }}
+                                        <i class="bi bi-hash me-1"></i>{{ $visite->badge->numero ?? $visite->numero_badge ?? 'N/A' }}
                                     </span>
                                 </div>
                                 <div class="col-12"><hr class="opacity-25 my-1"></div>
+                                
+                                {{-- Affichage dynamique de l'hôte --}}
                                 <div class="col-md-6">
-                                    <label class="small text-muted fw-bold text-uppercase">Agent Rencontré</label>
+                                    <label class="small text-muted fw-bold text-uppercase">Agent / Responsable</label>
                                     <div class="d-flex align-items-center mt-2">
                                         <div class="bg-light p-2 rounded-3 me-3 text-primary shadow-sm"><i class="bi bi-person-badge fs-5"></i></div>
-                                        <p class="h6 fw-bold mb-0 text-dark">{{ $visite->agent->nom_complet ?? 'Agent inconnu' }}</p>
+                                        <div>
+                                            <p class="h6 fw-bold mb-0 text-dark">{{ $visite->agent_visite ?? ($visite->agent->nom_complet ?? 'N/A') }}</p>
+                                            <small class="text-muted">{{ $visite->service->nom ?? $visite->service_visite ?? 'Direction' }}</small>
+                                        </div>
                                     </div>
                                 </div>
+
                                 <div class="col-md-6">
                                     <label class="small text-muted fw-bold text-uppercase">Bureau / Salle</label>
                                     <div class="d-flex align-items-center mt-2">
@@ -112,7 +117,6 @@
                         </div>
                     </div>
 
-                    {{-- NOUVEAU : Bloc Délégation (Accompagnants) --}}
                     @if($visite->accompagnants && $visite->accompagnants->count() > 0)
                     <div class="card border-0 shadow-sm rounded-4">
                         <div class="card-header bg-white border-0 py-3">
@@ -135,13 +139,14 @@
                                         <tr>
                                             <td class="ps-4 fw-bold text-dark">{{ $accompagnant->nom_complet }}</td>
                                             <td>
-                                                <span class="badge bg-light text-dark border small">{{ $accompagnant->type_piece }}</span>
-                                                <small class="ms-1 text-muted">{{ $accompagnant->numero_piece ?? 'N/A' }}</small>
+                                                {{-- CORRECTION N/A : Affichage forcé du type et numéro --}}
+                                                <span class="badge bg-light text-dark border small">{{ $accompagnant->type_piece ?? 'CNIB' }}</span>
+                                                <small class="ms-1 text-muted">{{ $accompagnant->numero_piece ?? 'Non renseigné' }}</small>
                                             </td>
                                             <td class="text-end pe-4">
                                                 @if($accompagnant->photo_cnib)
                                                     <a href="{{ asset('storage/' . $accompagnant->photo_cnib) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                                                        <i class="bi bi-image me-1"></i> CNIB
+                                                        <i class="bi bi-image me-1"></i> Voir CNIB
                                                     </a>
                                                 @else
                                                     <span class="text-muted small">Aucun justificatif</span>
@@ -155,7 +160,6 @@
                         </div>
                     </div>
                     @endif
-
                 </div>
             </div>
         </div>
@@ -188,7 +192,7 @@
             </div>
 
             <div class="v-info-box">
-                <div class="v-info-row"><span>HÔTE:</span> <strong>{{ $visite->agent->nom_complet ?? 'N/A' }}</strong></div>
+                <div class="v-info-row"><span>HÔTE:</span> <strong>{{ $visite->agent_visite ?? ($visite->agent->nom_complet ?? 'N/A') }}</strong></div>
                 <div class="v-info-row"><span>BUREAU:</span> <strong>{{ $visite->salle->nom ?? 'N/A' }}</strong></div>
             </div>
         </div>
@@ -196,7 +200,7 @@
         <div class="badge-v-footer">
             <div class="v-footer-content">
                 <div class="v-footer-text">
-                    <span class="v-badge-num">BADGE N° {{ $visite->numero_badge ?? 'N/A' }}</span>
+                    <span class="v-badge-num">BADGE N° {{ $visite->badge->numero ?? $visite->numero_badge ?? 'N/A' }}</span>
                     <span class="v-date">{{ date('d/m/Y H:i') }}</span>
                 </div>
                 <div class="v-qr-wrapper">
@@ -210,92 +214,45 @@
 </div>
 
 <style>
-    /* --- Styles Interface Écran --- */
+    /* Pulse effect for status */
     .pulse-dot { animation: pulse-green 2s infinite; font-size: 0.6rem; vertical-align: middle; color: #198754; }
     @keyframes pulse-green { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+    
     .bg-success-subtle { background-color: #d1e7dd !important; color: #0f5132 !important; }
     .bg-danger-subtle { background-color: #f8d7da !important; color: #842029 !important; }
-
-    /* --- Styles Impression / Badge --- */
+    
     #badge-fcpb-reel { display: none; }
 
     @media print {
-        @page { size: portrait; margin: 0; }
+        @page { size: 54mm 86mm; margin: 0; }
         body * { visibility: hidden; }
         #badge-fcpb-reel, #badge-fcpb-reel * { visibility: visible; }
         #badge-fcpb-reel {
             display: block !important;
-            position: absolute; left: 50%; top: 10mm;
-            transform: translateX(-50%);
+            position: absolute; left: 0; top: 0;
             width: 54mm; height: 86mm;
             background: white;
-            border: 1px solid #248a3d;
-            border-radius: 8px;
-            overflow: hidden;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
         }
     }
 
-    .badge-v-container { display: flex; flex-direction: column; height: 100%; font-family: 'Segoe UI', sans-serif; }
-    
-    .badge-v-header { 
-        background-color: #248a3d !important; height: 20%; 
-        display: flex; flex-direction: column; align-items: center; justify-content: center; 
-        color: white; position: relative; 
-    }
-    .cordon-hole { width: 10mm; height: 3mm; background: white; border-radius: 5px; position: absolute; top: 2mm; opacity: 0.2; }
-    .v-logo { width: 28px; margin-top: 4px; }
-    .v-brand { font-size: 10px; font-weight: bold; letter-spacing: 1px; }
-
-    .badge-v-body { flex: 1; padding: 8px; text-align: center; display: flex; flex-direction: column; justify-content: space-around; }
-    .v-pass-title { color: #248a3d; font-weight: 900; font-size: 12px; border-bottom: 2px solid #248a3d; display: inline-block; padding-bottom: 2px; margin-bottom: 5px;}
-    
-    .v-photo-wrapper { margin: 0 auto; }
-    .v-photo-img { width: 65px; height: 65px; border-radius: 6px; border: 1.5px solid #248a3d; object-fit: cover; }
-    .v-photo-placeholder { width: 65px; height: 65px; border-radius: 6px; background: #f0f0f0; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 10px; border: 1px dashed #ccc; }
-
-    .v-lastname { font-size: 11px; font-weight: 900; color: #000; margin-top: 4px; line-height: 1; }
-    .v-firstname { font-size: 9px; color: #555; }
-
-    .v-info-box { text-align: left; background: #f8f9fa; padding: 6px; border-radius: 4px; font-size: 8px; border: 1px solid #eee; margin-top: 5px; }
-    .v-info-row { display: flex; justify-content: space-between; margin-bottom: 2px; border-bottom: 0.5px solid #eee; }
-
-    .badge-v-footer { 
-        height: 18%; 
-        background: #f4f4f4 !important; 
-        border-top: 1px solid #ddd;
-        padding: 5px 10px;
-    }
-
-    .v-footer-content {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        height: 100%;
-        width: 100%;
-    }
-
-    .v-footer-text { 
-        display: flex; 
-        flex-direction: column; 
-        justify-content: center;
-        text-align: left;
-    }
-
-    .v-badge-num { font-size: 8px; font-weight: 800; color: #248a3d !important; display: block; }
-    .v-date { font-size: 7px; color: #666; font-weight: 500; }
-
-    .v-qr-wrapper {
-        background: white;
-        padding: 3px;
-        border-radius: 3px;
-        border: 1px solid #ccc;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .v-qr-img { width: 32px; height: 32px; }
+    /* Badge Design Styles */
+    .badge-v-container { display: flex; flex-direction: column; height: 100%; font-family: 'Segoe UI', Arial, sans-serif; border: 1px solid #ddd; }
+    .badge-v-header { background-color: #248a3d !important; height: 20%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; }
+    .v-logo { width: 25px; }
+    .v-brand { font-size: 10px; font-weight: bold; }
+    .badge-v-body { flex: 1; padding: 10px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; }
+    .v-pass-title { color: #248a3d; font-weight: 800; font-size: 11px; margin-bottom: 5px; }
+    .v-photo-img { width: 60px; height: 60px; border-radius: 5px; border: 1px solid #248a3d; object-fit: cover; }
+    .v-lastname { font-size: 12px; font-weight: bold; color: #000; margin-top: 5px; }
+    .v-firstname { font-size: 10px; color: #333; }
+    .v-info-box { text-align: left; background: #f8f9fa; padding: 5px; border-radius: 4px; font-size: 7.5px; border: 0.5px solid #ddd; }
+    .v-info-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+    .badge-v-footer { height: 18%; background: #eee !important; padding: 5px; border-top: 1px solid #ccc; }
+    .v-footer-content { display: flex; align-items: center; justify-content: space-between; height: 100%; }
+    .v-badge-num { font-size: 9px; font-weight: bold; color: #248a3d; }
+    .v-date { font-size: 7px; color: #666; }
+    .v-qr-img { width: 30px; height: 30px; }
 </style>
 @endsection

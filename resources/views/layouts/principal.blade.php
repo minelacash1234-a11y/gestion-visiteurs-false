@@ -79,7 +79,6 @@
         .avatar-circle { background-color: var(--fcpb-green-dark); color: white; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: bold; border: 2px solid white; overflow: hidden; }
         .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
 
-        /* Style Alerte Fermeture */
         .alert-hors-service {
             background: #fff3cd; color: #856404; border: 1px solid #ffeeba;
             border-radius: 12px; padding: 15px 20px; margin-bottom: 25px;
@@ -191,7 +190,6 @@
             </div>
             
             <div class="d-flex align-items-center">
-                {{-- Date et Heure en direct --}}
                 <div class="me-4 d-none d-md-block text-end">
                     <div class="fw-bold small">{{ now()->translatedFormat('d F Y') }}</div>
                     <div class="text-muted small" id="liveClock">{{ now()->format('H:i:s') }}</div>
@@ -213,10 +211,9 @@
             </div>
         </header>
 
-        {{-- Logique de fermeture (Contraintes métier) --}}
         @php
             $heureNow = now()->format('H:i');
-            $jourSemaine = now()->dayOfWeek; // 0=Dim, 6=Sam
+            $jourSemaine = now()->dayOfWeek; 
             $isPause = ($heureNow >= '12:30' && $heureNow <= '13:30');
             $isFermeture = ($heureNow >= '16:00' || $heureNow < '08:00');
             $isWeekend = ($jourSemaine == 0 || $jourSemaine == 6);
@@ -227,19 +224,14 @@
                 <i class="bi bi-clock-history me-3 fs-4"></i>
                 <div>
                     <strong>Accès Restreint :</strong> 
-                    @if($isWeekend) 
-                        Nous sommes en week-end. Personne n'est au travail.
-                    @elseif($isPause) 
-                        Pause déjeuner (12h30 - 13h30).
-                    @else 
-                        L'établissement est fermé (Fermeture à 16h00).
+                    @if($isWeekend) Nous sommes en week-end. Personne n'est au travail.
+                    @elseif($isPause) Pause déjeuner (12h30 - 13h30).
+                    @else L'établissement est fermé (Fermeture à 16h00).
                     @endif
-                    [cite: 2026-02-09]
                 </div>
             </div>
         @endif
 
-        {{-- Messages Flash Laravel --}}
         @if(session('success'))
             <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4" role="alert">
                 <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
@@ -268,7 +260,6 @@
 
 <script>
     $(document).ready(function() {
-        // Horloge en temps réel
         setInterval(function() {
             const now = new Date();
             const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
@@ -277,21 +268,27 @@
             $('#liveClock').text(timeString);
         }, 1000);
 
-        // Sidebar Toggle
         $('#btnToggleSidebar').on('click', function() {
             $('#sidebar').toggleClass('show');
         });
 
-        // Select2 global
+        // MODIFICATION ICI : Recherche désactivée par défaut (minimumInputLength)
         $('.select2').each(function() {
             $(this).select2({
                 theme: 'bootstrap-5',
                 width: '100%',
-                dropdownParent: $(this).parent()
+                placeholder: "Rechercher un nom...",
+                allowClear: true,
+                minimumInputLength: 1, // La liste ne s'affiche qu'après la saisie d'un caractère
+                dropdownParent: $(this).parent(),
+                language: {
+                    inputTooShort: function() {
+                        return "Veuillez saisir au moins un caractère pour voir les noms";
+                    }
+                }
             });
         });
 
-        // Tooltips Bootstrap
         var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
         var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
           return new bootstrap.Tooltip(tooltipTriggerEl)

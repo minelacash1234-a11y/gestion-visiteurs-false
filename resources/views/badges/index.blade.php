@@ -16,9 +16,12 @@
                 <input type="text" id="searchInput" class="form-control border-0 py-2 shadow-none" placeholder="Rechercher un code badge (ex: B-101)...">
             </div>
         </div>
-        <div class="col-md-3 text-end">
-            <button type="button" class="btn btn-success shadow-sm rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#modalAddBadge">
-                <i class="bi bi-plus-lg me-2"></i>Nouveau Badge
+        <div class="col-md-3 text-end d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-outline-danger shadow-sm rounded-pill px-3 fw-bold" data-bs-toggle="modal" data-bs-target="#modalPerteBadge">
+                <i class="bi bi-shield-x me-1"></i> Perte
+            </button>
+            <button type="button" class="btn btn-success shadow-sm rounded-pill px-3 fw-bold" data-bs-toggle="modal" data-bs-target="#modalAddBadge">
+                <i class="bi bi-plus-lg me-1"></i> Nouveau
             </button>
         </div>
     </div>
@@ -46,15 +49,15 @@
     </div>
 
     {{-- 3️⃣ Table des badges --}}
-    <div class="card border-0 shadow-sm rounded-4">
-        <div class="table-responsive">
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive" style="overflow: visible !important;">
             <table class="table table-hover align-middle mb-0" id="badgeTable">
                 <thead class="bg-light">
                     <tr>
                         <th class="ps-4 border-0 text-uppercase small fw-bold">Code</th>
                         <th class="border-0 text-uppercase small fw-bold">Type</th>
                         <th class="border-0 text-uppercase small fw-bold text-center">Statut</th>
-                        <th class="border-0 text-uppercase small fw-bold">Dernière Activité</th>
+                        <th class="border-0 text-uppercase small fw-bold text-center">Dernière Activité</th>
                         <th class="border-0 text-uppercase small fw-bold text-end pe-4">Actions</th>
                     </tr>
                 </thead>
@@ -62,55 +65,75 @@
                     @forelse($badges as $badge)
                     <tr class="badge-row">
                         <td class="ps-4">
-                            <span class="fw-bold text-primary badge-code">{{ $badge->code }}</span>
+                            <span class="fw-bold text-primary badge-code">{{ $badge->code_badge }}</span>
                         </td>
                         <td>
-                            <span class="text-muted small">{{ ucfirst($badge->type) }}</span>
+                            <span class="badge bg-secondary-subtle text-secondary border-0 px-2 small">{{ ucfirst($badge->type) }}</span>
                         </td>
                         <td class="text-center">
                             @php
-                                $statusStyle = match($badge->statut) {
+                                $statusStyle = match(strtolower($badge->statut)) {
                                     'disponible' => ['success', 'DISPONIBLE'],
-                                    'occupe' => ['info', 'OCCUPÉ'],
-                                    'perdu' => ['danger', 'PERDU'],
-                                    default => ['secondary', strtoupper($badge->statut)],
+                                    'occupe'     => ['info', 'OCCUPÉ'],
+                                    'perdu'      => ['danger', 'PERDU'],
+                                    'defectueux' => ['warning', 'DÉFECTUEUX'],
+                                    default      => ['secondary', strtoupper($badge->statut)],
                                 };
                             @endphp
-                            <span class="badge bg-{{ $statusStyle[0] }}-subtle text-{{ $statusStyle[0] }} border border-{{ $statusStyle[0] }} px-3 rounded-pill">
+                            <span class="badge bg-{{ $statusStyle[0] }}-subtle text-{{ $statusStyle[0] }} border border-{{ $statusStyle[0] }} px-3 rounded-pill" style="font-size: 0.75rem;">
                                 {{ $statusStyle[1] }}
                             </span>
                         </td>
-                        <td>
-                            <span class="text-muted small">{{ $badge->updated_at->format('d/m/Y') }}</span>
+                        <td class="text-center">
+                            <span class="text-muted small">{{ $badge->updated_at->format('d/m/Y H:i') }}</span>
                         </td>
                         <td class="text-end pe-4">
                             <div class="dropdown">
-                                <button class="btn btn-link text-muted p-0 shadow-none" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport">
+                                <button class="btn btn-link text-muted p-0 shadow-none" type="button" data-bs-toggle="dropdown">
                                     <i class="bi bi-three-dots-vertical fs-5"></i>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 animate-slide-in">
-                                    <li><h6 class="dropdown-header small fw-bold text-uppercase">Changer Statut</h6></li>
+                                    <li><h6 class="dropdown-header small fw-bold text-uppercase">Changer le statut</h6></li>
+                                    
+                                    {{-- OPTION 1 : Remettre en service (Si pas déjà disponible) --}}
+                                    @if($badge->statut !== 'disponible')
                                     <li>
                                         <form action="{{ route('badges.updateStatut', $badge->id) }}" method="POST">
                                             @csrf @method('PATCH')
                                             <input type="hidden" name="statut" value="disponible">
-                                            <button type="submit" class="dropdown-item d-flex align-items-center {{ $badge->statut == 'disponible' ? 'disabled' : '' }}">
-                                                <i class="bi bi-check2-square text-success me-2"></i> Marquer Disponible
+                                            <button type="submit" class="dropdown-item d-flex align-items-center">
+                                                <i class="bi bi-check2-circle text-success me-2"></i> Remettre en service
                                             </button>
                                         </form>
                                     </li>
+                                    @endif
+
+                                    {{-- OPTION 2 : Marquer Défectueux (Si disponible) --}}
+                                    @if($badge->statut === 'disponible')
                                     <li>
                                         <form action="{{ route('badges.updateStatut', $badge->id) }}" method="POST">
                                             @csrf @method('PATCH')
-                                            <input type="hidden" name="statut" value="perdu">
-                                            <button type="submit" class="dropdown-item d-flex align-items-center {{ $badge->statut == 'perdu' ? 'disabled' : '' }}">
-                                                <i class="bi bi-flag text-danger me-2"></i> Déclarer Perdu
+                                            <input type="hidden" name="statut" value="defectueux">
+                                            <button type="submit" class="dropdown-item d-flex align-items-center">
+                                                <i class="bi bi-tools text-warning me-2"></i> Marquer Défectueux
                                             </button>
                                         </form>
                                     </li>
-                                    <li><hr class="dropdown-divider opacity-50"></li>
+                                    {{-- OPTION 3 : Déclarer Perdu (Via Modale) --}}
                                     <li>
-                                        <form action="{{ route('badges.destroy', $badge->id) }}" method="POST" onsubmit="return confirm('Supprimer ce badge du stock ?')">
+                                        <button type="button" class="dropdown-item d-flex align-items-center text-danger" 
+                                                data-bs-toggle="modal" data-bs-target="#modalPerteBadge"
+                                                onclick="document.getElementById('perte_badge_id').value = '{{ $badge->id }}'">
+                                            <i class="bi bi-shield-x me-2"></i> Déclarer Perdu
+                                        </button>
+                                    </li>
+                                    @endif
+
+                                    <li><hr class="dropdown-divider opacity-50"></li>
+                                    
+                                    {{-- OPTION 4 : Supprimer --}}
+                                    <li>
+                                        <form action="{{ route('badges.destroy', $badge->id) }}" method="POST" onsubmit="return confirm('Retirer ce badge du stock définitivement ?')">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="dropdown-item text-danger d-flex align-items-center {{ $badge->statut === 'occupe' ? 'disabled' : '' }}">
                                                 <i class="bi bi-trash3 me-2"></i> Supprimer du stock
@@ -122,8 +145,10 @@
                         </td>
                     </tr>
                     @empty
-                    <tr id="emptyRow">
-                        <td colspan="5" class="text-center py-5 text-muted">Aucun badge dans le stock.</td>
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-muted">
+                            <i class="bi bi-inbox fs-2 d-block mb-2"></i> Aucun badge trouvé.
+                        </td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -132,103 +157,59 @@
     </div>
 </div>
 
-{{-- MODAL D'AJOUT --}}
+{{-- Inclusion des Modales --}}
+@include('badges.partials.modal_perte')
+
 <div class="modal fade" id="modalAddBadge" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <form action="{{ route('badges.store') }}" method="POST" class="modal-content border-0 shadow-lg rounded-4">
             @csrf
-            <div class="modal-header border-0 bg-light rounded-top-4">
+            <div class="modal-header border-0 bg-light p-4">
                 <h5 class="modal-title fw-bold">✨ Nouveau Badge</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Identifiant / Code</label>
-                    <input type="text" name="code" class="form-control shadow-none" placeholder="Ex: B-101" required>
+                    <label class="form-label small fw-bold text-uppercase">Code du Badge *</label>
+                    <input type="text" name="code_badge" class="form-control rounded-3 border-secondary-subtle py-2" placeholder="Ex: B-101" required>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Catégorie</label>
-                    <select name="type" class="form-select shadow-none">
+                    <label class="form-label small fw-bold text-uppercase">Catégorie</label>
+                    <select name="type" class="form-select rounded-3 border-secondary-subtle py-2">
                         <option value="visiteur">Visiteur Standard</option>
                         <option value="prestataire">Prestataire</option>
-                        <option value="vip">VIP</option>
+                        <option value="vip">VIP / Direction</option>
                     </select>
                 </div>
                 <div class="mb-1">
-                    <label class="form-label small fw-bold text-muted">Note interne (optionnel)</label>
-                    <textarea name="description" class="form-control shadow-none" rows="2"></textarea>
+                    <label class="form-label small fw-bold text-uppercase text-muted">Note (optionnel)</label>
+                    <textarea name="description" class="form-control rounded-3 border-secondary-subtle" rows="2"></textarea>
                 </div>
             </div>
-            <div class="modal-footer border-0">
-                <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Fermer</button>
-                <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm">Valider l'entrée</button>
+            <div class="modal-footer border-0 p-4">
+                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
+                <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm fw-bold">Enregistrer</button>
             </div>
         </form>
     </div>
 </div>
 
 <style>
-    /* Correction du débordement pour les dropdowns dans une table-responsive */
     .table-responsive { overflow: visible !important; }
-
-    /* Animation d'apparition du menu */
-    .animate-slide-in {
-        animation: slideIn 0.2s ease-out forwards;
-    }
-
-    @keyframes slideIn {
-        from { opacity: 0; transform: translateY(10px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-
-    .dropdown-menu {
-        border-radius: 12px;
-        padding: 8px;
-        min-width: 210px;
-        z-index: 1060;
-    }
-
-    .dropdown-item {
-        border-radius: 8px;
-        padding: 8px 12px;
-        font-size: 0.85rem;
-        font-weight: 500;
-        transition: all 0.2s;
-    }
-
-    .dropdown-item:hover:not(.disabled) {
-        background-color: #f8f9fa;
-        color: #0d6efd;
-    }
-
-    .table thead th { font-size: 0.7rem; letter-spacing: 0.05em; color: #6c757d; border-bottom: none; }
-    .bg-success-subtle { background-color: #d1e7dd !important; }
-    .bg-info-subtle { background-color: #cff4fc !important; }
-    .bg-danger-subtle { background-color: #f8d7da !important; }
+    .animate-slide-in { animation: slideIn 0.2s ease-out forwards; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .dropdown-menu { border-radius: 12px; padding: 8px; min-width: 210px; z-index: 1060; }
+    .dropdown-item { border-radius: 8px; padding: 8px 12px; font-size: 0.85rem; font-weight: 500; }
 </style>
 
 <script>
-    // Système de recherche instantanée
     document.getElementById('searchInput').addEventListener('keyup', function() {
         let searchTerm = this.value.toLowerCase();
         let rows = document.querySelectorAll('.badge-row');
-        let hasResults = false;
-
         rows.forEach(row => {
-            let badgeCode = row.querySelector('.badge-code').textContent.toLowerCase();
-            if (badgeCode.includes(searchTerm)) {
-                row.style.display = "";
-                hasResults = true;
-            } else {
-                row.style.display = "none";
-            }
+            let code = row.querySelector('.badge-code').textContent.toLowerCase();
+            row.style.display = code.includes(searchTerm) ? "" : "none";
         });
-
-        // Gestion du message "Aucun résultat"
-        let emptyMsg = document.getElementById('emptyRow');
-        if (emptyMsg) {
-            emptyMsg.style.display = hasResults ? "none" : "";
-        }
     });
 </script>
 @endsection

@@ -3,9 +3,9 @@
 @section('title', 'Enregistrer une Visite')
 
 @push('styles')
-{{-- Assets Select2 --}}
-<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+{{-- Assets Select2 Locaux --}}
+<link rel="stylesheet" href="{{ asset('css/select2.min.css') }}" />
+<link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}" />
 <style>
     :root { 
         --fcpb-primary: #0d6efd; 
@@ -82,12 +82,22 @@
         </a>
     </div>
 
-    {{-- ALERTES HORAIRES [cite: 2026-02-09] --}}
+    {{-- GESTION DES HORAIRES [2026-02-09] --}}
     @php
         $heureActuelle = now()->format('H:i');
         $estPause = ($heureActuelle >= '12:30' && $heureActuelle <= '13:30');
         $estFerme = ($heureActuelle >= '16:00' || $heureActuelle < '08:00' || now()->isWeekend());
     @endphp
+
+    @if ($errors->any())
+        <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-3">
+            <ul class="mb-0">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     @if($estPause || $estFerme)
         <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4">
@@ -131,7 +141,7 @@
             </div>
         </div>
 
-        {{-- 3. DESTINATION --}}
+        {{-- 3. DESTINATION & BADGE --}}
         <div class="card border-0 shadow-sm rounded-4 card-step">
             <div class="card-body p-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -148,7 +158,6 @@
                 </div>
                 
                 <div class="row g-4">
-                    {{-- BLOC AGENT --}}
                     <div class="col-md-6" id="bloc_agent">
                         <label class="small fw-bold text-muted mb-1">Agent à rencontrer *</label>
                         <select name="agent_id" id="agent_select" class="form-select select2-search">
@@ -161,7 +170,6 @@
                         </select>
                     </div>
 
-                    {{-- BLOC SERVICE (Caché par défaut) --}}
                     <div class="col-md-6 d-none" id="bloc_service">
                         <div class="row g-2">
                             <div class="col-md-6">
@@ -201,16 +209,16 @@
 
                     <div class="col-md-6">
                         <label class="small fw-bold text-muted mb-1">Motif de la visite *</label>
-                        <textarea name="motif" rows="2" class="form-control motif-area" placeholder="Ex: Entretien professionnel..." required></textarea>
+                        <textarea name="motif" rows="2" class="form-control motif-area" placeholder="Ex: Entretien professionnel..." required>{{ old('motif') }}</textarea>
                     </div>
 
                     <div class="col-md-6">
                         <div class="p-3 rounded-4 bg-primary bg-opacity-10 border border-primary border-opacity-25">
                             <label class="small fw-bold text-primary mb-1">Badge assigné *</label>
-                            <select name="numero_badge" id="badge_select" class="form-select border-0 bg-white py-2 text-primary fw-bold" required>
+                            <select name="badge_id" id="badge_select" class="form-select border-0 bg-white py-2 text-primary fw-bold" required>
                                 <option value="">-- Sélectionner le numéro --</option>
                                 @foreach($badgesDisponibles as $badge)
-                                    <option value="{{ $badge->code }}">{{ $badge->code }}</option>
+                                    <option value="{{ $badge->id }}">{{ $badge->code_badge }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -228,7 +236,7 @@
     </form>
 </div>
 
-{{-- Template pour l'ajout dynamique --}}
+{{-- TEMPLATE CORRIGÉ : L'indexation est cruciale pour éviter le N/A --}}
 <template id="template-accompagnant">
     <div class="accompagnant-item animated fadeIn">
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -249,7 +257,7 @@
                 <select name="accompagnants[{idx}][type_piece]" class="form-select form-select-sm">
                     <option value="CNIB">CNIB</option>
                     <option value="PASSEPORT">PASSEPORT</option>
-                    <option value="CARTE_PRO">CARTE MILITAIRE</option>
+                    <option value="CARTE_PRO">CARTE PROFESSIONNELLE</option>
                     <option value="AUTRES">AUTRES</option>
                 </select>
             </div>
@@ -264,12 +272,12 @@
         </div>
     </div>
 </template>
-
 @endsection
 
 @push('scripts')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+{{-- Scripts Locaux --}}
+<script src="{{ asset('js/jquery.min.js') }}"></script>
+<script src="{{ asset('js/select2.min.js') }}"></script>
 <script>
     $(document).ready(function() {
         let accCount = 0;
@@ -299,13 +307,18 @@
             minimumInputLength: 2
         });
 
-        // --- 2. GESTION ACCOMPAGNANTS (Numérotation 1 [cite: 2026-01-31]) ---
+        // --- 2. GESTION ACCOMPAGNANTS (Correction numérotation et index) ---
         $('#add-accompagnant').click(function() {
-            accCount++;
             let template = $('#template-accompagnant').html();
-            let html = template.replace(/{idx}/g, accCount);
+            // On utilise le nombre total d'items actuels comme index technique {idx}
+            let technicalIndex = $('.accompagnant-item').length; 
+            
+            let html = template.replace(/{idx}/g, technicalIndex);
             let $node = $(html);
-            $node.find('.member-index').text(accCount);
+            
+            // Affichage visuel partant de 1
+            $node.find('.member-index').text(technicalIndex + 1);
+            
             $('#accompagnants-container').append($node);
         });
 
@@ -315,33 +328,33 @@
         });
 
         function renumberMembers() {
-            let i = 0;
-            $('.accompagnant-item').each(function() {
-                i++;
-                $(this).find('.member-index').text(i);
+            $('.accompagnant-item').each(function(index) {
+                // Mise à jour de la numérotation visuelle (1, 2, 3...)
+                $(this).find('.member-index').text(index + 1);
+                
+                // Mise à jour des index name pour PHP (0, 1, 2...)
+                // On cible tous les inputs/selects pour s'assurer que les données se suivent
+                $(this).find('input, select').each(function() {
+                    let name = $(this).attr('name');
+                    if(name) {
+                        let newName = name.replace(/accompagnants\[\d+\]/, 'accompagnants[' + index + ']');
+                        $(this).attr('name', newName);
+                    }
+                });
             });
-            accCount = i;
         }
 
-        // --- 3. BASCULEMENT AGENT / SERVICE (RÉINITIALISATION TOTALE) ---
+        // --- 3. BASCULEMENT AGENT / SERVICE ---
         $('input[name="type_destination"]').change(function() {
             const type = this.value;
-            
-            // On cache tout d'abord
             $('#bloc_agent, #bloc_service').addClass('d-none');
-            
-            // Réinitialisation des champs communs
             $('#salle_select').val('').trigger('change');
-            $('#salle_status_msg').html('');
 
             if (type === 'agent') {
                 $('#bloc_agent').removeClass('d-none');
-                // On vide le service sélectionné précédemment
                 $('#service_select').val(null).trigger('change');
-                $('#chef_service_display').val('Non défini');
             } else {
                 $('#bloc_service').removeClass('d-none');
-                // On vide l'agent sélectionné précédemment
                 $('#agent_select').val(null).trigger('change');
             }
         });
@@ -349,14 +362,9 @@
         // --- 4. AUTO-COMPLÉTION SALLE ---
         $('#agent_select, #service_select').on('change', function() {
             let selected = $(this).find(':selected');
-            
-            // Si c'est un service, on affiche le responsable
             if(this.id === 'service_select') {
-                let chef = selected.data('chef') || 'Non défini';
-                $('#chef_service_display').val(chef);
+                $('#chef_service_display').val(selected.data('chef') || 'Non défini');
             }
-
-            // Sélection automatique de la salle associée
             let salleId = selected.data('salle');
             if (salleId) {
                 $('#salle_select').val(salleId).trigger('change').addClass('highlight-input');
@@ -377,7 +385,9 @@
                 $('#btnSubmit').prop('disabled', true);
             } else {
                 $('#salle_status_msg').html(`<span class="text-success">✅ Localisation : ${etage} (${dispo} places libres)</span>`);
-                @if(!$estPause && !$estFerme) $('#btnSubmit').prop('disabled', false); @endif
+                @if(!$estPause && !$estFerme) 
+                    $('#btnSubmit').prop('disabled', false);
+                @endif
             }
         });
     });

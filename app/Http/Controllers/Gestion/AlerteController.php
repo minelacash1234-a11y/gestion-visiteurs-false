@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Carbon\Carbon;
 use Exception;
 
 class AlerteController extends Controller
@@ -25,30 +26,43 @@ class AlerteController extends Controller
 
     /**
      * 2. Affiche la liste des alertes avec statistiques
+     * Note : La numérotation commence à 1 dans la vue via $loop->iteration
      */
     public function index()
     {
-        // On récupère les alertes paginées (commence à 1 selon vos préférences)
         $alertes = Alerte::with(['salle'])
             ->orderBy('created_at', 'desc')
             ->paginate(15);
 
-        // Statistiques basées sur la colonne 'est_resolue'
         $stats = [
             'critiques' => Alerte::where('priorite', 'haute')->where('est_resolue', false)->count(),
             'warning'   => Alerte::where('priorite', 'normale')->where('est_resolue', false)->count(),
-            'resolues'  => Alerte::where('est_resolue', true)->whereDate('updated_at', now())->count(),
+            'resolues'  => Alerte::where('est_resolue', true)->whereDate('updated_at', Carbon::today())->count(),
         ];
 
         return view('Gestion.alertes.index', compact('alertes', 'stats'));
     }
 
     /**
-     * 3. Traite la diffusion (Traduction des erreurs incluse)
+     * 3. Traite la diffusion (Respect strict des horaires de travail [2026-02-09])
      */
     public function envoyerNotification(Request $request)
     {
-        // CORRECTION : Ajout des messages personnalisés pour éviter "validation.min.string"
+        // --- VÉRIFICATION DES HORAIRES DE TRAVAIL ---
+        $now = Carbon::now();
+        $heure = $now->format('H:i');
+        $jour = $now->dayOfWeek; // 0 (dimanche) à 6 (samedi)
+
+        // Contraintes : Pas de service entre 12h30-13h30, 16h00-08h00, et weekends
+        $estPauseDej = ($heure >= '12:30' && $heure <= '13:30');
+        $estHorsService = ($heure >= '16:00' || $heure < '08:00');
+        $estWeekend = ($jour == Carbon::SATURDAY || $jour == Carbon::SUNDAY);
+
+        // Bloquer si hors horaires, sauf si "force_urgence" est coché
+        if (($estPauseDej || $estHorsService || $estWeekend) && !$request->has('force_urgence')) {
+            return back()->withInput()->with('error', 'Le personnel est actuellement hors service (Pause, fin de journée ou weekend). Seules les alertes avec "Urgence Critique" forcée peuvent être diffusées.');
+        }
+
         $validated = $request->validate([
             'nature_intervention' => 'required|string',
             'perimetre_concerne'  => 'nullable|string',
@@ -58,31 +72,26 @@ class AlerteController extends Controller
         ], [
             'nature_intervention.required' => 'La nature de l\'intervention est obligatoire.',
             'objet_message.required'       => 'L\'objet du message est requis.',
-            'objet_message.min'            => 'L\'objet doit contenir au moins 5 caractères.',
-            'details.required'             => 'Les détails et instructions sont obligatoires.',
-            'details.min'                  => 'Les détails doivent être plus explicites (minimum 5 caractères).',
+            'details.required'             => 'Les détails sont obligatoires.',
         ]);
 
         DB::beginTransaction();
 
         try {
-            // Détermination de la priorité automatique
-            $priorite = (str_contains(strtolower($validated['nature_intervention']), 'danger')) ? 'haute' : 'normale';
+            // Détermination de la priorité
+            $priorite = str_contains(strtolower($validated['nature_intervention']), 'danger') || $request->has('force_urgence') ? 'haute' : 'normale';
 
-            // ÉTAPE 1 : Création de l'alerte
             $alerte = Alerte::create([
                 'message'      => $validated['objet_message'] . " - " . $validated['details'],
                 'type'         => $validated['nature_intervention'],
                 'priorite'     => $priorite,
                 'statut'       => 'actif', 
                 'est_resolue'  => false,
-                'visite_id'    => null, 
-                'created_at'   => now(),
             ]);
 
             DB::commit(); 
 
-            // ÉTAPE 2 : Envoi aux agents (Même hors horaires car c'est une alerte de vigilance)
+            // ÉTAPE 2 : Envoi via le template spécifique [Confirmé par Photo]
             if ($request->has('notifier_email')) {
                 try {
                     $emails = Agent::whereNotNull('email')->pluck('email')->toArray();
@@ -93,25 +102,26 @@ class AlerteController extends Controller
                             'message' => $validated['details'],
                             'nature'  => $validated['nature_intervention'],
                             'zone'    => $validated['perimetre_concerne'] ?? 'Ensemble du bâtiment',
+                            'date'    => $now->format('d/m/Y H:i'),
                         ];
 
-                        // Utilisation du template spécifié [cite: 2026-02-09]
-                        Mail::send('emails.rendez_vous_notification', $detailsData, function($m) use ($emails, $validated) {
-                            $m->to($emails)->subject('⚠️ VIGILANCE FCPB : ' . $validated['objet_message']);
+                        // Chemin exact vers votre fichier : resources/views/gestion/notifications/action_reussie.blade.php
+                        Mail::send('gestion.notifications.action_reussie', $detailsData, function($m) use ($emails, $validated) {
+                            $m->to($emails)->subject('⚠️ ALERTE SÉCURITÉ : ' . $validated['objet_message']);
                         });
                     }
                 } catch (Exception $mailError) {
-                    Log::error("Échec Gmail FCPB : " . $mailError->getMessage());
-                    // On ne bloque pas l'utilisateur si seul l'email échoue
+                    Log::error("Échec Envoi Mail Alerte : " . $mailError->getMessage());
+                    // On ne bloque pas la transaction si seul le mail échoue
                 }
             }
 
-            return redirect()->route('alertes.index')->with('success', 'La vigilance a été publiée sur le tableau de bord.');
+            return redirect()->route('alertes.index')->with('success', 'L\'alerte a été diffusée avec succès.');
 
         } catch (Exception $e) {
             DB::rollBack();
-            Log::error("Erreur Critique Alerte : " . $e->getMessage());
-            return back()->withInput()->with('error', 'Erreur système : ' . $e->getMessage());
+            Log::error("Erreur Critique AlerteController : " . $e->getMessage());
+            return back()->withInput()->with('error', 'Erreur lors de la diffusion : ' . $e->getMessage());
         }
     }
 
@@ -123,8 +133,10 @@ class AlerteController extends Controller
         $alerte = Alerte::findOrFail($id);
         $alerte->update([
             'est_resolue' => true,
-            'statut'      => 'resolu'
+            'statut'      => 'resolu',
+            'updated_at'  => now()
         ]);
-        return back()->with('success', 'Incident archivé comme résolu.');
+        
+        return back()->with('success', 'L\'incident a été marqué comme résolu et archivé.');
     }
 }

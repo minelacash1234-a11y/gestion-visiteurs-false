@@ -2,140 +2,143 @@
 
 @section('title', 'Gestion des Alertes')
 
-@section('contenu')
-<div class="container-fluid">
-    {{-- Affichage des succès --}}
+@section('content') {{-- Correction du nom de la section --}}
+<div class="container-fluid py-4">
+    {{-- Notifications de Session --}}
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm mb-4" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}
+            <div class="d-flex align-items-center">
+                <i class="bi bi-check-circle-fill me-3 fs-4"></i>
+                <div>{{ session('success') }}</div>
+            </div>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
 
-    {{-- Affichage des avertissements (ex: Échec envoi mail mais alerte créée) --}}
-    @if(session('warning'))
-        <div class="alert alert-warning alert-dismissible fade show border-0 shadow-sm mb-4" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ session('warning') }}
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm mb-4" role="alert">
+            <div class="d-flex align-items-center">
+                <i class="bi bi-exclamation-octagon-fill me-3 fs-4"></i>
+                <div>{{ session('error') }}</div>
+            </div>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
 
+    {{-- 1. Cartes de Statistiques --}}
     <div class="row mb-4 g-3">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm bg-danger text-white">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <p class="mb-1 opacity-75">Priorité Haute</p>
-                            <h2 class="fw-bold mb-0">{{ $stats['critiques'] ?? 0 }}</h2>
-                        </div>
-                        <i class="bi bi-exclamation-octagon fs-1 opacity-25"></i>
+            <div class="card border-0 shadow-sm bg-danger text-white rounded-4 overflow-hidden">
+                <div class="card-body p-4 position-relative">
+                    <div class="position-relative" style="z-index: 2;">
+                        <p class="mb-1 fw-bold opacity-75 text-uppercase small">Priorité Haute</p>
+                        <h2 class="fw-bold mb-0 display-6">{{ $stats['critiques'] ?? 0 }}</h2>
                     </div>
+                    <i class="bi bi-exclamation-octagon position-absolute end-0 bottom-0 mb-n2 me-n2 opacity-25" style="font-size: 5rem;"></i>
                 </div>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm bg-warning text-dark">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <p class="mb-1 opacity-75">Vigilance Active</p>
-                            <h2 class="fw-bold mb-0">{{ $stats['warning'] ?? 0 }}</h2>
-                        </div>
-                        <i class="bi bi-shield-exclamation fs-1 opacity-25"></i>
+            <div class="card border-0 shadow-sm bg-warning text-dark rounded-4 overflow-hidden">
+                <div class="card-body p-4 position-relative">
+                    <div class="position-relative" style="z-index: 2;">
+                        <p class="mb-1 fw-bold opacity-75 text-uppercase small">Vigilance Active</p>
+                        <h2 class="fw-bold mb-0 display-6">{{ $stats['warning'] ?? 0 }}</h2>
                     </div>
+                    <i class="bi bi-shield-exclamation position-absolute end-0 bottom-0 mb-n2 me-n2 opacity-25" style="font-size: 5rem;"></i>
                 </div>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm bg-success text-white">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <p class="mb-1 opacity-75">Résolues (Aujourd'hui)</p>
-                            <h2 class="fw-bold mb-0">{{ $stats['resolues'] ?? 0 }}</h2>
-                        </div>
-                        <i class="bi bi-check-circle fs-1 opacity-25"></i>
+            <div class="card border-0 shadow-sm bg-success text-white rounded-4 overflow-hidden">
+                <div class="card-body p-4 position-relative">
+                    <div class="position-relative" style="z-index: 2;">
+                        <p class="mb-1 fw-bold opacity-75 text-uppercase small">Résolues (Aujourd'hui)</p>
+                        <h2 class="fw-bold mb-0 display-6">{{ $stats['resolues'] ?? 0 }}</h2>
                     </div>
+                    <i class="bi bi-check-circle position-absolute end-0 bottom-0 mb-n2 me-n2 opacity-25" style="font-size: 5rem;"></i>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card shadow-sm border-0">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-            <h5 class="mb-0 fw-bold">Journal des Incidents et Notifications</h5>
-            <a href="{{ route('alertes.diffuser') }}" class="btn btn-dark shadow-sm">
-                <i class="bi bi-plus-lg me-2"></i>Nouvelle Diffusion
+    {{-- 2. Tableau des Alertes --}}
+    <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+            <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2"></i>Journal des Incidents</h5>
+            {{-- Utilisation de la route correcte 'alertes.diffuser' --}}
+            <a href="{{ route('alertes.diffuser') }}" class="btn btn-dark rounded-pill px-4 shadow-sm fw-bold">
+                <i class="bi bi-broadcast me-2"></i>Diffuser une Alerte
             </a>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="bg-light text-muted small text-uppercase">
+                    <thead class="bg-light text-secondary small text-uppercase">
                         <tr>
-                            <th class="ps-4">#</th> {{-- Numérotation FCPB --}}
-                            <th>Status</th>
+                            <th class="ps-4 py-3">#</th>
+                            <th>Statut</th>
                             <th>Incident / Sujet</th>
-                            <th>Zone</th>
-                            <th>Date & Heure</th>
+                            <th>Localisation</th>
+                            <th>Émis le</th>
                             <th class="text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($alertes as $index => $alerte)
-                        {{-- Utilisation de est_resolue pour le style visuel --}}
-                        <tr class="{{ !$alerte->est_resolue ? 'table-light' : 'opacity-75 text-muted' }}">
-                            <td class="ps-4 fw-bold">
-                                {{-- Règle : La numérotation commence à 1 --}}
+                        @forelse($alertes as $alerte)
+                        @php $isCritique = !$alerte->est_resolue && $alerte->priorite == 'haute'; @endphp
+                        <tr class="{{ $isCritique ? 'table-danger border-start border-danger border-4' : '' }} {{ $alerte->est_resolue ? 'bg-light opacity-75' : '' }}">
+                            <td class="ps-4 fw-bold text-dark">
                                 {{ ($alertes->currentPage() - 1) * $alertes->perPage() + $loop->iteration }}
                             </td>
                             <td>
                                 @if(!$alerte->est_resolue)
-                                    <span class="badge rounded-pill bg-{{ $alerte->priorite == 'haute' ? 'danger' : 'warning' }}">
-                                        En cours
+                                    <span class="badge rounded-pill bg-{{ $alerte->priorite == 'haute' ? 'danger' : 'warning text-dark' }} px-3">
+                                        {{ $alerte->priorite == 'haute' ? 'URGENT' : 'Vigilance' }}
                                     </span>
                                 @else
-                                    <span class="badge rounded-pill bg-secondary">Résolu</span>
+                                    <span class="badge rounded-pill bg-secondary px-3">Clôturé</span>
                                 @endif
                             </td>
                             <td>
-                                {{-- Affichage du message (notre colonne SQL réelle) avec fallback sur titre --}}
-                                <div class="fw-bold text-dark text-truncate" style="max-width: 300px;">
-                                    {{ $alerte->message ?? $alerte->titre }}
+                                <div class="fw-bold text-dark mb-0 text-truncate" style="max-width: 350px;">
+                                    {{ $alerte->message }}
                                 </div>
-                                @if($alerte->description)
-                                <div class="small text-muted text-truncate" style="max-width: 300px;" title="{{ $alerte->description }}">
-                                    {{ $alerte->description }}
-                                </div>
-                                @endif
+                                <small class="text-muted d-block">{{ $alerte->type }}</small>
                             </td>
                             <td>
-                                <span class="text-dark"><i class="bi bi-geo-alt me-1 text-muted"></i>{{ $alerte->salle->nom ?? 'Toutes les zones' }}</span>
+                                <span class="badge bg-light text-dark border fw-normal">
+                                    <i class="bi bi-geo-alt-fill me-1 text-primary"></i>
+                                    {{ $alerte->salle->nom ?? 'Tous les locaux' }}
+                                </span>
                             </td>
-                            <td class="small">
-                                <span class="d-block fw-bold">{{ $alerte->created_at->translatedFormat('d M Y') }}</span>
-                                <span class="text-muted">{{ $alerte->created_at->format('H:i') }}</span>
+                            <td>
+                                <div class="small fw-bold">{{ $alerte->created_at->format('d/m/Y') }}</div>
+                                <div class="text-muted small">{{ $alerte->created_at->format('H:i') }}</div>
                             </td>
-                            <td class="text-center">
+                            <td class="text-center px-4">
                                 @if(!$alerte->est_resolue)
-                                    <form action="{{ route('alertes.resoudre', $alerte->id) }}" method="POST" onsubmit="return confirm('Confirmer la résolution de cet incident ?')">
+                                    <form action="{{ route('alertes.resoudre', $alerte->id) }}" method="POST" 
+                                          onsubmit="return confirm('Confirmer la clôture définitive de cet incident ?')">
                                         @csrf 
                                         @method('PATCH')
-                                        <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3">
-                                            Marquer Résolu
+                                        <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 shadow-sm">
+                                            <i class="bi bi-check2 me-1"></i> Résoudre
                                         </button>
                                     </form>
                                 @else
-                                    <i class="bi bi-check2-all text-success fs-4"></i>
+                                    <span class="text-success fw-bold small"><i class="bi bi-check-all fs-4"></i></span>
                                 @endif
                             </td>
                         </tr>
                         @empty
                         <tr>
                             <td colspan="6" class="text-center py-5">
-                                <i class="bi bi-shield-check text-muted opacity-25" style="font-size: 4rem;"></i>
-                                <p class="text-muted mt-3">Aucun incident ou notification à signaler.</p>
+                                <div class="opacity-25 mb-3">
+                                    <i class="bi bi-shield-check" style="font-size: 4rem;"></i>
+                                </div>
+                                <h6 class="text-muted fw-bold">Aucune alerte enregistrée</h6>
+                                <p class="text-muted small">Le système est actuellement sécurisé.</p>
                             </td>
                         </tr>
                         @endforelse
@@ -143,11 +146,21 @@
                 </table>
             </div>
         </div>
+        
+        {{-- Pagination --}}
         @if($alertes->hasPages())
-        <div class="card-footer bg-white border-0 py-3">
-            {{ $alertes->links() }}
+        <div class="card-footer bg-white border-0 py-3 d-flex justify-content-center">
+            {{ $alertes->links('pagination::bootstrap-5') }}
         </div>
         @endif
     </div>
 </div>
+
+<style>
+    .table > :not(caption) > * > * { padding: 1rem 0.5rem; }
+    .table-hover tbody tr:hover { background-color: rgba(0,0,0,0.02); transition: 0.2s; }
+    .rounded-4 { border-radius: 1rem !important; }
+    .badge { font-weight: 600; letter-spacing: 0.3px; }
+    .table-danger { background-color: #fff5f5 !important; }
+</style>
 @endsection

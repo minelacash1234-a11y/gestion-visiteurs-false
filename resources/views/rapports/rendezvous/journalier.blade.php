@@ -2,7 +2,7 @@
 
 @section('title', 'Rapport Journalier RDV')
 
-@section('contenu')
+@section('content') {{-- Correction du nom de la section --}}
 <div class="container-fluid py-4">
     
     {{-- 1. BARRE D'OUTILS ET FILTRES (Cachée à l'impression) --}}
@@ -10,12 +10,11 @@
         <div class="card-body">
             <div class="row align-items-center">
                 <div class="col-md-8">
-                    {{-- ID ajouté pour le script JS et correction de l'action --}}
-                    <form id="filterForm" action="{{ route('rapports.rendezvous.journalier') }}" method="GET" class="d-flex flex-wrap align-items-center gap-3">
+                    {{-- Correction de la route : ajout de l'underscore _ --}}
+                    <form id="filterForm" action="{{ route('rapports.rendez_vous.journalier') }}" method="GET" class="d-flex flex-wrap align-items-center gap-3">
                         <div class="d-flex align-items-center">
                             <label class="fw-bold me-2 mb-0 text-dark">Rapport :</label>
                             <div class="input-group input-group-sm shadow-sm rounded-pill overflow-hidden" style="width: 220px;">
-                                {{-- L'ID reportType est crucial pour la redirection automatique --}}
                                 <select id="reportType" class="form-select border-0 fw-bold text-primary bg-light">
                                     <option value="visites">📋 REGISTRE VISITES</option>
                                     <option value="rendezvous" selected>📅 REGISTRE RDV</option>
@@ -26,7 +25,7 @@
                         <div class="d-flex align-items-center">
                             <label class="fw-bold me-2 mb-0 text-dark">Date :</label>
                             <input type="date" name="date" id="reportDate" class="form-control form-control-sm rounded-pill shadow-sm w-auto border-0 bg-light px-3 fw-bold" 
-                                   value="{{ $date }}" onchange="this.form.submit()">
+                                   value="{{ $date ?? date('Y-m-d') }}" onchange="this.form.submit()">
                         </div>
                     </form>
                 </div>
@@ -34,8 +33,8 @@
                     <button type="button" onclick="window.print()" class="btn btn-dark btn-sm rounded-pill px-4 shadow-sm">
                         <i class="bi bi-printer me-2"></i>Imprimer
                     </button>
-                    {{-- CORRECTION : Route mise en conformité avec web.php (rapports.rendezvous.export.excel) --}}
-                    <a href="{{ route('rapports.rendezvous.export.excel', ['date' => $date]) }}" class="btn btn-outline-success btn-sm rounded-pill px-4 shadow-sm ms-2">
+                    {{-- Correction de la route Export Excel --}}
+                    <a href="{{ route('rapports.rendez_vous.export.excel', ['date' => $date ?? date('Y-m-d')]) }}" class="btn btn-outline-success btn-sm rounded-pill px-4 shadow-sm ms-2">
                         <i class="bi bi-file-earmark-excel me-2"></i>Excel
                     </a>
                 </div>
@@ -47,7 +46,6 @@
     <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white shadow-print-none">
         <div class="card-body p-4 p-md-5">
             
-            {{-- En-tête du document --}}
             <div class="d-flex justify-content-between align-items-start mb-5 border-bottom pb-4">
                 <div>
                     <h1 class="fw-bold text-dark text-uppercase mb-1" style="letter-spacing: -0.5px; font-size: 1.8rem;">REGISTRE JOURNALIER DES RENDEZ-VOUS</h1>
@@ -70,7 +68,7 @@
                 <div class="col-6 col-md-3">
                     <div class="p-3 border rounded-4 shadow-sm border-start border-4 border-success" style="background-color: #f0fdf4;">
                         <h6 class="text-success small text-uppercase fw-bold">Honorés</h6>
-                        <h2 class="fw-bold text-success mb-0">{{ $stats['confirmes'] ?? 0 }}</h2>
+                        <h2 class="fw-bold text-success mb-0">{{ $stats['confirmes'] ?? $stats['honorés'] ?? 0 }}</h2>
                     </div>
                 </div>
                 <div class="col-6 col-md-3">
@@ -101,37 +99,35 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($rendezVous as $rdv)
+                        @forelse($data ?? $rendezVous as $rdv)
                         <tr>
                             <td class="text-center fw-bold text-primary fs-6">
                                 {{ $rdv->heure_debut ? \Carbon\Carbon::parse($rdv->heure_debut)->format('H:i') : '--:--' }}
                             </td>
                             <td>
                                 <div class="fw-bold text-dark text-uppercase fs-6">
-                                    {{ $rdv->visiteur->nom ?? 'N/A' }} {{ $rdv->visiteur->prenom ?? '' }}
+                                    {{ optional($rdv->visiteur)->nom ?? 'N/A' }} {{ optional($rdv->visiteur)->prenom ?? '' }}
                                 </div>
                                 <small class="text-dark">
-                                    <i class="bi bi-telephone me-1"></i>{{ $rdv->visiteur->telephone ?? '---' }}
+                                    <i class="bi bi-telephone me-1"></i>{{ optional($rdv->visiteur)->telephone ?? '---' }}
                                 </small>
                             </td>
                             <td>
                                 <span class="badge bg-white text-dark border border-secondary px-2 py-1 fw-bold">
-                                    {{ $rdv->visiteur->entreprise ?? 'PARTICULIER' }}
+                                    {{ optional($rdv->visiteur)->entreprise ?? 'PARTICULIER' }}
                                 </span>
                             </td>
                             <td class="text-dark" style="font-size: 0.9rem;">
                                 {{ $rdv->objet ?? 'Non spécifié' }}
                             </td>
                             <td>
-                                <div class="d-flex align-items-center">
-                                    <span class="fw-bold text-dark fs-6">
-                                        {{ $rdv->agent->nom_complet ?? ($rdv->agent->nom ?? ($rdv->nom_hote ?? 'N/A')) }}
-                                    </span>
-                                </div>
+                                <span class="fw-bold text-dark fs-6">
+                                    {{ optional($rdv->agent)->nom_complet ?? optional($rdv->agent)->nom ?? $rdv->nom_hote ?? 'N/A' }}
+                                </span>
                             </td>
                             <td class="text-center">
                                 @php
-                                    $statut_clean = strtolower($rdv->statut);
+                                    $statut_clean = strtolower($rdv->statut ?? 'attente');
                                     $color = match(true) {
                                         str_contains($statut_clean, 'confirme'), str_contains($statut_clean, 'termine'), str_contains($statut_clean, 'honore') => 'success',
                                         str_contains($statut_clean, 'attente'), str_contains($statut_clean, 'planifie') => 'warning',
@@ -140,7 +136,7 @@
                                     };
                                 @endphp
                                 <span class="badge rounded-pill bg-{{ $color }} text-white px-3 py-2 w-100 shadow-none border-0" style="font-size: 0.75rem; font-weight: 800;">
-                                    {{ strtoupper($rdv->statut) }}
+                                    {{ strtoupper($rdv->statut ?? 'EN ATTENTE') }}
                                 </span>
                             </td>
                         </tr>
@@ -155,29 +151,11 @@
                     </tbody>
                 </table>
             </div>
-
-            {{-- 5. ESPACE SIGNATURES --}}
-            <div class="d-none d-print-block mt-5 pt-4">
-                <div class="row text-center">
-                    <div class="col-4">
-                        <p class="fw-bold text-dark mb-5">L'Agent de Sécurité</p>
-                        <div class="mx-auto border-bottom border-dark" style="width: 150px; border-bottom-style: dotted !important;"></div>
-                    </div>
-                    <div class="col-4">
-                        <p class="fw-bold text-dark mb-5">Le Superviseur</p>
-                        <div class="mx-auto border-bottom border-dark" style="width: 150px; border-bottom-style: dotted !important;"></div>
-                    </div>
-                    <div class="col-4">
-                        <p class="fw-bold text-dark mb-5">La Direction / Cachet</p>
-                        <div class="mx-auto border-bottom border-dark" style="width: 150px; border-bottom-style: dotted !important;"></div>
-                    </div>
-                </div>
-            </div>
         </div>
     </div>
 </div>
 
-{{-- SCRIPT DE REDIRECTION AUTOMATIQUE (Correction du bug de retour aux visites) --}}
+{{-- SCRIPT DE REDIRECTION CORRIGÉ --}}
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const reportType = document.getElementById('reportType');
@@ -192,10 +170,9 @@
                 if (type === 'visites') {
                     url = "{{ route('rapports.visites.journalier') }}";
                 } else {
-                    url = "{{ route('rapports.rendezvous.journalier') }}";
+                    // Ajout de l'underscore _ ici aussi
+                    url = "{{ route('rapports.rendez_vous.journalier') }}";
                 }
-
-                // Redirection forcée vers l'URL spécifique
                 window.location.href = `${url}?date=${date}`;
             });
         }
@@ -203,7 +180,6 @@
 </script>
 
 <style>
-    /* 1. Amélioration lisibilité écran */
     .table td, .table th {
         color: #000 !important;
         font-size: 0.95rem !important;
@@ -212,7 +188,6 @@
     }
     .fw-bolder { font-weight: 800 !important; }
 
-    /* 2. Configuration Impression */
     @media print {
         @page { size: landscape; margin: 0.8cm; }
         .d-print-none { display: none !important; }
@@ -224,11 +199,7 @@
             border: 1px solid #333 !important; 
             color: #000 !important; 
             background: white !important; 
-            text-transform: uppercase !important;
-            font-size: 9pt !important;
         }
-        .text-primary { color: #000 !important; }
-        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     }
 </style>
 @endsection
