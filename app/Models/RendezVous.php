@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
+use App\Models\User; // Ajouté pour la relation createur
 
 class RendezVous extends Model
 {
@@ -15,14 +16,14 @@ class RendezVous extends Model
 
     protected $table = 'rendez_vous';
 
-    // 1. Constantes de Statut (Mise à jour avec REPROGRAMME)
+    // 1. Constantes de Statut
     const STATUT_ATTENTE     = 'en_attente'; 
     const STATUT_CONFIRME    = 'confirme';   
     const STATUT_EN_COURS    = 'en_cours';  
     const STATUT_REFUSE      = 'refuse';    
     const STATUT_ANNULE      = 'annule';    
     const STATUT_TERMINE     = 'termine';   
-    const STATUT_REPROGRAMME = 'reprogramme'; // Ajouté pour la gestion des reports
+    const STATUT_REPROGRAMME = 'reprogramme';
 
     /**
      * 2. Attributs assignables en masse
@@ -35,16 +36,18 @@ class RendezVous extends Model
         'objet',
         'notes',
         'type_rdv',
-        'date_rendez_vous',
+        'date_rdv', 
         'heure_debut',
         'heure_fin',
         'priorite',
         'statut',
+        'reponse_agent', // INDISPENSABLE : autorisé pour l'enregistrement
+        'motif_statut',  // INDISPENSABLE : autorisé pour l'enregistrement
         'site',
         'batiment',
         'etage',
         'salle_bureau',
-        'lieu', // Assurez-vous que ce champ existe en base
+        'lieu',
         'date_entree',
         'date_sortie',
         'badge_id',           
@@ -58,9 +61,9 @@ class RendezVous extends Model
      * 3. Casts d'attributs
      */
     protected $casts = [
-        'date_rendez_vous' => 'date',
-        'date_entree'      => 'datetime',
-        'date_sortie'      => 'datetime',
+        'date_rdv'    => 'date',
+        'date_entree' => 'datetime',
+        'date_sortie' => 'datetime',
     ];
 
     /**
@@ -85,11 +88,21 @@ class RendezVous extends Model
         static::saving(function ($model) {
             // Remplissage automatique de l'Hôte via l'Agent
             if ($model->agent_id && (empty($model->nom_hote) || empty($model->email_hote))) {
-                $agent = $model->agent ?: \App\Models\Agent::find($model->agent_id);
+                $agent = $model->agent ?: Agent::find($model->agent_id);
                 if ($agent) {
-                    $model->nom_hote = $agent->nom_complet ?? $agent->nom;
-                    $model->email_hote = $agent->email;
+                    $model->nom_hote = $model->nom_hote ?: ($agent->nom_complet ?? $agent->nom);
+                    $model->email_hote = $model->email_hote ?: $agent->email;
                 }
+            }
+
+            // --- CORRECTION ET SYNCHRONISATION DES MOTIFS ---
+            // On s'assure que si l'un est rempli, l'autre l'est aussi
+            $motif = $model->reponse_agent ?: $model->motif_statut;
+            
+            if ($motif) {
+                $motifMaj = strtoupper($motif);
+                $model->reponse_agent = $motifMaj;
+                $model->motif_statut = $motifMaj;
             }
 
             // Valeurs par défaut
@@ -126,13 +139,10 @@ class RendezVous extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSEURS (Getters)
+    | ACCESSEURS
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Accesseur pour le Lieu Unique (évite les cases vides dans la vue)
-     */
     public function getLocalisationCompleteAttribute(): string
     {
         return $this->lieu ?: ($this->batiment ?: 'Non spécifié');
@@ -151,7 +161,7 @@ class RendezVous extends Model
 
     public function getDateFormateeAttribute(): string
     {
-        return $this->date_rendez_vous ? $this->date_rendez_vous->translatedFormat('d F Y') : 'N/A';
+        return $this->date_rdv ? $this->date_rdv->translatedFormat('d F Y') : 'N/A';
     }
 
     public function getStatutBadgeAttribute(): string
@@ -159,7 +169,7 @@ class RendezVous extends Model
         return match($this->statut) {
             self::STATUT_ATTENTE     => 'badge bg-secondary',
             self::STATUT_CONFIRME    => 'badge bg-primary',
-            self::STATUT_REPROGRAMME => 'badge bg-success', // Vert pour reprogrammé
+            self::STATUT_REPROGRAMME => 'badge bg-success', // Vert FCPB
             self::STATUT_EN_COURS    => 'badge bg-warning text-dark',
             self::STATUT_TERMINE     => 'badge bg-secondary',
             self::STATUT_REFUSE, 
@@ -176,7 +186,7 @@ class RendezVous extends Model
 
     public function scopeDuJour(Builder $query): Builder
     {
-        return $query->whereDate('date_rendez_vous', Carbon::today());
+        return $query->whereDate('date_rdv', Carbon::today());
     }
 
     public function scopeEnAttente(Builder $query): Builder

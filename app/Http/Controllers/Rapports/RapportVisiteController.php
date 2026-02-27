@@ -11,9 +11,14 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class RapportVisiteController extends Controller
 {
+    public function __construct()
+    {
+        // Force la langue en français pour les rapports (Lundi, Mars, etc.)
+        Carbon::setLocale('fr');
+    }
+
     /**
      * 0. Index des rapports
-     * Redirige vers le journalier pour éviter une page vide.
      */
     public function index()
     {
@@ -25,31 +30,42 @@ class RapportVisiteController extends Controller
      */
     public function journalier(Request $request)
     {
-        // On récupère la date ou celle d'aujourd'hui par défaut
         $date = $request->get('date', Carbon::today()->format('Y-m-d'));
         $type = 'visite'; 
 
-        // Récupération des données avec toutes les relations nécessaires
-        // J'ai ajouté 'agent' car tu en as besoin pour l'affichage
         $data = Visite::with(['visiteur', 'agent', 'user', 'salle']) 
             ->whereDate('created_at', $date)
             ->orderBy('created_at', 'asc')
             ->get();
 
-        // Calcul des statistiques
-        $stats = [
-            'total'     => $data->count(),
-            'terminees' => $data->where('statut', 'terminee')->count(),
-            'en_cours'  => $data->where('statut', 'en_cours')->count(),
-            'periode'   => Carbon::parse($date)->translatedFormat('l d F Y')
-        ];
+        $stats = $this->calculerStatistiques($data, Carbon::parse($date)->translatedFormat('l d F Y'));
 
-        // IMPORTANT : Vérifie que le fichier journalier.blade.php existe dans ce dossier
         return view('rapports.visites.journalier', compact('data', 'stats', 'date', 'type'));
     }
 
     /**
-     * 2. Rapport Mensuel des Visites
+     * 2. NOUVEAU : Rapport par Période personnalisée (De telle date à telle date)
+     */
+    public function periodique(Request $request)
+    {
+        // On récupère le début et la fin (par défaut du 1er au jour actuel)
+        $date_debut = $request->get('date_debut', Carbon::now()->startOfMonth()->format('Y-m-d'));
+        $date_fin = $request->get('date_fin', Carbon::now()->format('Y-m-d'));
+        $type = 'visite';
+
+        $data = Visite::with(['visiteur', 'agent', 'user', 'salle'])
+            ->whereBetween('created_at', [$date_debut . ' 00:00:00', $date_fin . ' 23:59:59'])
+            ->orderBy('created_at', 'asc')
+            ->get();
+
+        $label = "Période du " . Carbon::parse($date_debut)->format('d/m/Y') . " au " . Carbon::parse($date_fin)->format('d/m/Y');
+        $stats = $this->calculerStatistiques($data, $label);
+
+        return view('rapports.visites.journalier', compact('data', 'stats', 'date_debut', 'date_fin', 'type'));
+    }
+
+    /**
+     * 3. Rapport Mensuel des Visites
      */
     public function mensuel(Request $request)
     {
@@ -57,7 +73,7 @@ class RapportVisiteController extends Controller
         $type = 'visite';
 
         try {
-            $dateObjet = Carbon::parse($mois . '-01'); // Précision du jour pour le parsing
+            $dateObjet = Carbon::parse($mois . '-01');
             
             $data = Visite::with(['visiteur', 'agent', 'user', 'salle'])
                 ->whereMonth('created_at', $dateObjet->month)
@@ -65,12 +81,8 @@ class RapportVisiteController extends Controller
                 ->orderBy('created_at', 'asc')
                 ->get();
 
-            $stats = [
-                'total'     => $data->count(),
-                'terminees' => $data->where('statut', 'terminee')->count(),
-                'en_cours'  => $data->where('statut', 'en_cours')->count(),
-                'periode'   => $dateObjet->translatedFormat('F Y')
-            ];
+            $stats = $this->calculerStatistiques($data, $dateObjet->translatedFormat('F Y'));
+
         } catch (\Exception $e) {
             return back()->with('error', 'Format de mois invalide.');
         }
@@ -79,23 +91,33 @@ class RapportVisiteController extends Controller
     }
 
     /**
-     * 3. Export Excel
+     * 4. Export Excel (Mis à jour pour la période)
      */
     public function exportExcel(Request $request)
     {
         $date = $request->get('date');
+        $date_debut = $request->get('date_debut');
+        $date_fin = $request->get('date_fin');
         $mois = $request->get('mois');
 
         $query = Visite::with(['visiteur', 'agent', 'user', 'salle']);
 
-        if ($date) {
+        if ($date_debut && $date_fin) {
+            // Filtrage par période personnalisée
+            $query->whereBetween('created_at', [$date_debut . ' 00:00:00', $date_fin . ' 23:59:59']);
+            $filename = "rapport_visites_du_" . $date_debut . "_au_" . $date_fin . ".xlsx";
+        } elseif ($date) {
             $query->whereDate('created_at', $date);
-            $filename = "rapport_visites_{$date}.xlsx";
+            $filename = "rapport_visites_" . $date . ".xlsx";
         } elseif ($mois) {
-            $dateObjet = Carbon::parse($mois . '-01');
-            $query->whereMonth('created_at', $dateObjet->month)
-                  ->whereYear('created_at', $dateObjet->year);
-            $filename = "rapport_visites_{$mois}.xlsx";
+            try {
+                $dateObjet = Carbon::parse($mois . '-01');
+                $query->whereMonth('created_at', $dateObjet->month)
+                      ->whereYear('created_at', $dateObjet->year);
+                $filename = "rapport_visites_mensuel_" . $mois . ".xlsx";
+            } catch (\Exception $e) {
+                return back()->with('error', 'Date invalide pour l\'export.');
+            }
         } else {
             $query->whereDate('created_at', Carbon::today());
             $filename = "rapport_visites_aujourdhui.xlsx";
@@ -107,11 +129,23 @@ class RapportVisiteController extends Controller
             return back()->with('warning', 'Aucune donnée disponible pour l\'export.');
         }
 
-        // Vérification de l'existence de la classe d'export pour éviter un crash
-        if (!class_exists('App\Exports\VisitesExport')) {
-            return back()->with('error', 'Le module d\'export (VisitesExport) n\'est pas encore configuré.');
-        }
-
         return Excel::download(new VisitesExport($data), $filename);
+    }
+
+    /**
+     * Méthode privée pour centraliser le calcul des statistiques
+     */
+    private function calculerStatistiques($collection, $labelPeriode)
+    {
+        return [
+            'total'     => $collection->count(),
+            'terminees' => $collection->filter(function($item) {
+                return in_array(strtolower($item->statut), ['terminee', 'terminée', 'termine', 'cloturée', 'cloturee']);
+            })->count(),
+            'en_cours'  => $collection->filter(function($item) {
+                return in_array(strtolower($item->statut), ['en_cours', 'encours', 'actif', 'en_attente']);
+            })->count(),
+            'periode'   => $labelPeriode
+        ];
     }
 }

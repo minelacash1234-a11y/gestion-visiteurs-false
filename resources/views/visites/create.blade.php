@@ -224,11 +224,17 @@
                         </div>
                     </div>
 
-                    <div class="col-md-6 d-flex align-items-end">
-                        <button type="submit" id="btnSubmit" class="btn btn-success btn-lg w-100 rounded-pill py-3 fw-bold shadow-sm" 
-                            {{ ($badgesDisponibles->isEmpty() || $estPause || $estFerme) ? 'disabled' : '' }}>
-                            <i class="bi bi-shield-check me-2"></i>CONFIRMER L'ARRIVÉE
-                        </button>
+                    {{-- BLOC BOUTONS CORRIGÉ : AJOUT DU BOUTON ANNULER --}}
+                    <div class="col-md-6">
+                        <div class="d-flex gap-2 h-100 align-items-end">
+                            <a href="{{ route('visites.index') }}" class="btn btn-light border btn-lg flex-grow-1 rounded-pill py-3 fw-bold shadow-sm">
+                                <i class="bi bi-x-circle me-2"></i>ANNULER
+                            </a>
+                            <button type="submit" id="btnSubmit" class="btn btn-success btn-lg flex-grow-1 rounded-pill py-3 fw-bold shadow-sm" 
+                                {{ ($badgesDisponibles->isEmpty() || $estPause || $estFerme) ? 'disabled' : '' }}>
+                                <i class="bi bi-shield-check me-2"></i>CONFIRMER
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -236,7 +242,7 @@
     </form>
 </div>
 
-{{-- TEMPLATE CORRIGÉ : L'indexation est cruciale pour éviter le N/A --}}
+{{-- TEMPLATE CORRIGÉ --}}
 <template id="template-accompagnant">
     <div class="accompagnant-item animated fadeIn">
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -282,7 +288,6 @@
     $(document).ready(function() {
         let accCount = 0;
 
-        // --- 1. SELECT2 INITIALISATION ---
         $('.select2-search').select2({ theme: 'bootstrap-5', width: '100%' });
 
         $('#visiteur_select').select2({
@@ -307,18 +312,12 @@
             minimumInputLength: 2
         });
 
-        // --- 2. GESTION ACCOMPAGNANTS (Correction numérotation et index) ---
         $('#add-accompagnant').click(function() {
             let template = $('#template-accompagnant').html();
-            // On utilise le nombre total d'items actuels comme index technique {idx}
             let technicalIndex = $('.accompagnant-item').length; 
-            
             let html = template.replace(/{idx}/g, technicalIndex);
             let $node = $(html);
-            
-            // Affichage visuel partant de 1
             $node.find('.member-index').text(technicalIndex + 1);
-            
             $('#accompagnants-container').append($node);
         });
 
@@ -329,11 +328,7 @@
 
         function renumberMembers() {
             $('.accompagnant-item').each(function(index) {
-                // Mise à jour de la numérotation visuelle (1, 2, 3...)
                 $(this).find('.member-index').text(index + 1);
-                
-                // Mise à jour des index name pour PHP (0, 1, 2...)
-                // On cible tous les inputs/selects pour s'assurer que les données se suivent
                 $(this).find('input, select').each(function() {
                     let name = $(this).attr('name');
                     if(name) {
@@ -344,7 +339,6 @@
             });
         }
 
-        // --- 3. BASCULEMENT AGENT / SERVICE ---
         $('input[name="type_destination"]').change(function() {
             const type = this.value;
             $('#bloc_agent, #bloc_service').addClass('d-none');
@@ -359,7 +353,6 @@
             }
         });
 
-        // --- 4. AUTO-COMPLÉTION SALLE ---
         $('#agent_select, #service_select').on('change', function() {
             let selected = $(this).find(':selected');
             if(this.id === 'service_select') {
@@ -372,7 +365,6 @@
             }
         });
 
-        // --- 5. VÉRIFICATION DISPONIBILITÉ SALLE ---
         $('#salle_select').on('change', function() {
             let selected = $(this).find(':selected');
             if (!selected.val()) return;

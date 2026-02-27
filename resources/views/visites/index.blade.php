@@ -5,31 +5,7 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. NOTIFICATIONS --}}
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4 auto-close" role="alert">
-            <div class="d-flex align-items-center">
-                {{-- Icône d'erreur rouge foncé pour contraste max --}}
-                <i class="bi bi-exclamation-triangle-fill fs-4 me-3" style="color: #842029; -webkit-text-stroke: 0.5px #842029;"></i>
-                <div class="text-dark">
-                    <strong style="color: #842029;">Action refusée :</strong> {{ session('error') }}
-                </div>
-            </div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4 auto-close" role="alert">
-            <div class="d-flex align-items-center">
-                <i class="bi bi-check-circle-fill fs-4 me-3 text-success"></i>
-                <div class="text-dark fw-bold">{{ session('success') }}</div>
-            </div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
-    {{-- 2. CARTES DE STATISTIQUES --}}
+    {{-- 1. CARTES DE STATISTIQUES --}}
     <div class="row g-3 mb-4 text-white">
         <div class="col-md-4">
             <div class="card border-0 shadow-sm bg-primary bg-gradient h-100" style="border-radius: 15px;">
@@ -74,7 +50,7 @@
         </div>
     </div>
 
-    {{-- 3. JOURNAL DES VISITES --}}
+    {{-- 2. JOURNAL DES VISITES --}}
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-header bg-white py-3 border-0">
             <div class="row align-items-center g-3">
@@ -103,7 +79,8 @@
             </div>
         </div>
 
-        <div class="table-responsive">
+        {{-- MODIFICATION ICI : Ajout de la classe 'visible-table' pour le menu déroulant --}}
+        <div class="table-responsive visible-table">
             <table class="table table-hover align-middle mb-0" id="visitesTable">
                 <thead class="table-light">
                     <tr class="small text-uppercase text-dark fw-bold">
@@ -129,7 +106,6 @@
                             <span class="badge bg-light text-dark border border-secondary-subtle small fw-bold">{{ $v->service_visite }}</span>
                         </td>
                         <td>
-                            {{-- Horaires avec icônes contrastées --}}
                             <div class="text-success small fw-bold mb-1">
                                 <i class="bi bi-box-arrow-in-right me-1 fw-bold"></i>
                                 {{ $v->heure_entree ? $v->heure_entree->format('H:i') : '--:--' }}
@@ -161,7 +137,6 @@
                                     </div>
                                 </div>
                             @else
-                                {{-- Bulle Bleu Marine Foncé (Contraste Maximum) --}}
                                 <div class="d-inline-flex align-items-center justify-content-center py-2 px-3 rounded-pill shadow-sm" 
                                      style="min-width: 125px; background-color: #d1e3ff; color: #001d3d; font-weight: 900; border: 2px solid #001d3d !important;">
                                     <i class="bi bi-clock-history me-2" style="-webkit-text-stroke: 1px #001d3d;"></i>
@@ -172,18 +147,18 @@
 
                         <td class="text-end pe-4">
                             <div class="dropdown">
-                                <button class="btn btn-white btn-sm rounded-circle shadow-sm border border-dark-subtle" data-bs-toggle="dropdown">
+                                <button class="btn btn-white btn-sm rounded-circle shadow-sm border border-dark-subtle" data-bs-toggle="dropdown" aria-expanded="false">
                                     <i class="bi bi-three-dots-vertical text-dark"></i>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0">
-                                    <li><a class="dropdown-item fw-bold" href="{{ route('visites.show', $v->id) }}"><i class="bi bi-eye me-2 text-primary"></i>Détails</a></li>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0" style="z-index: 1050;">
+                                    <li><a class="dropdown-item fw-bold py-2" href="{{ route('visites.show', $v->id) }}"><i class="bi bi-eye me-2 text-primary"></i>Détails</a></li>
                                     @if($v->statut === 'en_cours')
                                         <li><hr class="dropdown-divider"></li>
                                         <li>
                                             <form action="{{ route('visites.scan.process') }}" method="POST">
                                                 @csrf
                                                 <input type="hidden" name="code_visite" value="{{ $v->code_visite }}">
-                                                <button type="submit" class="dropdown-item text-danger fw-bold">
+                                                <button type="submit" class="dropdown-item text-danger fw-bold py-2">
                                                     <i class="bi bi-check2-circle me-2"></i>Marquer Sortie
                                                 </button>
                                             </form>
@@ -211,38 +186,31 @@
 </div>
 
 <style>
+    /* Correction pour l'affichage complet du menu Trois Points */
+    .visible-table {
+        overflow: visible !important;
+    }
+
+    .dropdown-menu {
+        position: absolute !important;
+        margin: 0 !important;
+    }
+
     /* Lisibilité globale renforcée */
     .text-dark { color: #1a1d20 !important; }
     .text-secondary { color: #495057 !important; }
     .fw-bold { font-weight: 700 !important; }
-    .bi { vertical-align: -0.125em; }
-
-    /* Forcer l'épaisseur des icônes d'action */
-    .bi-box-arrow-in-right, .bi-box-arrow-right { -webkit-text-stroke: 0.5px currentColor; }
-
-    /* Animation du point "En cours" */
+    
+    /* Animation et styles spécifiques */
     .pulse-dot { animation: pulse-opacity 1.5s infinite; }
     @keyframes pulse-opacity { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
 
-    /* Style du tableau */
     .visite-row:hover { background-color: #f1f4f9 !important; }
     .timer-display { font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
-    
     .btn-white { background: #fff; border: 1px solid #dee2e6; }
-    .border-dark-subtle { border-color: #adb5bd !important; }
 </style>
 
 <script>
-/** Disparition auto des alertes **/
-document.addEventListener('DOMContentLoaded', function() {
-    setTimeout(function() {
-        document.querySelectorAll('.auto-close').forEach(el => {
-            let alert = bootstrap.Alert.getOrCreateInstance(el);
-            alert.close();
-        });
-    }, 5000);
-});
-
 /** Filtrage dynamique **/
 function filterVisites() {
     const filter = document.getElementById("searchInput").value.toLowerCase();

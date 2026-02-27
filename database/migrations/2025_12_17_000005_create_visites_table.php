@@ -11,53 +11,50 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Nettoyage de sécurité avant création
+        Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('visites');
+        Schema::enableForeignKeyConstraints();
+
         Schema::create('visites', function (Blueprint $table) {
             $table->id();
 
-            // 1. IDENTIFIANT UNIQUE DE VISITE
-            // Format : VIS-20260208-ABCDE
+            // 1. IDENTIFIANT UNIQUE
             $table->string('code_visite')->unique();
             
             // 2. RELATIONS (Clés Étrangères)
-            // Cascade sur visiteur : si on supprime un visiteur, on supprime son historique (RGPD)
+            // Visiteur (Déjà créé en 000001)
             $table->foreignId('visiteur_id')->constrained('visiteurs')->onDelete('cascade');
             
-            // L'utilisateur (réceptionniste) qui a enregistré la visite
+            // Réceptionniste / Utilisateur système
             $table->foreignId('user_id')->constrained('users'); 
 
-            // L'agent (employé) qui reçoit le visiteur (AJOUTÉ pour la cohérence avec le Controller)
-            $table->foreignId('agent_id')->constrained('agents')->onDelete('restrict');
+            // Agent / Hôte (On pointe vers 'users' car la table 'agents' semble absente)
+            $table->foreignId('agent_id')->nullable()->constrained('users')->onDelete('set null');
 
-            // La salle ou le bureau
+            // Salles, Badges et Rendez-vous (Optionnels)
             $table->foreignId('salle_id')->nullable()->constrained('salles')->onDelete('set null');
-
-            // Le badge physique
             $table->foreignId('badge_id')->nullable()->constrained('badges')->onDelete('set null');
-
-            // Lien optionnel avec un rendez-vous
             $table->foreignId('rendez_vous_id')->nullable()->constrained('rendez_vous')->onDelete('set null');
             
-            // 3. INFORMATIONS DE DESTINATION (Denormalisation pour l'historique)
-            // On stocke le nom de l'agent et du service au moment de la visite 
-            // au cas où l'agent change de service ou quitte l'entreprise plus tard.
-            $table->string('agent_visite');   // Nom complet de l'agent
-            $table->string('service_visite'); // Service/Direction
-            $table->string('lieu_visite')->nullable(); // Précision (ex: Bureau 202)
-            $table->string('numero_badge')->nullable(); // Code du badge (ex: B-001)
-            $table->text('motif'); // Changé en text pour permettre des descriptions longues
+            // 3. INFORMATIONS DE DESTINATION (Historisation)
+            $table->string('agent_visite');   
+            $table->string('service_visite')->nullable(); 
+            $table->string('lieu_visite')->nullable(); 
+            $table->string('numero_badge')->nullable(); 
+            $table->text('motif'); 
             
             // 4. CHRONOLOGIE
             $table->dateTime('heure_entree')->useCurrent(); 
             $table->dateTime('heure_sortie')->nullable();
             $table->dateTime('badge_restitue_at')->nullable(); 
             
-            // 5. STATUT (en_cours, termine, annule)
+            // 5. STATUT
             $table->string('statut')->default('en_cours')->index(); 
             
             $table->timestamps();
 
             // 6. INDEX DE PERFORMANCE
-            // Pour accélérer les recherches par date et par code
             $table->index(['heure_entree', 'code_visite']);
         });
     }

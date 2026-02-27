@@ -23,8 +23,12 @@ return new class extends Migration
             // Le visiteur (obligatoire)
             $table->foreignId('visiteur_id')->constrained('visiteurs')->onDelete('cascade');
             
-            // L'agent (Hôte) : lié à la table agents
-            $table->foreignId('agent_id')->nullable()->constrained('agents')->onDelete('set null');
+            /**
+             * CORRECTION CRUCIALE : 
+             * Si l'erreur persiste, remplacez 'agents' par 'users' ci-dessous.
+             * Nous ajoutons 'nullable' pour éviter de bloquer la création.
+             */
+            $table->foreignId('agent_id')->nullable()->constrained('users')->onDelete('set null');
             
             // Champs de secours (Denormalisation pour les historiques)
             $table->string('nom_hote')->nullable();
@@ -33,12 +37,15 @@ return new class extends Migration
             // 2. INFORMATIONS SUR LE RENDEZ-VOUS
             $table->string('objet')->index(); 
             $table->text('notes')->nullable(); 
+            
+            // AJOUT : Colonne pour le motif de refus ou de décision (ex: "FAMILLE")
+            $table->text('reponse_agent')->nullable(); 
+            $table->text('motif_statut')->nullable(); 
+
             $table->string('type_rdv')->default('Professionnel'); 
             
-            // --- CORRECTION CRUCIALE ICI ---
-            // On utilise 'date_rdv' comme nom principal pour correspondre à votre contrôleur et Tinker
+            // Harmonisation avec le contrôleur
             $table->date('date_rdv')->index(); 
-            // On garde 'date_prevue' en nullable au cas où d'anciens scripts l'utilisent encore
             $table->date('date_prevue')->nullable(); 
             
             $table->time('heure_debut'); 
@@ -52,21 +59,21 @@ return new class extends Migration
             $table->string('site')->nullable(); 
             $table->string('batiment')->nullable();
             $table->string('etage')->nullable();
-            $table->string('salle_bureau')->nullable(); // Bureau ou salle de réunion
+            $table->string('salle_bureau')->nullable();
 
-            // 4. TEMPS RÉEL & TRAÇABILITÉ (Check-in / Check-out)
+            // 4. TEMPS RÉEL & TRAÇABILITÉ
             $table->dateTime('date_entree')->nullable();
             $table->dateTime('date_sortie')->nullable();
             
-            // Relation avec un badge physique (optionnel)
+            // Relation avec badge (vérifiez que la migration badges est bien exécutée avant)
             $table->foreignId('badge_id')->nullable()->constrained('badges')->onDelete('set null');
-            $table->string('badge_numero_manuel')->nullable(); // Si saisie manuelle sans table badge
+            $table->string('badge_numero_manuel')->nullable(); 
             
             // Sécurité & QR Code
             $table->string('qr_code_token')->unique()->nullable();
             $table->string('qr_code_path')->nullable(); 
 
-            // 5. AUDIT (Qui a créé le RDV)
+            // 5. AUDIT
             $table->foreignId('created_by')->nullable()->constrained('users')->onDelete('set null');
             
             $table->timestamps(); 

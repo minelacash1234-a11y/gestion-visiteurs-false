@@ -21,21 +21,20 @@ class TableauDeBordController extends Controller
             'dateSysteme'       => $now->translatedFormat('d F Y'),
             'heureSysteme'      => $now->format('H:i'),
             
-            // 1. Statistiques détaillées (Compteurs des cartes)
+            // 1. Statistiques détaillées (Compteurs)
             'stats'             => $this->getDetailedStatistics($today, $now),
             
             // 2. Graphique : Fréquentation mensuelle
             'fluxHebdomadaire'  => $this->getMonthlyWeeksStats($now),
             
-            // 3. Alertes (Retards de sortie)
+            // 3. Alertes (Retards de sortie basés sur heure_sortie)
             'alertesRecentes'   => $this->getVisitorsInDelay($now),
             
             // 4. À VENIR : Prochains rendez-vous
-            // Note : Harmonisation des statuts avec la base de données
             'prochainsRDV'      => RendezVous::with(['visiteur'])
-                                    ->where('date_rendez_vous', '>=', $today)
-                                    ->whereIn('statut', ['programmé', 'confirmé', 'en_attente']) 
-                                    ->orderBy('date_rendez_vous', 'asc')
+                                    ->where('date_rdv', '>=', $today)
+                                    ->whereIn('statut', ['confirmé', 'en_attente', 'reprogrammé']) 
+                                    ->orderBy('date_rdv', 'asc')
                                     ->orderBy('heure_debut', 'asc')
                                     ->limit(5)
                                     ->get(),
@@ -50,24 +49,21 @@ class TableauDeBordController extends Controller
     }
 
     /**
-     * Calcule les compteurs pour les cartes du haut et le monitoring
+     * Calcule les compteurs pour les cartes du haut
      */
     private function getDetailedStatistics(string $today, Carbon $now): array
     {
         return [
-            // Stats du jour
             'visiteurs_aujourdhui' => Visite::whereDate('heure_entree', $today)->count(),
-            'rdv_aujourdhui'       => RendezVous::whereDate('date_rendez_vous', $today)->count(),
-            
-            // Stats globales
+            'rdv_aujourdhui'       => RendezVous::whereDate('date_rdv', $today)->count(),
             'total_global_visites' => Visite::count(),
             'total_global_rdv'     => RendezVous::count(),
-            
-            // Monitoring Temps Réel
             'visiteurs_presents'   => Visite::where('statut', 'en_cours')->count(),
+            
+            // CORRECTION FINALE : Utilisation de 'heure_sortie' (validée par tinker)
             'alertes_actives'      => Visite::where('statut', 'en_cours')
-                                        ->whereNotNull('heure_sortie_prevue')
-                                        ->where('heure_sortie_prevue', '<', $now)
+                                        ->whereNotNull('heure_sortie')
+                                        ->where('heure_sortie', '<', $now)
                                         ->count(),
         ];
     }
@@ -91,7 +87,7 @@ class TableauDeBordController extends Controller
             $stats["Sem. $i"] = $visitesParSemaine->get($i, 0);
         }
 
-        if ($stats['Sem. 5'] === 0) unset($stats['Sem. 5']);
+        if (isset($stats['Sem. 5']) && $stats['Sem. 5'] === 0) unset($stats['Sem. 5']);
 
         return $stats;
     }
@@ -101,11 +97,12 @@ class TableauDeBordController extends Controller
      */
     private function getVisitorsInDelay(Carbon $now)
     {
+        // CORRECTION FINALE : Utilisation de 'heure_sortie' 
         return Visite::with(['visiteur'])
             ->where('statut', 'en_cours')
-            ->whereNotNull('heure_sortie_prevue')
-            ->where('heure_sortie_prevue', '<', $now)
-            ->orderBy('heure_sortie_prevue', 'asc')
+            ->whereNotNull('heure_sortie')
+            ->where('heure_sortie', '<', $now)
+            ->orderBy('heure_sortie', 'asc')
             ->limit(5)
             ->get();
     }

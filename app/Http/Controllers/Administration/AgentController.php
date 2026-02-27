@@ -14,13 +14,26 @@ use Intervention\Image\Drivers\Gd\Driver;
 class AgentController extends Controller
 {
     /**
-     * 1. Liste des agents avec statistiques.
+     * Messages de validation personnalisés
      */
+    protected $messages = [
+        'nom_complet.required' => 'Le nom complet de l\'agent est obligatoire.',
+        'email.email'          => 'Veuillez saisir une adresse email valide.',
+        'email.unique'         => 'Désolé, cette adresse email est déjà attribuée à un autre agent.',
+        'telephone.required'   => 'Le numéro de téléphone est indispensable.',
+        'telephone.unique'     => 'Ce numéro de téléphone est déjà enregistré.',
+        'fonction.required'    => 'La fonction de l\'agent doit être précisée.',
+        'service_id.required'  => 'Veuillez sélectionner le service de l\'agent.',
+        'salle_id.required'    => 'Vous devez attribuer un bureau à cet agent.',
+        'photo.image'          => 'Le fichier doit être une image (JPG, PNG).',
+        'photo.max'            => 'La photo est trop lourde (Max: 2 Mo).',
+        'statut.required'      => 'Veuillez définir le statut (Actif/Inactif).',
+    ];
+
     public function index()
     {
         $agents = Agent::with(['salle', 'service'])->latest()->paginate(10);
 
-        // Injection de l'étage pour l'affichage
         $agents->getCollection()->transform(function ($agent) {
             $agent->etage_nom = ($agent->salle && !empty($agent->salle->etage)) 
                                 ? $agent->salle->etage 
@@ -40,9 +53,6 @@ class AgentController extends Controller
         return view('administration.agents.index', compact('agents', 'salles', 'services', 'stats'));
     }
 
-    /**
-     * 2. Enregistrement d'un nouvel agent.
-     */
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -52,13 +62,13 @@ class AgentController extends Controller
             'fonction'    => 'required|string|max:255',
             'service_id'  => 'required|exists:services,id', 
             'salle_id'    => 'required|exists:salles,id', 
-            'photo'       => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'photo'       => 'nullable|image|max:2048', // OPTIONNELLE et limite 2Mo pour éviter Erreur 413
             'statut'      => 'required|in:Actif,Inactif',
-        ]);
+        ], $this->messages);
 
         try {
             return DB::transaction(function () use ($request, $validated) {
-                // Génération du matricule (ex: FCPB-26-001)
+                // Règle 2026-01-31 : Numérotation à partir de 1
                 $year = date('y'); 
                 $lastAgent = Agent::where('matricule', 'like', "FCPB-$year-%")
                                   ->orderByRaw('CAST(SUBSTRING_INDEX(matricule, "-", -1) AS UNSIGNED) DESC')
@@ -68,11 +78,12 @@ class AgentController extends Controller
                 $nextNumber = $lastAgent ? (int)Str::afterLast($lastAgent->matricule, '-') + 1 : 1;
                 $validated['matricule'] = "FCPB-$year-" . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
 
-                // Valeurs par défaut
                 $validated['role'] = 'Agent standard'; 
                 $validated['disponible'] = true;
                 $validated['email'] = $request->filled('email') ? Str::lower($request->email) : null;
 
+                // On initialise la photo à null si aucun fichier n'est envoyé
+                $validated['photo'] = null;
                 if ($request->hasFile('photo')) {
                     $validated['photo'] = $this->uploadPhoto($request->file('photo'));
                 }
@@ -83,27 +94,14 @@ class AgentController extends Controller
                     $this->sendWelcomeEmail($agent);
                 }
 
-                return redirect()->route('agents.index')->with('success', "L'agent {$agent->nom_complet} a été enregistré avec succès.");
+                return redirect()->route('agents.index')->with('success', "Agent {$agent->nom_complet} créé avec succès ({$agent->matricule}).");
             });
         } catch (\Exception $e) {
             Log::error("Erreur store agent: " . $e->getMessage());
-            return back()->withInput()->withErrors(['error' => "Erreur lors de l'enregistrement : " . $e->getMessage()]);
+            return back()->withInput()->withErrors(['technique' => "Erreur technique lors de l'enregistrement : " . $e->getMessage()]);
         }
     }
 
-    /**
-     * AJAX : Récupération des détails d'un agent pour le remplissage auto du formulaire RDV.
-     * Cette méthode répond à votre besoin de charger l'Email, le Bureau et l'Étage.
-     */
-    public function getDetails(Agent $agent)
-    {
-        // On charge la salle pour avoir le nom du bureau et l'étage
-        return response()->json($agent->load(['salle', 'service']));
-    }
-
-    /**
-     * 3. Mise à jour.
-     */
     public function update(Request $request, Agent $agent)
     {
         $validated = $request->validate([
@@ -113,9 +111,9 @@ class AgentController extends Controller
             'fonction'    => 'required|string|max:255',
             'service_id'  => 'required|exists:services,id', 
             'salle_id'    => 'required|exists:salles,id', 
-            'photo'       => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'photo'       => 'nullable|image|max:2048',
             'statut'      => 'required|in:Actif,Inactif',
-        ]);
+        ], $this->messages);
 
         if ($request->hasFile('photo')) {
             if ($agent->photo) Storage::disk('public')->delete($agent->photo);
@@ -126,35 +124,37 @@ class AgentController extends Controller
         return redirect()->route('agents.index')->with('success', "Le profil de {$agent->nom_complet} a été mis à jour.");
     }
 
-    /**
-     * 4. Suppression.
-     */
-    public function destroy(Agent $agent)
+    public function destroy($id)
     {
-        if ($agent->visites()->exists() || $agent->rendezVous()->exists()) {
-            return response()->json([
-                'status' => 'error', 
-                'message' => 'Impossible de supprimer : cet agent possède un historique de visites ou de rendez-vous.'
-            ], 422);
-        }
+        try {
+            $agent = Agent::findOrFail($id);
+            if ($agent->photo) {
+                Storage::disk('public')->delete($agent->photo);
+            }
+            $agent->delete();
 
-        if ($agent->photo) Storage::disk('public')->delete($agent->photo);
-        $agent->delete();
-        
-        return response()->json(['status' => 'success', 'message' => 'L\'agent a été supprimé du répertoire.']);
+            return response()->json([
+                'status' => 'success',
+                'message' => 'L’agent a été retiré du personnel avec succès.'
+            ]);
+        } catch (\Exception $e) {
+            Log::error("Erreur suppression agent ID $id : " . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Impossible de supprimer cet agent.'
+            ], 500);
+        }
     }
 
-    /**
-     * Optimisation de l'image (400x400) pour éviter les lenteurs de chargement.
-     */
     private function uploadPhoto($file) {
-        $filename = 'agent_' . time() . '.' . $file->getClientOriginalExtension();
+        // Enregistrement en .webp pour optimiser le stockage FCPB
+        $filename = 'agent_' . time() . '_' . Str::random(5) . '.webp';
         $path = 'agents/photos/' . $filename;
         
         $manager = new ImageManager(new Driver());
         $img = $manager->read($file->getRealPath())->cover(400, 400);
         
-        Storage::disk('public')->put($path, (string)$img->encode());
+        Storage::disk('public')->put($path, (string)$img->toWebp(80));
         return $path;
     }
 
@@ -163,7 +163,7 @@ class AgentController extends Controller
             $tempPassword = Str::random(10);
             Mail::to($agent->email)->send(new WelcomeAgentMail($agent, $tempPassword));
         } catch (\Exception $e) {
-            Log::warning("Échec de l'envoi de l'email de bienvenue à {$agent->email}: " . $e->getMessage());
+            Log::warning("Email non envoyé : " . $e->getMessage());
         }
     }
 }

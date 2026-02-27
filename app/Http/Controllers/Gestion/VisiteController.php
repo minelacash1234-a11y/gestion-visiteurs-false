@@ -7,6 +7,8 @@ use App\Models\{Visite, Visiteur, RendezVous, Badge, Salle, Agent, Accompagnant,
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Auth, Log, Storage};
 use Carbon\Carbon;
+use Illuminate\View\View;
+use Illuminate\Http\RedirectResponse;
 
 class VisiteController extends Controller
 {
@@ -18,7 +20,7 @@ class VisiteController extends Controller
      * Vérification stricte des horaires FCPB [2026-02-09]
      * Pas de rendez-vous/enregistrement entre 12h30-13h30, 16h00-08h00 et Week-ends.
      */
-    private function estHorsService()
+    private function estHorsService(): bool
     {
         $maintenant = now();
         $heure = $maintenant->format('H:i');
@@ -33,7 +35,7 @@ class VisiteController extends Controller
         return !($estMatin || $estApresMidi);
     }
 
-    public function index(Request $request)
+    public function index(Request $request): View
     {
         $query = Visite::with(['visiteur', 'user', 'agent', 'salle', 'badge', 'accompagnants']);
 
@@ -72,7 +74,18 @@ class VisiteController extends Controller
         ]);
     }
 
-    public function show($id)
+    /**
+     * Interface de scan pour la sortie (Mode Focus)
+     */
+    public function scanMode(): View
+    {
+        $horsService = $this->estHorsService();
+        $message = $horsService ? "Le service de scan est actuellement désactivé (Hors horaires de travail)." : null;
+
+        return view('visites.scan-focus', compact('horsService', 'message'));
+    }
+
+    public function show($id): View
     {
         $visite = Visite::with(['visiteur', 'agent', 'salle', 'badge', 'accompagnants', 'user'])->findOrFail($id);
         return view('visites.show', compact('visite'));
@@ -91,14 +104,15 @@ class VisiteController extends Controller
         $badgesDisponibles = Badge::where('statut', 'disponible')->orderBy('code_badge', 'asc')->get();
         $sallesDisponibles = Salle::all();
         
-        $rendezVous = RendezVous::where('statut', 'confirme')
-                                ->whereDate('date_rendez_vous', Carbon::today())
+        // CORRECTION MAJEURE : date_rdv au lieu de date_rendez_vous
+        $rendezVous = RendezVous::where('statut', RendezVous::STATUT_CONFIRME)
+                                ->whereDate('date_rdv', Carbon::today())
                                 ->get();
 
         return view('visites.create', compact('agents', 'services', 'badgesDisponibles', 'sallesDisponibles', 'rendezVous'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
         if ($this->estHorsService()) {
             return back()->with('error', "Enregistrement refusé : hors horaires d'ouverture.");
@@ -123,7 +137,7 @@ class VisiteController extends Controller
         try {
             DB::beginTransaction();
 
-            // 1. Gestion du Badge (Lock pour éviter les doublons en accès simultanés)
+            // 1. Gestion du Badge
             $badge = Badge::lockForUpdate()->findOrFail($validated['badge_id']);
             if ($badge->statut !== 'disponible') {
                 throw new \Exception("Le badge #{$badge->code_badge} n'est plus disponible.");
@@ -165,7 +179,7 @@ class VisiteController extends Controller
                 'code_visite'    => 'VST-' . strtoupper(bin2hex(random_bytes(3)))
             ]);
 
-            // 5. Gestion des Accompagnants (CORRIGÉ : Ajout type et numéro de pièce)
+            // 5. Gestion des Accompagnants
             if ($request->has('accompagnants')) {
                 foreach ($request->accompagnants as $data) {
                     if (isset($data['photo_cnib'])) {
@@ -200,7 +214,7 @@ class VisiteController extends Controller
         }
     }
 
-    public function destroy($id)
+    public function destroy($id): RedirectResponse
     {
         try {
             DB::transaction(function () use ($id) {
@@ -213,7 +227,6 @@ class VisiteController extends Controller
                     }
                 }
 
-                // Supprimer physiquement les images des accompagnants
                 foreach ($visite->accompagnants as $acc) {
                     if ($acc->photo_cnib) {
                         Storage::disk('public')->delete($acc->photo_cnib);
@@ -229,13 +242,13 @@ class VisiteController extends Controller
         }
     }
 
-    public function cloturerVisiteManuelle($id)
+    public function cloturerVisiteManuelle($id): RedirectResponse
     {
         $visite = Visite::findOrFail($id);
         return $this->cloturerVisite($visite);
     }
 
-    public function processScan(Request $request)
+    public function processScan(Request $request): RedirectResponse
     {
         $request->validate(['code_visite' => 'required|string']);
         $code = trim($request->code_visite);
@@ -252,7 +265,7 @@ class VisiteController extends Controller
         return $this->cloturerVisite($visite);
     }
 
-    private function cloturerVisite(Visite $visite)
+    private function cloturerVisite(Visite $visite): RedirectResponse
     {
         try {
             DB::transaction(function () use ($visite) {
@@ -277,7 +290,7 @@ class VisiteController extends Controller
         }
     }
 
-    private function getStats()
+    private function getStats(): array
     {
         return [
             'visites_jour' => Visite::whereDate('heure_entree', Carbon::today())->count(),

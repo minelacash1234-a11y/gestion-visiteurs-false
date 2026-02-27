@@ -13,17 +13,16 @@ class RapportRendezVousController extends Controller
 {
     public function __construct()
     {
-        // Force la langue en français pour les formats de date (Lundi, Janvier, etc.)
+        // Force la langue en français pour les formats de date
         Carbon::setLocale('fr');
     }
 
     /**
-     * 0. Index des rapports (Redirection)
-     * Évite l'erreur "View not found" en redirigeant vers le rapport journalier.
+     * 0. Index des rapports (Correction de la route avec underscore)
      */
-    public function index()
+    public function index_rdv()
     {
-        return redirect()->route('rapports.rendezvous.journalier');
+        return redirect()->route('rapports.rendez_vous.journalier');
     }
 
     /**
@@ -31,24 +30,42 @@ class RapportRendezVousController extends Controller
      */
     public function journalier(Request $request)
     {
-        // On récupère la date, sinon aujourd'hui par défaut
         $date = $request->get('date', Carbon::today()->format('Y-m-d'));
         $type = 'rendezvous';
 
-        // Récupération avec relations et tri chronologique
         $rendezVous = RendezVous::with(['visiteur', 'agent'])
-            ->whereDate('date_rendez_vous', $date)
+            ->whereDate('date_rdv', $date)
             ->orderBy('heure_debut', 'asc')
             ->get();
 
-        // Calcul des statistiques (KPIs) via la méthode privée
         $stats = $this->calculerStatistiques($rendezVous, Carbon::parse($date)->translatedFormat('l d F Y'));
 
         return view('rapports.rendezvous.journalier', compact('rendezVous', 'stats', 'date', 'type'));
     }
 
     /**
-     * 2. Rapport Mensuel
+     * 2. NOUVEAU : Rapport par Période personnalisée (Pour checker de date à date)
+     */
+    public function periodique(Request $request)
+    {
+        $date_debut = $request->get('date_debut', Carbon::now()->startOfMonth()->format('Y-m-d'));
+        $date_fin = $request->get('date_fin', Carbon::now()->format('Y-m-d'));
+        $type = 'rendezvous';
+
+        $rendezVous = RendezVous::with(['visiteur', 'agent'])
+            ->whereBetween('date_rdv', [$date_debut, $date_fin])
+            ->orderBy('date_rdv', 'asc')
+            ->orderBy('heure_debut', 'asc')
+            ->get();
+
+        $label = "Période du " . Carbon::parse($date_debut)->format('d/m/Y') . " au " . Carbon::parse($date_fin)->format('d/m/Y');
+        $stats = $this->calculerStatistiques($rendezVous, $label);
+
+        return view('rapports.rendezvous.journalier', compact('rendezVous', 'stats', 'date_debut', 'date_fin', 'type'));
+    }
+
+    /**
+     * 3. Rapport Mensuel
      */
     public function mensuel(Request $request)
     {
@@ -59,9 +76,9 @@ class RapportRendezVousController extends Controller
             $dateObjet = Carbon::parse($mois . '-01');
             
             $rendezVous = RendezVous::with(['visiteur', 'agent'])
-                ->whereMonth('date_rendez_vous', $dateObjet->month)
-                ->whereYear('date_rendez_vous', $dateObjet->year)
-                ->orderBy('date_rendez_vous', 'asc')
+                ->whereMonth('date_rdv', $dateObjet->month)
+                ->whereYear('date_rdv', $dateObjet->year)
+                ->orderBy('date_rdv', 'asc')
                 ->orderBy('heure_debut', 'asc')
                 ->get();
 
@@ -75,33 +92,39 @@ class RapportRendezVousController extends Controller
     }
 
     /**
-     * 3. Export Excel
+     * 4. Export Excel (Mis à jour pour supporter la période)
      */
     public function export(Request $request)
     {
         $date = $request->get('date');
+        $date_debut = $request->get('date_debut');
+        $date_fin = $request->get('date_fin');
         $mois = $request->get('mois');
 
         $query = RendezVous::with(['visiteur', 'agent']);
 
-        if ($date) {
-            $query->whereDate('date_rendez_vous', $date);
+        if ($date_debut && $date_fin) {
+            // Cas du rapport périodique
+            $query->whereBetween('date_rdv', [$date_debut, $date_fin]);
+            $filename = "registre_rdv_du_" . $date_debut . "_au_" . $date_fin . ".xlsx";
+        } elseif ($date) {
+            $query->whereDate('date_rdv', $date);
             $filename = "registre_rdv_" . $date . ".xlsx";
         } elseif ($mois) {
             try {
                 $dateObjet = Carbon::parse($mois . '-01');
-                $query->whereMonth('date_rendez_vous', $dateObjet->month)
-                      ->whereYear('date_rendez_vous', $dateObjet->year);
+                $query->whereMonth('date_rdv', $dateObjet->month)
+                      ->whereYear('date_rdv', $dateObjet->year);
                 $filename = "registre_rdv_mensuel_" . $mois . ".xlsx";
             } catch (\Exception $e) {
                 return back()->with('error', 'Date invalide pour l\'export.');
             }
         } else {
-            $query->whereDate('date_rendez_vous', Carbon::today());
+            $query->whereDate('date_rdv', Carbon::today());
             $filename = "registre_rdv_aujourdhui.xlsx";
         }
 
-        $data = $query->orderBy('date_rendez_vous', 'asc')
+        $data = $query->orderBy('date_rdv', 'asc')
                       ->orderBy('heure_debut', 'asc')
                       ->get();
 
@@ -109,17 +132,11 @@ class RapportRendezVousController extends Controller
             return back()->with('info', 'Aucune donnée à exporter pour cette période.');
         }
 
-        // Sécurité : vérification de la classe d'export avant exécution
-        if (!class_exists(RendezVousExport::class)) {
-            return back()->with('error', 'Le module d\'export (RendezVousExport) n\'est pas installé.');
-        }
-
         return Excel::download(new RendezVousExport($data), $filename);
     }
 
     /**
-     * Méthode privée pour centraliser le calcul des KPIs
-     * Assure que les règles de comptage sont les mêmes partout
+     * Calcul des KPIs (Inchangé mais fiable)
      */
     private function calculerStatistiques($collection, $labelPeriode)
     {

@@ -23,22 +23,23 @@
             --fcpb-green: {{ \App\Models\Setting::get('primary_color', '#2d8a42') }}; 
             --fcpb-green-dark: #1e5e2d; 
             --fcpb-light: #f4f7fe; 
+            --fcpb-white: #ffffff;
         }
         
         body { 
             margin: 0; padding: 0; min-height: 100vh;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: var(--fcpb-light);
-            background-image: linear-gradient(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.9)), url('{{ asset("img/batiment_fcpb.jpg") }}');
+            background-image: linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.92)), url('{{ asset("img/batiment_fcpb.jpg") }}');
             background-size: cover;
             background-position: center;
             background-attachment: fixed;
         }
 
-        /* Sidebar Glassmorphism */
+        /* Sidebar - Charte Verte */
         .sidebar { 
             width: var(--sidebar-width); height: 100vh; position: fixed; 
-            left: 0; top: 0; background: var(--fcpb-green); color: white; 
+            left: 0; top: 0; background: var(--fcpb-green); color: var(--fcpb-white); 
             transition: transform 0.3s ease; z-index: 1050; 
             border-right: 1px solid rgba(255,255,255,0.1);
             overflow-y: auto; display: flex; flex-direction: column;
@@ -53,8 +54,8 @@
         }
         
         .nav-link i { font-size: 1.1rem; margin-right: 12px; }
-        .nav-link:hover, .nav-link.active { background: rgba(255,255,255,0.2) !important; color: white !important; }
-        .nav-link.active { box-shadow: 0 4px 10px rgba(0,0,0,0.1); font-weight: 600; background: rgba(0,0,0,0.15) !important; }
+        .nav-link:hover, .nav-link.active { background: var(--fcpb-white) !important; color: var(--fcpb-green) !important; }
+        .nav-link.active { box-shadow: 0 4px 10px rgba(0,0,0,0.1); font-weight: 600; }
 
         .sidebar-label {
             padding: 1.2rem 1.5rem 0.4rem; font-size: 0.7rem;
@@ -76,20 +77,19 @@
         }
 
         .logout-section { margin-top: auto; border-top: 1px solid rgba(255,255,255,0.1); padding: 1rem 0; }
-        .avatar-circle { background-color: var(--fcpb-green-dark); color: white; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: bold; border: 2px solid white; overflow: hidden; }
-        .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
+        
+        .avatar-circle { 
+            background-color: var(--fcpb-green); color: white; 
+            width: 38px; height: 38px; display: flex; align-items: center; 
+            justify-content: center; border-radius: 50%; font-weight: bold; 
+            border: 2px solid var(--fcpb-green-dark); overflow: hidden; 
+        }
 
         .alert-hors-service {
             background: #fff3cd; color: #856404; border: 1px solid #ffeeba;
             border-radius: 12px; padding: 15px 20px; margin-bottom: 25px;
             display: flex; align-items: center; font-weight: 600;
             box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-            animation: fadeInDown 0.5s ease-out;
-        }
-
-        @keyframes fadeInDown {
-            from { opacity: 0; transform: translateY(-20px); }
-            to { opacity: 1; transform: translateY(0); }
         }
 
         @media (max-width: 992px) { 
@@ -108,7 +108,7 @@
             @php $logo = \App\Models\Setting::get('logo', 'img/logo-fcpb.png'); @endphp
             <img src="{{ asset($logo) }}" alt="Logo" class="bg-white rounded-circle p-1 mb-2 shadow-sm" width="60" height="60" style="object-fit: contain;">
             <h5 class="fw-bold mb-0 text-white">{{ \App\Models\Setting::get('app_name', 'FCPB') }}</h5>
-            <small class="opacity-75">{{ \App\Models\Setting::get('app_slogan', 'Gestion Visiteurs') }}</small>
+            <small class="opacity-75 text-white">{{ \App\Models\Setting::get('app_slogan', 'Coopérative au service de ses membres') }}</small>
         </div>
 
         <div class="nav flex-column mt-2 flex-grow-1">
@@ -116,10 +116,15 @@
             <a href="{{ route('tableau_de_bord.index') }}" class="nav-link {{ request()->routeIs('tableau_de_bord.*') ? 'active' : '' }}">
                 <i class="bi bi-grid-1x2"></i> <span>Tableau de Bord</span>
             </a>
+            
+            <a href="{{ route('visites.scan_mode') }}" class="nav-link {{ request()->routeIs('visites.scan_mode') ? 'active' : '' }}" style="background: rgba(255,255,255,0.1); border: 1px dashed rgba(255,255,255,0.3);">
+                <i class="bi bi-qr-code-scan text-warning"></i> <span class="text-warning fw-bold">SCANNER SORTIE</span>
+            </a>
+
             <a href="{{ route('visiteurs.index') }}" class="nav-link {{ request()->routeIs('visiteurs.*') ? 'active' : '' }}">
                 <i class="bi bi-people"></i> <span>Visiteurs</span>
             </a>
-            <a href="{{ route('visites.index') }}" class="nav-link {{ request()->routeIs('visites.*') ? 'active' : '' }}">
+            <a href="{{ route('visites.index') }}" class="nav-link {{ request()->routeIs('visites.*') && !request()->routeIs('visites.scan_mode') ? 'active' : '' }}">
                 <i class="bi bi-card-checklist"></i> <span>Visites</span>
             </a>
             <a href="{{ route('rendez_vous.index') }}" class="nav-link {{ request()->routeIs('rendez_vous.*') ? 'active' : '' }}">
@@ -186,26 +191,26 @@
                 <button class="btn btn-light d-lg-none me-3" id="btnToggleSidebar">
                     <i class="bi bi-list fs-4"></i>
                 </button>
-                <h5 class="fw-bold mb-0">@yield('title')</h5>
+                <h5 class="fw-bold mb-0 text-success">@yield('title')</h5>
             </div>
             
             <div class="d-flex align-items-center">
                 <div class="me-4 d-none d-md-block text-end">
-                    <div class="fw-bold small">{{ now()->translatedFormat('d F Y') }}</div>
+                    <div class="fw-bold small text-dark">{{ now()->translatedFormat('d F Y') }}</div>
                     <div class="text-muted small" id="liveClock">{{ now()->format('H:i:s') }}</div>
                 </div>
 
-                <div class="d-flex align-items-center bg-white p-1 rounded-pill px-3 shadow-sm border">
+                <div class="d-flex align-items-center bg-white p-1 rounded-pill px-3 shadow-sm border border-success">
                     <div class="avatar-circle me-2">
                         @if(auth()->user()->photo)
                             <img src="{{ asset('storage/' . auth()->user()->photo) }}" alt="Profil">
                         @else
-                            <span>{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
+                            <span class="text-white">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
                         @endif
                     </div>
                     <div class="d-flex flex-column">
                         <span class="fw-semibold small">{{ auth()->user()->name }}</span>
-                        <small class="text-muted" style="font-size: 0.65rem;">{{ strtoupper(auth()->user()->role) }}</small>
+                        <small class="text-success fw-bold" style="font-size: 0.65rem;">{{ strtoupper(auth()->user()->role) }}</small>
                     </div>
                 </div>
             </div>
@@ -224,18 +229,19 @@
                 <i class="bi bi-clock-history me-3 fs-4"></i>
                 <div>
                     <strong>Accès Restreint :</strong> 
-                    @if($isWeekend) Nous sommes en week-end. Personne n'est au travail.
+                    @if($isWeekend) Nous sommes en week-end (Personne n'est au travail).
                     @elseif($isPause) Pause déjeuner (12h30 - 13h30).
-                    @else L'établissement est fermé (Fermeture à 16h00).
+                    @else L'établissement est fermé (Horaires de travail : 08h00 - 16h00).
                     @endif
                 </div>
             </div>
         @endif
 
+        {{-- GESTION UNIQUE DES NOTIFICATIONS SUCCÈS --}}
         @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4" role="alert">
+            <div id="auto-close-alert" class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4 bg-success text-white" role="alert">
                 <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         @endif
 
@@ -263,8 +269,8 @@
         setInterval(function() {
             const now = new Date();
             const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
-                             now.getMinutes().toString().padStart(2, '0') + ":" + 
-                             now.getSeconds().toString().padStart(2, '0');
+                               now.getMinutes().toString().padStart(2, '0') + ":" + 
+                               now.getSeconds().toString().padStart(2, '0');
             $('#liveClock').text(timeString);
         }, 1000);
 
@@ -272,26 +278,18 @@
             $('#sidebar').toggleClass('show');
         });
 
-        // MODIFICATION ICI : Recherche désactivée par défaut (minimumInputLength)
+        // Fermeture automatique après 5s
+        setTimeout(function() {
+            $("#auto-close-alert").fadeOut('slow');
+        }, 5000);
+
         $('.select2').each(function() {
             $(this).select2({
                 theme: 'bootstrap-5',
                 width: '100%',
-                placeholder: "Rechercher un nom...",
-                allowClear: true,
-                minimumInputLength: 1, // La liste ne s'affiche qu'après la saisie d'un caractère
-                dropdownParent: $(this).parent(),
-                language: {
-                    inputTooShort: function() {
-                        return "Veuillez saisir au moins un caractère pour voir les noms";
-                    }
-                }
+                placeholder: "Rechercher...",
+                allowClear: true
             });
-        });
-
-        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
-        var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-          return new bootstrap.Tooltip(tooltipTriggerEl)
         });
     });
 </script>

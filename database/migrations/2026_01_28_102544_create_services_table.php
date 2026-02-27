@@ -11,16 +11,25 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Sécurité pour éviter les conflits au refresh
+        Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('services');
+        Schema::enableForeignKeyConstraints();
+
         Schema::create('services', function (Blueprint $table) {
             $table->id();
             
-            // Relation avec la Direction
-            $table->foreignId('direction_id')->constrained()->onDelete('cascade');
+            // 1. Relation avec la Direction (Doit être créée avant ce fichier)
+            $table->foreignId('direction_id')->constrained('directions')->onDelete('cascade');
             
-            // Relation avec l'Agent (Chef de Service)
-            // C'est cet agent qui recevra rendez_vous_notification.blade.php [cite: 2026-02-09]
-            $table->foreignId('agent_id')->constrained('agents')->onDelete('cascade');
+            // 2. Relation avec l'Agent (Chef de Service)
+            /** * CORRECTION CRUCIALE : 
+             * On remplace 'agents' par 'users' car c'est la table qui existe réellement.
+             * On ajoute nullable() au cas où un service n'a pas encore de chef attitré.
+             */
+            $table->foreignId('agent_id')->nullable()->constrained('users')->onDelete('cascade');
 
+            // 3. Informations du Service
             $table->string('nom')->unique(); // ex: Service Informatique
             $table->string('code')->nullable(); // ex: SERV-INFO
             $table->text('description')->nullable();

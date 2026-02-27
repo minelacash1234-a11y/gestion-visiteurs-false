@@ -41,11 +41,11 @@
                                 @enderror
                             </div>
 
-                            {{-- 3. Sélection du Responsable (Chef de Service) --}}
+                            {{-- 3. Sélection du Responsable (RENDU OPTIONNEL POUR BRISER LA BOUCLE) --}}
                             <div class="col-md-12">
-                                <label class="form-label fw-bold">Responsable (Chef de Service) <span class="text-danger">*</span></label>
-                                <select name="agent_id" class="form-select @error('agent_id') is-invalid @enderror" required>
-                                    <option value="">Choisir l'agent responsable de ce service...</option>
+                                <label class="form-label fw-bold">Responsable (Chef de Service)</label>
+                                <select name="agent_id" class="form-select @error('agent_id') is-invalid @enderror">
+                                    <option value="">-- Aucun pour le moment (permet de créer l'agent après) --</option>
                                     @foreach($agents as $agent)
                                         <option value="{{ $agent->id }}" {{ old('agent_id') == $agent->id ? 'selected' : '' }}>
                                             {{ $agent->nom_complet }} ({{ $agent->matricule }})
@@ -53,7 +53,8 @@
                                     @endforeach
                                 </select>
                                 <div class="form-text text-muted">
-                                    <i class="bi bi-info-circle me-1"></i> Les informations de contact, bureau et étage seront récupérées automatiquement depuis le profil de l'agent.
+                                    <i class="bi bi-exclamation-triangle me-1"></i> 
+                                    Si l'agent n'existe pas encore, laissez vide, enregistrez le service, créez l'agent, puis revenez modifier ce service.
                                 </div>
                                 @error('agent_id')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -65,8 +66,8 @@
                         <div class="alert alert-info mt-4 border-0 bg-light">
                             <small class="d-block mb-1"><strong>Note de gestion :</strong></small>
                             <ul class="small mb-0">
-                                <li>L'email de l'agent choisi recevra les fichiers <code>rendez_vous_notification.blade.php</code> [cite: 2026-02-09].</li>
-                                <li>Les rendez-vous seront automatiquement restreints aux horaires de travail (hors 12h30-13h30, après 16h00 et weekends) [cite: 2026-02-09].</li>
+                                <li>L'email du responsable recevra les notifications <code>rendez_vous_notification.blade.php</code> [cite: 2026-02-09].</li>
+                                <li>Disponibilité : Hors 12h30-13h30, après 16h00 et weekends [cite: 2026-02-09].</li>
                             </ul>
                         </div>
 

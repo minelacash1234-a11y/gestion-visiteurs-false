@@ -2,6 +2,18 @@
 
 @section('title', 'Gestion du Personnel - Agents')
 
+{{-- Style correctif pour les menus d'actions coupés --}}
+@push('styles')
+<style>
+    .table-responsive { overflow: visible !important; }
+    .dropdown-menu { z-index: 1060 !important; }
+    /* Couleur entreprise : Vert */
+    .btn-primary { background-color: #28a745 !important; border-color: #28a745 !important; }
+    .text-primary { color: #28a745 !important; }
+    .bg-primary-subtle { background-color: rgba(40, 167, 69, 0.1) !important; }
+</style>
+@endpush
+
 @section('content')
 <div class="container-fluid py-4">
 
@@ -11,7 +23,7 @@
             <h4 class="fw-bold text-dark mb-1">
                 <i class="bi bi-person-badge-fill me-2 text-primary"></i>Répertoire des Agents
             </h4>
-            <p class="text-muted small mb-0">Gestion centralisée du personnel, des services et des accès sécurisés.</p>
+            <p class="text-muted small mb-0">Gestion centralisée du personnel et des services.</p>
         </div>
         <div class="col-md-6 text-md-end">
             <button class="btn btn-primary rounded-pill px-4 shadow-sm" onclick="ouvrirModalAjout()">
@@ -19,27 +31,6 @@
             </button>
         </div>
     </div>
-
-    {{-- Alertes avec Auto-fermeture (JS en bas) --}}
-    @if(session('success'))
-        <div id="alert-success" class="alert alert-success border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center alert-dismissible fade show">
-            <i class="bi bi-check-circle-fill me-2"></i>
-            <div>{{ session('success') }}</div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
-    @if ($errors->any())
-        <div id="alert-error" class="alert alert-danger border-0 shadow-sm rounded-4 mb-4 alert-dismissible fade show">
-            <ul class="mb-0">
-                @foreach ($errors->all() as $error)
-                    <li><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ $error }}</li>
-                @endforeach
-            </ul>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
-
     {{-- 2. BLOC STATISTIQUES --}}
     <div class="row g-3 mb-4">
         <div class="col-md-4">
@@ -78,7 +69,7 @@
     </div>
 
     {{-- 3. TABLEAU DES AGENTS --}}
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card border-0 shadow-sm rounded-4">
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -87,7 +78,7 @@
                             <th class="ps-4 py-3 border-0 text-uppercase small fw-bold text-muted">#</th>
                             <th class="border-0 text-uppercase small fw-bold text-muted">Agent & Matricule</th>
                             <th class="border-0 text-uppercase small fw-bold text-muted">Contact / Email</th>
-                            <th class="border-0 text-uppercase small fw-bold text-muted">Service & Localisation</th>
+                            <th class="border-0 text-uppercase small fw-bold text-muted">Service & Bureau</th>
                             <th class="border-0 text-uppercase small fw-bold text-muted">Statut</th>
                             <th class="pe-4 border-0 text-uppercase small fw-bold text-muted text-end">Actions</th>
                         </tr>
@@ -102,10 +93,10 @@
                                         @php
                                             $photoUrl = ($agent->photo) 
                                                 ? asset('storage/' . $agent->photo) 
-                                                : "https://ui-avatars.com/api/?name=" . urlencode($agent->nom_complet) . "&background=0d6efd&color=fff";
+                                                : "https://ui-avatars.com/api/?name=" . urlencode($agent->nom_complet) . "&background=28a745&color=fff";
                                         @endphp
-                                        <img src="{{ $photoUrl }}" class="rounded-circle object-fit-cover shadow-sm border" width="45" height="45" alt="Avatar">
-                                        <span class="position-absolute bottom-0 end-0 p-1 {{ $agent->statut == 'Actif' ? 'bg-success' : 'bg-danger' }} border border-white rounded-circle shadow-sm"></span>
+                                        <img src="{{ $photoUrl }}" class="rounded-circle object-fit-cover shadow-sm border" width="45" height="45">
+                                        <span class="position-absolute bottom-0 end-0 p-1 {{ $agent->statut == 'Actif' ? 'bg-success' : 'bg-danger' }} border border-white rounded-circle"></span>
                                     </div>
                                     <div class="ms-3">
                                         <div class="fw-bold text-dark mb-0">{{ $agent->nom_complet }}</div>
@@ -114,62 +105,36 @@
                                 </div>
                             </td>
                             <td>
-                                <div class="small fw-semibold text-dark"><i class="bi bi-telephone me-1 text-muted"></i>{{ $agent->telephone }}</div>
-                                <div class="small text-muted"><i class="bi bi-envelope me-1"></i>{{ $agent->email ?? 'N/A' }}</div>
+                                <div class="small fw-semibold text-dark">{{ $agent->telephone }}</div>
+                                <div class="small text-muted">{{ $agent->email ?? 'N/A' }}</div>
                             </td>
                             <td>
-                                <div class="mb-1 fw-bold small text-dark">{{ $agent->service->nom ?? 'Service non défini' }}</div>
-                                <div class="d-flex gap-1 flex-wrap">
-                                    <span class="badge bg-info-subtle text-info border border-info-subtle fw-normal small">
-                                        <i class="bi bi-layers me-1"></i>Étage {{ $agent->etage_nom }}
-                                    </span>
-                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-normal small">
-                                        <i class="bi bi-door-closed me-1"></i>Bureau: {{ $agent->salle->nom ?? 'Non affecté' }}
-                                    </span>
-                                </div>
+                                <div class="mb-1 fw-bold small text-dark">{{ $agent->service->nom ?? 'N/A' }}</div>
+                                <span class="badge bg-light text-dark border fw-normal small">
+                                    Bureau: {{ $agent->salle->nom ?? 'N/A' }} (Étage {{ $agent->etage_nom }})
+                                </span>
                             </td>
                             <td>
                                 <span class="badge {{ $agent->statut == 'Actif' ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }} px-3 py-2 rounded-pill">
-                                    ● {{ $agent->statut }}
+                                    {{ $agent->statut }}
                                 </span>
                             </td>
                             <td class="pe-4 text-end">
                                 <div class="dropdown">
-                                    <button class="btn btn-light btn-sm rounded-circle border shadow-sm" data-bs-toggle="dropdown">
+                                    <button class="btn btn-light btn-sm rounded-circle border shadow-sm" data-bs-toggle="dropdown" aria-expanded="false">
                                         <i class="bi bi-three-dots-vertical"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow rounded-3">
-                                        <li>
-                                            <a class="dropdown-item small py-2" href="javascript:void(0)" onclick='voirAgent(@json($agent->load(["service", "salle"])))'>
-                                                <i class="bi bi-eye me-2 text-info"></i> Voir la fiche
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item small py-2 btn-edit" href="javascript:void(0)" 
-                                               data-agent='@json($agent)'
-                                               data-url="{{ route('agents.update', $agent->id) }}">
-                                                <i class="bi bi-pencil me-2 text-warning"></i> Modifier
-                                            </a>
-                                        </li>
+                                        <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick='voirAgent(@json($agent->load(["service", "salle"])))'><i class="bi bi-eye me-2 text-info"></i> Voir la fiche</a></li>
+                                        <li><a class="dropdown-item py-2 btn-edit" href="javascript:void(0)" data-agent='@json($agent)' data-url="{{ route('agents.update', $agent->id) }}"><i class="bi bi-pencil me-2 text-warning"></i> Modifier</a></li>
                                         <li><hr class="dropdown-divider"></li>
-                                        <li>
-                                            <button onclick="confirmerSuppression('{{ $agent->id }}', '{{ addslashes($agent->nom_complet) }}')" class="dropdown-item small py-2 text-danger">
-                                                <i class="bi bi-trash me-2"></i> Supprimer
-                                            </button>
-                                        </li>
+                                        <li><button onclick="confirmerSuppression('{{ $agent->id }}', '{{ addslashes($agent->nom_complet) }}')" class="dropdown-item py-2 text-danger"><i class="bi bi-trash me-2"></i> Supprimer</button></li>
                                     </ul>
                                 </div>
                             </td>
                         </tr>
                         @empty
-                        <tr>
-                            <td colspan="6" class="text-center py-5">
-                                <div class="py-4">
-                                    <i class="bi bi-person-x fs-1 text-muted"></i>
-                                    <p class="text-muted mt-2">Aucun agent trouvé dans la base.</p>
-                                </div>
-                            </td>
-                        </tr>
+                        <tr><td colspan="6" class="text-center py-5 text-muted">Aucun agent trouvé.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -182,7 +147,7 @@
 </div>
 
 {{-- 4. MODAL UNIQUE (AJOUT/MODIF) --}}
-<div class="modal fade" id="modalAgent" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="modalAgent" data-bs-backdrop="static" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header bg-light border-0 p-4">
@@ -194,71 +159,59 @@
                 <div id="methodField"></div>
                 
                 <div class="modal-body p-4">
-                    <div class="row g-4">
-                        <div class="col-12">
-                            <h6 class="text-primary fw-bold small text-uppercase mb-3"><i class="bi bi-info-circle me-2"></i>Informations Personnelles</h6>
-                            <div class="row g-3">
-                                <div class="col-md-8">
-                                    <label class="small fw-bold mb-1">Nom Complet <span class="text-danger">*</span></label>
-                                    <input type="text" name="nom_complet" class="form-control border-1 shadow-none" required placeholder="Ex: Jean ZONGO">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="small fw-bold mb-1">Photo de profil</label>
-                                    <input type="file" name="photo" class="form-control border-1 shadow-none" accept="image/*">
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="small fw-bold mb-1">Email Professionnel</label>
-                                    <input type="email" name="email" class="form-control border-1 shadow-none" placeholder="agent@fcpb.bf">
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="small fw-bold mb-1">Téléphone <span class="text-danger">*</span></label>
-                                    <input type="text" name="telephone" class="form-control border-1 shadow-none" required placeholder="+226 XX XX XX XX">
-                                </div>
-                            </div>
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="small fw-bold mb-1">Nom Complet <span class="text-danger">*</span></label>
+                            <input type="text" name="nom_complet" class="form-control @error('nom_complet') is-invalid @enderror" value="{{ old('nom_complet') }}" required>
+                            @error('nom_complet') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
-
-                        <div class="col-12">
-                            <h6 class="text-primary fw-bold small text-uppercase mb-3 mt-2"><i class="bi bi-geo-alt-fill me-2"></i>Affectation & Emplacement</h6>
-                            <div class="row g-3">
-                                <div class="col-md-6">
-                                    <label class="small fw-bold mb-1">Bureau / Salle <span class="text-danger">*</span></label>
-                                    <select name="salle_id" id="select_salle" class="form-select border-1 shadow-none" required>
-                                        <option value="" disabled selected>-- Choisir le bureau --</option>
-                                        @foreach($salles as $salle)
-                                            <option value="{{ $salle->id }}">
-                                                {{ $salle->nom }} (Étage: {{ $salle->etage ?? 'RDC' }})
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="small fw-bold mb-1">Service d'affectation <span class="text-danger">*</span></label>
-                                    <select name="service_id" id="select_service" class="form-select border-1 shadow-none" required>
-                                        <option value="" disabled selected>-- Choisir le service --</option>
-                                        @foreach($services as $service)
-                                            <option value="{{ $service->id }}">
-                                                Service {{ $service->nom }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="small fw-bold mb-1">Fonction Précise <span class="text-danger">*</span></label>
-                                    <input type="text" name="fonction" class="form-control border-1 shadow-none" required placeholder="Ex: Analyste financier">
-                                </div>
-
-                                <div class="col-md-6 d-flex align-items-end justify-content-end">
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="radio" name="statut" id="statutActif" value="Actif" checked>
-                                        <label class="form-check-label small fw-bold text-success" for="statutActif">Actif</label>
-                                    </div>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="radio" name="statut" id="statutInactif" value="Inactif">
-                                        <label class="form-check-label small fw-bold text-danger" for="statutInactif">Inactif</label>
-                                    </div>
-                                </div>
+                        <div class="col-md-4">
+                            <label class="small fw-bold mb-1">Photo (Max 64 Mo)</label>
+                            <input type="file" name="photo" class="form-control @error('photo') is-invalid @enderror">
+                            @error('photo') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold mb-1">Email Professionnel</label>
+                            <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}">
+                            @error('email') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold mb-1">Téléphone <span class="text-danger">*</span></label>
+                            <input type="text" name="telephone" class="form-control @error('telephone') is-invalid @enderror" value="{{ old('telephone') }}" required>
+                            @error('telephone') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold mb-1">Bureau / Salle <span class="text-danger">*</span></label>
+                            <select name="salle_id" class="form-select @error('salle_id') is-invalid @enderror" required>
+                                <option value="" disabled selected>-- Choisir --</option>
+                                @foreach($salles as $salle)
+                                    <option value="{{ $salle->id }}">{{ $salle->nom }} (Étage: {{ $salle->etage ?? 'RDC' }})</option>
+                                @endforeach
+                            </select>
+                            @error('salle_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold mb-1">Service <span class="text-danger">*</span></label>
+                            <select name="service_id" class="form-select @error('service_id') is-invalid @enderror" required>
+                                <option value="" disabled selected>-- Choisir --</option>
+                                @foreach($services as $service)
+                                    <option value="{{ $service->id }}">{{ $service->nom }}</option>
+                                @endforeach
+                            </select>
+                            @error('service_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold mb-1">Fonction <span class="text-danger">*</span></label>
+                            <input type="text" name="fonction" class="form-control @error('fonction') is-invalid @enderror" value="{{ old('fonction') }}" required>
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end justify-content-center">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="statut" id="statutActif" value="Actif" checked>
+                                <label class="form-check-label text-success fw-bold" for="statutActif">Actif</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="statut" id="statutInactif" value="Inactif">
+                                <label class="form-check-label text-danger fw-bold" for="statutInactif">Inactif</label>
                             </div>
                         </div>
                     </div>
@@ -275,34 +228,26 @@
 
 @push('scripts')
 <script>
-    // --- 1. GESTION DES NOTIFICATIONS (AUTO-HIDE) ---
-    document.addEventListener('DOMContentLoaded', function() {
-        // Liste des alertes à faire disparaître
-        const alerts = document.querySelectorAll('.alert-success, .alert-danger');
-        
-        alerts.forEach(function(alert) {
-            setTimeout(function() {
-                // Animation de sortie en fondu
-                alert.style.transition = "opacity 0.6s ease, transform 0.6s ease";
-                alert.style.opacity = "0";
-                alert.style.transform = "translateY(-20px)";
-                
-                // Suppression définitive du DOM après l'animation
-                setTimeout(() => {
-                    const bsAlert = new bootstrap.Alert(alert);
-                    bsAlert.close();
-                }, 600);
-            }, 4000); // 4 secondes de visibilité
+    // Si des erreurs de validation existent, on réouvre le modal automatiquement
+    @if ($errors->any())
+        $(document).ready(function() {
+            var myModal = new bootstrap.Modal(document.getElementById('modalAgent'));
+            myModal.show();
         });
+    @endif
+
+    // Animation auto-hide notifications
+    document.addEventListener('DOMContentLoaded', function() {
+        setTimeout(() => {
+            $('.alert').fadeOut(600);
+        }, 4000);
     });
 
-    // --- 2. GESTION DU MODAL ET FORMULAIRE ---
-    const modalElement = document.getElementById('modalAgent');
-    const modalAgent = new bootstrap.Modal(modalElement);
+    const modalAgent = new bootstrap.Modal(document.getElementById('modalAgent'));
     const form = document.getElementById('formAgent');
 
     function ouvrirModalAjout() {
-        document.getElementById('modalTitle').innerHTML = '<i class="bi bi-person-plus-fill me-2 text-primary"></i>Ajouter un nouvel agent';
+        document.getElementById('modalTitle').innerHTML = '<i class="bi bi-person-plus-fill me-2 text-primary"></i>Ajouter un agent';
         form.action = "{{ route('agents.store') }}";
         form.reset();
         document.getElementById('methodField').innerHTML = '';
@@ -311,12 +256,10 @@
 
     $(document).on('click', '.btn-edit', function() {
         const agent = $(this).data('agent');
-        const url = $(this).data('url');
-
         document.getElementById('modalTitle').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Modifier le profil';
-        form.action = url;
+        form.action = $(this).data('url');
         document.getElementById('methodField').innerHTML = '@method("PUT")';
-
+        
         form.querySelector('[name="nom_complet"]').value = agent.nom_complet;
         form.querySelector('[name="email"]').value = agent.email || '';
         form.querySelector('[name="telephone"]').value = agent.telephone;
@@ -326,71 +269,42 @@
         
         document.getElementById('statutActif').checked = (agent.statut === 'Actif');
         document.getElementById('statutInactif').checked = (agent.statut === 'Inactif');
-
         modalAgent.show();
     });
 
-    // --- 3. FICHE AGENT (AVEC RAPPEL HORAIRES) ---
     function voirAgent(agent) {
-        const etage = (agent.salle && agent.salle.etage) ? agent.salle.etage : 'RDC';
-        const photoUrl = agent.photo 
-            ? `/storage/${agent.photo}` 
-            : `https://ui-avatars.com/api/?name=${encodeURIComponent(agent.nom_complet)}&background=0d6efd&color=fff`;
-
         Swal.fire({
             title: `<strong>Fiche de l'Agent</strong>`,
             html: `
-                <div class="text-center mb-3">
-                    <img src="${photoUrl}" class="rounded-circle shadow border" style="width: 90px; height: 90px; object-fit: cover;">
-                    <h5 class="mt-3 mb-0 text-dark fw-bold">${agent.nom_complet}</h5>
-                    <code class="text-primary fw-bold d-block mt-1">${agent.matricule || 'N/A'}</code>
-                </div>
                 <div class="text-start p-3 bg-light rounded-3 border small">
-                    <div class="mb-2"><i class="bi bi-briefcase me-2 text-primary"></i><b>Service:</b> ${agent.service ? agent.service.nom : 'Non défini'}</div>
-                    <div class="mb-2"><i class="bi bi-layers me-2 text-primary"></i><b>Étage:</b> ${etage}</div>
-                    <div class="mb-2"><i class="bi bi-door-closed me-2 text-primary"></i><b>Bureau:</b> ${agent.salle ? agent.salle.nom : 'Non affecté'}</div>
-                    <div class="mb-2"><i class="bi bi-telephone me-2 text-primary"></i><b>Contact:</b> ${agent.telephone}</div>
-                    <div class="mb-2"><i class="bi bi-envelope me-2 text-primary"></i><b>Email:</b> ${agent.email || 'N/A'}</div>
-                    
-                    <div class="alert alert-warning py-2 mt-3 mb-0 border-0 shadow-none" style="font-size: 0.75rem;">
-                        <i class="bi bi-clock-fill me-2"></i>
-                        <b>Disponibilité Professionnelle :</b><br>
-                        • Lun-Ven : 08h00 - 12h30 | 13h30 - 16h00<br>
-                        • Sam-Dim : Aucun rendez-vous possible.
+                    <div class="mb-2"><b>Nom:</b> ${agent.nom_complet}</div>
+                    <div class="mb-2"><b>Service:</b> ${agent.service ? agent.service.nom : 'N/A'}</div>
+                    <div class="mb-2"><b>Bureau:</b> ${agent.salle ? agent.salle.nom : 'N/A'}</div>
+                    <div class="mb-2"><b>Contact:</b> ${agent.telephone}</div>
+                    <div class="alert alert-warning py-2 mt-3 mb-0" style="font-size: 0.7rem;">
+                        <i class="bi bi-clock"></i> Pause : 12h30 - 13h30
                     </div>
-                </div>
-            `,
+                </div>`,
             confirmButtonText: 'Fermer',
-            confirmButtonColor: '#0d6efd'
+            confirmButtonColor: '#28a745'
         });
     }
 
-    // --- 4. SUPPRESSION ---
     function confirmerSuppression(id, nom) {
         Swal.fire({
             title: 'Supprimer ' + nom + ' ?',
-            text: "Attention : Cette action est irréversible.",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',
-            confirmButtonText: 'Oui, supprimer',
-            cancelButtonText: 'Annuler'
+            confirmButtonText: 'Supprimer'
         }).then((result) => {
             if (result.isConfirmed) {
                 fetch(`/administration/agents/${id}`, {
                     method: 'DELETE',
-                    headers: { 
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}', 
-                        'Accept': 'application/json' 
-                    }
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        Swal.fire('Supprimé !', data.message, 'success').then(() => location.reload());
-                    } else {
-                        Swal.fire('Erreur', data.message, 'error');
-                    }
+                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
+                }).then(r => r.json()).then(data => {
+                    if (data.status === 'success') location.reload();
+                    else Swal.fire('Erreur', data.message, 'error');
                 });
             }
         });

@@ -36,14 +36,11 @@ Route::get('/', function () {
     return auth()->check() ? redirect()->route('tableau_de_bord.index') : redirect()->route('login');
 });
 
-// Route de secours pour éviter l'expiration de session (Erreur 419)
 Route::get('/refresh-csrf', function() {
     return response()->json(['token' => csrf_token()]);
 })->name('refresh.csrf');
 
-/** * ACTIONS VIA EMAIL (Décision Agent) 
- * Middleware 'signed' pour la sécurité des liens envoyés par notification
- */
+/** ACTIONS VIA EMAIL **/
 Route::prefix('rendez-vous/decision')->group(function () {
     Route::get('/statut/{id}/{statut}', [RendezVousController::class, 'updateStatut'])->name('rendez_vous.updateStatut')->middleware('signed'); 
     Route::get('/refus-motif/{id}', [RendezVousController::class, 'formulaireRefus'])->name('rendez_vous.formulaireRefus')->middleware('signed');
@@ -88,7 +85,6 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('directions', DirectionController::class);
     Route::resource('services', ServiceController::class);
 
-    // Agents : On définit les routes spécifiques AVANT le resource
     Route::prefix('administration/agents')->name('agents.')->group(function () {
         Route::get('/search-ajax', [AgentController::class, 'search'])->name('search'); 
         Route::get('/details/{agent}', [AgentController::class, 'getDetails'])->name('details');
@@ -106,8 +102,14 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('visiteurs', VisiteurController::class);
 
     Route::prefix('visites')->name('visites.')->group(function () {
-        Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode');
-        Route::post('/process-scan', [VisiteController::class, 'processScan'])->name('scan.process');
+        // Double déclaration pour assurer la compatibilité avec toutes les vues
+        Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode'); 
+        Route::get('/scan-mode-alt', [VisiteController::class, 'scanMode'])->name('scan_mode'); 
+        
+        // CORRECTION CRUCIALE : On utilise le nom process-scan attendu par l'erreur 500
+        Route::post('/process-scan', [VisiteController::class, 'processScan'])->name('process-scan'); 
+        Route::post('/process-legacy', [VisiteController::class, 'processScan'])->name('scan.process'); 
+        
         Route::patch('/{visite}/terminer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('terminer');
         Route::get('/export-pdf', [VisiteController::class, 'export'])->name('export');
     });
@@ -137,13 +139,15 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{salle}/forcer-liberation', [SalleController::class, 'forcerLiberation'])->name('forcer-liberation');
     });
     Route::resource('locaux', SalleController::class)->names('salles')->parameters(['locaux' => 'salle']);
-    Route::resource('reservations-salles', ReservationController::class)->names('reservations');
+
+    Route::resource('reservations-salles', ReservationController::class)
+        ->names('reservations')
+        ->parameters(['reservations-salles' => 'reservation']);
 
     /** 6. SÉCURITÉ & ALERTES **/
     Route::prefix('gestion-alertes')->name('alertes.')->group(function () {
         Route::get('/', [AlerteController::class, 'index'])->name('index'); 
         Route::get('/diffuser', [AlerteController::class, 'showDiffuserForm'])->name('diffuser');
-        Route::get('/creer', [AlerteController::class, 'showDiffuserForm'])->name('create'); // Alias
         Route::post('/envoyer', [AlerteController::class, 'envoyerNotification'])->name('envoyer');
         Route::patch('/{id}/resoudre', [AlerteController::class, 'resoudre'])->name('resoudre');
     });
@@ -152,23 +156,23 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('rapports')->name('rapports.')->group(function () {
         Route::get('/', [RapportVisiteController::class, 'index'])->name('index'); 
         
-        // Rapports Visites
         Route::prefix('visites')->name('visites.')->group(function () {
             Route::get('/journalier', [RapportVisiteController::class, 'journalier'])->name('journalier');
             Route::get('/mensuel', [RapportVisiteController::class, 'mensuel'])->name('mensuel');
+            Route::get('/periodique', [RapportVisiteController::class, 'periodique'])->name('periodique');
             Route::get('/export-excel', [RapportVisiteController::class, 'exportExcel'])->name('export.excel');
         });
 
-        // Rapports Rendez-vous
         Route::prefix('rendez-vous')->name('rendez_vous.')->group(function () {
             Route::get('/', [RapportRendezVousController::class, 'index_rdv'])->name('index_rdv');
             Route::get('/journalier', [RapportRendezVousController::class, 'journalier'])->name('journalier');
             Route::get('/mensuel', [RapportRendezVousController::class, 'mensuel'])->name('mensuel');
+            Route::get('/periodique', [RapportRendezVousController::class, 'periodique'])->name('periodique');
             Route::get('/export-excel', [RapportRendezVousController::class, 'export'])->name('export.excel');
         });
     });
 
-    /** 8. ADMINISTRATION (Réservé aux Admins) **/
+    /** 8. ADMINISTRATION **/
     Route::middleware(['can:admin-only'])->group(function () {
         Route::resource('utilisateurs', UtilisateurController::class);
         Route::prefix('audit')->name('audit.')->group(function () {

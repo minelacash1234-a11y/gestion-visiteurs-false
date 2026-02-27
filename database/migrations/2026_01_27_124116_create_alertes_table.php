@@ -14,24 +14,36 @@ return new class extends Migration
         Schema::create('alertes', function (Blueprint $table) {
             $table->id();
             
-            // Traçabilité : Qui a créé l'alerte
+            // Relation avec l'utilisateur (Traçabilité)
             $table->foreignId('user_id')
                   ->nullable()
                   ->constrained('users')
                   ->onDelete('set null');
 
-            // Localisation : Où se passe l'incident
+            // Relation avec la visite (Celle qui causait l'erreur "Column not found")
+            // On la met en nullable() dès le départ pour satisfaire la migration de février
+            $table->foreignId('visite_id')
+                  ->nullable() 
+                  ->constrained('visites')
+                  ->onDelete('cascade');
+
+            // Relation avec la salle (Localisation)
             $table->foreignId('salle_id')
                   ->nullable()
                   ->constrained('salles')
                   ->onDelete('set null');
 
-            // Contenu
+            // Contenu de l'alerte
             $table->string('titre', 150);
-            $table->text('description');
+            
+            /** * On garde 'message' comme colonne principale car les migrations 
+             * de suivi de sécurité l'exigent.
+             */
+            $table->text('message'); 
+            $table->text('description')->nullable();
 
-            // Catégorisation avec valeurs par défaut
-            $table->enum('type', ['travaux', 'maintenance', 'danger_modere', 'exercice'])
+            // Catégorisation
+            $table->enum('type', ['travaux', 'maintenance', 'danger_modere', 'exercice', 'securite'])
                   ->default('maintenance');
             
             $table->enum('priorite', ['basse', 'moyenne', 'haute'])
@@ -40,7 +52,12 @@ return new class extends Migration
             $table->enum('statut', ['actif', 'resolu', 'ignore'])
                   ->default('actif');
 
-            // Indexation pour les performances de recherche
+            /**
+             * AJOUT ANTICIPÉ : Demandé par la migration de suivi de sécurité
+             */
+            $table->boolean('est_resolue')->default(false);
+
+            // Indexation pour les performances (Recherche rapide par statut/priorité)
             $table->index(['statut', 'priorite']);
             
             $table->timestamps();
