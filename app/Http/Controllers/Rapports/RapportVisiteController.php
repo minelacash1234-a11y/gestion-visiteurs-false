@@ -27,10 +27,15 @@ class RapportVisiteController extends Controller
 
     /**
      * 1. Rapport Journalier des Visites
+     * Correction : On définit date_debut et date_fin même ici pour éviter l'erreur 500 dans la vue
      */
     public function journalier(Request $request)
     {
         $date = $request->get('date', Carbon::today()->format('Y-m-d'));
+        
+        // Sécurité pour la vue : on définit date_debut et date_fin sur la même journée
+        $date_debut = $date;
+        $date_fin = $date;
         $type = 'visite'; 
 
         $data = Visite::with(['visiteur', 'agent', 'user', 'salle']) 
@@ -40,6 +45,7 @@ class RapportVisiteController extends Controller
 
         $stats = $this->calculerStatistiques($data, Carbon::parse($date)->translatedFormat('l d F Y'));
 
+<<<<<<< HEAD
         return view('rapports.visites.journalier', compact('data', 'stats', 'date', 'type'));
     }
 
@@ -49,6 +55,16 @@ class RapportVisiteController extends Controller
     public function periodique(Request $request)
     {
         // On récupère le début et la fin (par défaut du 1er au jour actuel)
+=======
+        return view('rapports.visites.journalier', compact('data', 'stats', 'date', 'date_debut', 'date_fin', 'type'));
+    }
+
+    /**
+     * 2. Rapport par Période personnalisée
+     */
+    public function periodique(Request $request)
+    {
+>>>>>>> 483820c (Mise à jour 02/03/2026)
         $date_debut = $request->get('date_debut', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $date_fin = $request->get('date_fin', Carbon::now()->format('Y-m-d'));
         $type = 'visite';
@@ -61,6 +77,10 @@ class RapportVisiteController extends Controller
         $label = "Période du " . Carbon::parse($date_debut)->format('d/m/Y') . " au " . Carbon::parse($date_fin)->format('d/m/Y');
         $stats = $this->calculerStatistiques($data, $label);
 
+<<<<<<< HEAD
+=======
+        // Utilise la même vue journalier ou une vue périodique dédiée
+>>>>>>> 483820c (Mise à jour 02/03/2026)
         return view('rapports.visites.journalier', compact('data', 'stats', 'date_debut', 'date_fin', 'type'));
     }
 
@@ -74,6 +94,11 @@ class RapportVisiteController extends Controller
 
         try {
             $dateObjet = Carbon::parse($mois . '-01');
+<<<<<<< HEAD
+=======
+            $date_debut = $dateObjet->startOfMonth()->format('Y-m-d');
+            $date_fin = $dateObjet->endOfMonth()->format('Y-m-d');
+>>>>>>> 483820c (Mise à jour 02/03/2026)
             
             $data = Visite::with(['visiteur', 'agent', 'user', 'salle'])
                 ->whereMonth('created_at', $dateObjet->month)
@@ -87,11 +112,15 @@ class RapportVisiteController extends Controller
             return back()->with('error', 'Format de mois invalide.');
         }
 
-        return view('rapports.visites.mensuel', compact('data', 'stats', 'mois', 'type'));
+        return view('rapports.visites.mensuel', compact('data', 'stats', 'mois', 'date_debut', 'date_fin', 'type'));
     }
 
     /**
+<<<<<<< HEAD
      * 4. Export Excel (Mis à jour pour la période)
+=======
+     * 4. Export Excel
+>>>>>>> 483820c (Mise à jour 02/03/2026)
      */
     public function exportExcel(Request $request)
     {
@@ -103,13 +132,17 @@ class RapportVisiteController extends Controller
         $query = Visite::with(['visiteur', 'agent', 'user', 'salle']);
 
         if ($date_debut && $date_fin) {
+<<<<<<< HEAD
             // Filtrage par période personnalisée
+=======
+>>>>>>> 483820c (Mise à jour 02/03/2026)
             $query->whereBetween('created_at', [$date_debut . ' 00:00:00', $date_fin . ' 23:59:59']);
             $filename = "rapport_visites_du_" . $date_debut . "_au_" . $date_fin . ".xlsx";
         } elseif ($date) {
             $query->whereDate('created_at', $date);
             $filename = "rapport_visites_" . $date . ".xlsx";
         } elseif ($mois) {
+<<<<<<< HEAD
             try {
                 $dateObjet = Carbon::parse($mois . '-01');
                 $query->whereMonth('created_at', $dateObjet->month)
@@ -118,6 +151,12 @@ class RapportVisiteController extends Controller
             } catch (\Exception $e) {
                 return back()->with('error', 'Date invalide pour l\'export.');
             }
+=======
+            $dateObjet = Carbon::parse($mois . '-01');
+            $query->whereMonth('created_at', $dateObjet->month)
+                  ->whereYear('created_at', $dateObjet->year);
+            $filename = "rapport_visites_mensuel_" . $mois . ".xlsx";
+>>>>>>> 483820c (Mise à jour 02/03/2026)
         } else {
             $query->whereDate('created_at', Carbon::today());
             $filename = "rapport_visites_aujourdhui.xlsx";
@@ -133,17 +172,31 @@ class RapportVisiteController extends Controller
     }
 
     /**
+<<<<<<< HEAD
      * Méthode privée pour centraliser le calcul des statistiques
+=======
+     * Centralisation des statistiques avec prise en compte de la sortie
+>>>>>>> 483820c (Mise à jour 02/03/2026)
      */
     private function calculerStatistiques($collection, $labelPeriode)
     {
         return [
             'total'     => $collection->count(),
             'terminees' => $collection->filter(function($item) {
+<<<<<<< HEAD
                 return in_array(strtolower($item->statut), ['terminee', 'terminée', 'termine', 'cloturée', 'cloturee']);
             })->count(),
             'en_cours'  => $collection->filter(function($item) {
                 return in_array(strtolower($item->statut), ['en_cours', 'encours', 'actif', 'en_attente']);
+=======
+                // Est considéré terminé si statut explicite OU si une heure de sortie est renseignée
+                return in_array(strtolower($item->statut), ['terminee', 'terminée', 'termine', 'cloturée', 'cloturee', 'sorti']) 
+                       || !empty($item->heure_sortie);
+            })->count(),
+            'en_cours'  => $collection->filter(function($item) {
+                return in_array(strtolower($item->statut), ['en_cours', 'encours', 'actif', 'en_attente']) 
+                       && empty($item->heure_sortie);
+>>>>>>> 483820c (Mise à jour 02/03/2026)
             })->count(),
             'periode'   => $labelPeriode
         ];

@@ -121,14 +121,25 @@
                 <div class="card-body px-4 py-3">
                     @forelse($prochainsRDV as $rdv)
                     <div class="d-flex align-items-center mb-3 p-2 rounded-3 hover-light transition-all border-bottom border-light">
-                        <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3 d-flex align-items-center justify-content-center fw-bold" style="width: 40px; height: 40px; font-size: 0.8rem;">
+                        <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3 d-flex align-items-center justify-content-center fw-bold" style="width: 45px; height: 45px; font-size: 0.9rem;">
                             {{ strtoupper(substr($rdv->visiteur->nom ?? 'V', 0, 1)) }}
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <h6 class="mb-0 fw-bold small text-dark text-truncate">{{ $rdv->visiteur->nom ?? 'Inconnu' }}</h6>
-                            <small class="text-muted"><i class="bi bi-clock me-1"></i>{{ \Carbon\Carbon::parse($rdv->heure_debut)->format('H:i') }}</small>
+                            {{-- NOM COMPLET --}}
+                            <h6 class="mb-0 fw-bold text-dark text-truncate">{{ $rdv->visiteur->nom ?? 'Inconnu' }} {{ $rdv->visiteur->prenom ?? '' }}</h6>
+                            {{-- NOM DE L'HÔTE CORRIGÉ --}}
+                            <small class="text-muted d-block" style="font-size: 0.75rem;">Hôte: <strong class="text-dark">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'N/A' }}</strong></small>
                         </div>
-                        <span class="badge bg-light text-primary border border-primary-subtle rounded-pill" style="font-size: 0.6rem;">{{ $rdv->statut }}</span>
+                        <div class="text-end ms-2">
+                            {{-- DATE DU RDV --}}
+                            <div class="fw-bold text-dark mb-1" style="font-size: 0.75rem;">
+                                {{ \Carbon\Carbon::parse($rdv->date_rdv)->format('d/m/Y') }}
+                            </div>
+                            {{-- HEURE DU RDV --}}
+                            <span class="badge bg-light text-primary border border-primary-subtle rounded-pill" style="font-size: 0.7rem;">
+                                <i class="bi bi-clock me-1"></i>{{ \Carbon\Carbon::parse($rdv->heure_debut)->format('H:i') }}
+                            </span>
+                        </div>
                     </div>
                     @empty
                     <div class="text-center py-4">
@@ -162,7 +173,7 @@
                 </div>
             </div>
 
-            {{-- BLOC ALERTES (Correction Redirection) --}}
+            {{-- BLOC ALERTES --}}
             <div class="card border-0 shadow-sm rounded-4 border-start border-danger border-4 bg-white">
                 <div class="card-header bg-transparent border-0 px-4 pt-4 pb-0 d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold text-danger mb-0">Alertes Sécurité</h5>
@@ -205,7 +216,6 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function() {
-        // 1. Initialisation du Graphique
         const ctx = document.getElementById('weeklyChart').getContext('2d');
         const gradient = ctx.createLinearGradient(0, 0, 0, 400);
         gradient.addColorStop(0, 'rgba(45, 138, 66, 0.2)');
@@ -245,7 +255,6 @@
             }
         });
 
-        // 2. Heure dynamique
         function updateClock() {
             const now = new Date();
             const timeSpan = document.getElementById('heure-live');
@@ -260,7 +269,6 @@
         setInterval(updateClock, 1000);
         updateClock();
 
-        // 3. Auto-Actualisation (toutes les 5 minutes)
         setTimeout(() => { window.location.reload(); }, 300000);
     });
 </script>
