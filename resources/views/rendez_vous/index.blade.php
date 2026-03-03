@@ -97,7 +97,6 @@
                 <tbody>
                     @forelse($rendezVous as $index => $rdv)
                     <tr>
-                        {{-- Numérotation commençant à 1 via la pagination --}}
                         <td class="ps-4 fw-bold text-muted">{{ $rendezVous->firstItem() + $index }}</td>
                         <td>
                             <div class="fw-bold text-dark fs-6">{{ $rdv->date_rdv ? \Carbon\Carbon::parse($rdv->date_rdv)->translatedFormat('d F Y') : 'N/A' }}</div>
@@ -177,7 +176,7 @@
                         </td>
                     </tr>
 
-                    {{-- MODAL DETAILS DANS LA BOUCLE --}}
+                    {{-- MODAL DETAILS ENRICHI (Dossier de Décision) --}}
                     <div class="modal fade" id="modalDetails{{ $rdv->id }}" tabindex="-1" aria-hidden="true">
                         <div class="modal-dialog modal-dialog-centered modal-lg">
                             <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
@@ -185,51 +184,39 @@
                                     <h5 class="modal-title fw-bold">Dossier de Décision #{{ $rdv->id }}</h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                 </div>
-                                <div class="modal-body p-4 bg-light">
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <div class="p-4 bg-white rounded-3 shadow-sm border-start border-success border-5">
-                                                <h6 class="text-success fw-bold mb-3 text-uppercase small"><i class="bi bi-file-earmark-text me-2"></i>Commentaire de l'Agent FCPB</h6>
-                                                
-                                                @if(strtolower($rdv->statut) === 'reprogramme')
-                                                    <div class="row mb-4">
-                                                        <div class="col-md-6">
-                                                            <div class="p-3 bg-light rounded border">
-                                                                <small class="text-muted d-block fw-bold mb-1">DATE REPORTÉE</small>
-                                                                <span class="fs-5 fw-bold text-dark"><i class="bi bi-calendar2-check text-success me-2"></i>{{ \Carbon\Carbon::parse($rdv->date_rdv)->format('d/m/Y') }}</span>
-                                                            </div>
-                                                        </div>
-                                                        <div class="col-md-6">
-                                                            <div class="p-3 bg-light rounded border">
-                                                                <small class="text-muted d-block fw-bold mb-1">NOUVEL HORAIRE</small>
-                                                                <span class="fs-5 fw-bold text-dark"><i class="bi bi-clock-history text-success me-2"></i>{{ substr($rdv->heure_debut, 0, 5) }}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                @endif
+                                <div class="modal-body p-4 bg-light text-dark">
+                                    <div class="row mb-4 border-bottom pb-3">
+                                        <div class="col-md-6">
+                                            <small class="text-muted text-uppercase d-block">Visiteur</small>
+                                            <span class="fw-bold text-dark fs-5">{{ $rdv->visiteur->prenom ?? '' }} {{ strtoupper($rdv->visiteur->nom ?? 'Inconnu') }}</span>
+                                            <div class="text-muted small">{{ $rdv->visiteur->societe ?? 'Individuel' }}</div>
+                                        </div>
+                                        <div class="col-md-6 text-md-end">
+                                            <small class="text-muted text-uppercase d-block">Date du RDV</small>
+                                            <span class="fw-bold">{{ \Carbon\Carbon::parse($rdv->date_rdv)->format('d/m/Y') }}</span>
+                                            <div class="text-success small fw-bold">{{ substr($rdv->heure_debut, 0, 5) }}</div>
+                                        </div>
+                                    </div>
 
-                                                <div class="mt-2">
-                                                    <small class="text-muted d-block fw-bold mb-1">MOTIF DE LA DÉCISION</small>
-                                                    <div class="p-4 bg-light rounded border-start border-4 border-success text-dark fs-3 fw-black text-center text-uppercase" style="letter-spacing: 2px;">
-                                                        {{-- Logique de secours pour afficher le motif quoi qu'il arrive --}}
-                                                        {{ $rdv->reponse_agent ?? ($rdv->motif ?? ($rdv->motif_statut ?? 'AUCUN MOTIF SAISI')) }}
-                                                    </div>
-                                                </div>
+                                    <div class="p-4 bg-white rounded-3 shadow-sm border-start border-success border-5">
+                                        <h6 class="text-success fw-bold mb-3 text-uppercase small"><i class="bi bi-chat-left-text-fill me-2"></i>Commentaire de l'Agent FCPB</h6>
+                                        <div class="mt-2">
+                                            <small class="text-muted d-block mb-1">MOTIF DE LA DÉCISION :</small>
+                                            <div class="p-4 bg-light rounded border text-center">
+                                                <h2 class="mb-0 fw-black text-uppercase" style="letter-spacing: 1px; color: #008751;">
+                                                    {{ $rdv->reponse_agent ?? ($rdv->motif ?? ($rdv->motif_statut ?? 'AUCUN MOTIF SAISI')) }}
+                                                </h2>
                                             </div>
                                         </div>
+                                    </div>
 
-                                        <div class="col-md-6">
-                                            <div class="p-3 bg-white rounded-3 shadow-sm h-100">
-                                                <h6 class="text-muted fw-bold border-bottom pb-2 small text-uppercase">Profil Visiteur</h6>
-                                                <p class="mb-1 text-dark"><strong>Identité :</strong> {{ $rdv->visiteur->prenom ?? '' }} {{ strtoupper($rdv->visiteur->nom ?? '') }}</p>
-                                                <p class="mb-0 text-dark"><strong>Contact :</strong> {{ $rdv->visiteur->telephone ?? 'N/A' }}</p>
-                                            </div>
+                                    <div class="mt-4 d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <small class="text-muted">Agent responsable :</small>
+                                            <span class="fw-bold d-block text-dark">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'Agent FCPB' }}</span>
                                         </div>
-                                        <div class="col-md-6">
-                                            <div class="p-3 bg-white rounded-3 shadow-sm h-100">
-                                                <h6 class="text-muted fw-bold border-bottom pb-2 small text-uppercase">Objet initial</h6>
-                                                <p class="mb-0 italic text-muted">"{{ $rdv->objet }}"</p>
-                                            </div>
+                                        <div class="badge bg-success px-3 py-2 shadow-sm">
+                                            STATUT : {{ strtoupper($rdv->statut) }}
                                         </div>
                                     </div>
                                 </div>
@@ -240,19 +227,19 @@
                         </div>
                     </div>
 
-                    {{-- MODAL MODIFIER DANS LA BOUCLE --}}
+                    {{-- MODAL MODIFIER (Vert FCPB) --}}
                     <div class="modal fade" id="modalEditRDV{{ $rdv->id }}" tabindex="-1" aria-hidden="true">
                         <div class="modal-dialog modal-dialog-centered">
                             <div class="modal-content border-0 shadow-lg rounded-4">
-                                <div class="modal-header bg-warning text-dark border-0">
-                                    <h5 class="modal-title fw-bold">Mise à jour du Rendez-vous</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                <div class="modal-header bg-success text-white border-0"> {{-- Changé en vert --}}
+                                    <h5 class="modal-title fw-bold text-white">Mise à jour du Rendez-vous</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                 </div>
                                 <form action="{{ route('rendez_vous.update', $rdv->id) }}" method="POST" class="formEditRDV">
                                     @csrf @method('PUT')
                                     <div class="modal-body p-4 text-dark">
-                                        <div class="alert alert-light border border-warning small mb-3">
-                                            <i class="bi bi-info-circle-fill text-warning me-2"></i> Respectez les horaires (08h-16h, hors pause 12h30-13h30).
+                                        <div class="alert alert-light border border-success small mb-3">
+                                            <i class="bi bi-info-circle-fill text-success me-2"></i> Respectez les horaires (08h-16h, hors pause 12h30-13h30).
                                         </div>
                                         <div class="mb-3">
                                             <label class="form-label small fw-bold">Date de la visite *</label>
@@ -301,19 +288,16 @@ document.addEventListener('DOMContentLoaded', function() {
             const dateObj = new Date(dateValue);
             const day = dateObj.getDay(); 
 
-            // 1. Bloquer Week-end
             if (day === 0 || day === 6) {
                 e.preventDefault();
                 alert("🚫 Les bureaux sont fermés le samedi et le dimanche.");
                 return;
             }
-            // 2. Bloquer Pause Déjeuner (12:30 - 13:30)
             if (timeValue >= "12:30" && timeValue < "13:30") {
                 e.preventDefault();
                 alert("🍱 Pause Déjeuner : Veuillez choisir un horaire avant 12h30 ou après 13h30.");
                 return;
             }
-            // 3. Bloquer hors horaires (Avant 08:00 ou Après 16:00)
             if (timeValue < "08:00" || timeValue >= "16:00") {
                 e.preventDefault();
                 alert("⏰ Horaires FCPB : Entre 08h00 et 16h00 uniquement.");
@@ -337,5 +321,6 @@ document.addEventListener('DOMContentLoaded', function() {
     .badge { letter-spacing: 0.5px; }
     .border-success { border-color: #008751 !important; }
     .text-success { color: #008751 !important; }
+    .btn-close-white { filter: invert(1) grayscale(100%) brightness(200%); }
 </style>
 @endsection

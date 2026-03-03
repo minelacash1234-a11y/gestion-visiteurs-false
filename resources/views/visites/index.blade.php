@@ -5,7 +5,28 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. CARTES DE STATISTIQUES --}}
+    {{-- 1. AFFICHAGE DES RESTRICTIONS (Bandeau d'information) --}}
+    @php
+        $maintenant = now();
+        $heure = $maintenant->format('H:i');
+        $jour = $maintenant->dayOfWeek; // 6 = Samedi, 0 = Dimanche
+        $estEnPause = ($heure >= '12:30' && $heure < '13:30');
+        $estFerme = ($heure >= '16:00' || $heure < '08:00');
+        $estWeekend = ($jour == 6 || $jour == 0);
+    @endphp
+
+    @if($estEnPause || $estFerme || $estWeekend)
+    <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center">
+        <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
+        <div>
+            <span class="fw-bold">Accès Restreint :</span> 
+            @if($estEnPause) Pause déjeuner (12h30 - 13h30). @elseif($estWeekend) Fermé le week-end. @else Hors horaires de service (16h00 - 08h00). @endif
+            Les nouvelles visites sont suspendues.
+        </div>
+    </div>
+    @endif
+
+    {{-- 2. CARTES DE STATISTIQUES --}}
     <div class="row g-3 mb-4 text-white">
         <div class="col-md-4">
             <div class="card border-0 shadow-sm bg-primary bg-gradient h-100" style="border-radius: 15px;">
@@ -50,7 +71,7 @@
         </div>
     </div>
 
-    {{-- 2. JOURNAL DES VISITES --}}
+    {{-- 3. JOURNAL DES VISITES --}}
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-header bg-white py-3 border-0">
             <div class="row align-items-center g-3">
@@ -71,16 +92,16 @@
                         <a href="{{ route('visites.index') }}" class="btn btn-outline-secondary rounded-pill px-3 shadow-sm fw-bold">
                             <i class="bi bi-arrow-clockwise me-1"></i> Actualiser
                         </a>
-                        <a href="{{ route('visites.create') }}" class="btn btn-primary rounded-pill px-3 shadow-sm fw-bold">
+                        {{-- MODIFICATION : Appel de la fonction de vérification --}}
+                        <button onclick="checkRestrictionBeforeCreate()" class="btn btn-primary rounded-pill px-3 shadow-sm fw-bold">
                             <i class="bi bi-plus-lg me-1"></i> Nouvelle Visite
-                        </a>
+                        </button>
                     </div>
                 </div>
             </div>
         </div>
 
-        {{-- MODIFICATION ICI : Ajout de la classe 'visible-table' pour le menu déroulant --}}
-        <div class="table-responsive visible-table">
+        <div class="table-responsive" style="overflow: visible;">
             <table class="table table-hover align-middle mb-0" id="visitesTable">
                 <thead class="table-light">
                     <tr class="small text-uppercase text-dark fw-bold">
@@ -147,10 +168,10 @@
 
                         <td class="text-end pe-4">
                             <div class="dropdown">
-                                <button class="btn btn-white btn-sm rounded-circle shadow-sm border border-dark-subtle" data-bs-toggle="dropdown" aria-expanded="false">
+                                <button class="btn btn-white btn-sm rounded-circle shadow-sm border border-dark-subtle" data-bs-toggle="dropdown">
                                     <i class="bi bi-three-dots-vertical text-dark"></i>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0" style="z-index: 1050;">
+                                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0">
                                     <li><a class="dropdown-item fw-bold py-2" href="{{ route('visites.show', $v->id) }}"><i class="bi bi-eye me-2 text-primary"></i>Détails</a></li>
                                     @if($v->statut === 'en_cours')
                                         <li><hr class="dropdown-divider"></li>
@@ -186,32 +207,43 @@
 </div>
 
 <style>
-    /* Correction pour l'affichage complet du menu Trois Points */
-    .visible-table {
-        overflow: visible !important;
-    }
-
-    .dropdown-menu {
-        position: absolute !important;
-        margin: 0 !important;
-    }
-
-    /* Lisibilité globale renforcée */
+    .dropdown-menu { z-index: 9999 !important; }
     .text-dark { color: #1a1d20 !important; }
-    .text-secondary { color: #495057 !important; }
     .fw-bold { font-weight: 700 !important; }
-    
-    /* Animation et styles spécifiques */
     .pulse-dot { animation: pulse-opacity 1.5s infinite; }
-    @keyframes pulse-opacity { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
-
+    @keyframes pulse-opacity { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
     .visite-row:hover { background-color: #f1f4f9 !important; }
-    .timer-display { font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+    .timer-display { font-variant-numeric: tabular-nums; }
     .btn-white { background: #fff; border: 1px solid #dee2e6; }
 </style>
 
 <script>
-/** Filtrage dynamique **/
+/** 1. Vérification des horaires FCPB avant création **/
+function checkRestrictionBeforeCreate() {
+    const maintenant = new Date();
+    const h = maintenant.getHours();
+    const m = maintenant.getMinutes();
+    const jour = maintenant.getDay(); // 0 = Dimanche, 6 = Samedi
+    const heureDecimale = h + (m / 60);
+
+    let message = "";
+
+    if (jour === 0 || jour === 6) {
+        message = "Action impossible : Les bureaux sont fermés le samedi et le dimanche.";
+    } else if (heureDecimale >= 12.5 && heureDecimale < 13.5) {
+        message = "Action impossible : Le personnel est en pause déjeuner (12h30 - 13h30).";
+    } else if (heureDecimale >= 16 || heureDecimale < 8) {
+        message = "Action impossible : Les visites ne sont autorisées qu'entre 08h00 et 16h00.";
+    }
+
+    if (message !== "") {
+        alert(message); // Vous pouvez remplacer par Swal.fire pour plus de style
+    } else {
+        window.location.href = "{{ route('visites.create') }}";
+    }
+}
+
+/** 2. Filtrage dynamique **/
 function filterVisites() {
     const filter = document.getElementById("searchInput").value.toLowerCase();
     document.querySelectorAll(".visite-row").forEach(row => {
@@ -219,7 +251,7 @@ function filterVisites() {
     });
 }
 
-/** Compteur HMS Temps Réel **/
+/** 3. Compteur HMS Temps Réel **/
 function updateLiveTimers() {
     document.querySelectorAll('.live-counter').forEach(function(counter) {
         const startTimeStr = counter.getAttribute('data-start').replace(/-/g, "/");
@@ -233,11 +265,7 @@ function updateLiveTimers() {
         const m = Math.floor((diff % 3600000) / 60000);
         const s = Math.floor((diff % 60000) / 1000);
 
-        let timeStr = "";
-        if (h > 0) timeStr += h + "h ";
-        if (m > 0 || h > 0) timeStr += m + "m ";
-        timeStr += s + "s";
-
+        let timeStr = (h > 0 ? h + "h " : "") + (m > 0 || h > 0 ? m + "m " : "") + s + "s";
         const display = counter.querySelector('.timer-display');
         if (display) display.textContent = timeStr;
     });

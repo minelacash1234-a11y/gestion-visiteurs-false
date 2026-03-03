@@ -12,11 +12,8 @@
     <link rel="stylesheet" href="{{ asset('css/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/theme.min.css') }}">
-    
-    {{-- CSS CDN --}}
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
-
+    {{-- Styles Locaux (Remplacement des CDN pour usage hors-ligne) --}}
+<link rel="stylesheet" href="{{ asset('css/bootstrap-icons.css') }}">
     <style>
         :root { 
             --sidebar-width: 260px; 
@@ -76,8 +73,6 @@
             border: 1px solid rgba(255,255,255,0.3);
         }
 
-        .logout-section { margin-top: auto; border-top: 1px solid rgba(255,255,255,0.1); padding: 1rem 0; }
-        
         .avatar-circle { 
             background-color: var(--fcpb-green); color: white; 
             width: 38px; height: 38px; display: flex; align-items: center; 
@@ -90,6 +85,15 @@
             border-radius: 12px; padding: 15px 20px; margin-bottom: 25px;
             display: flex; align-items: center; font-weight: 600;
             box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+
+        /* Ajustement pour Select2 Vert */
+        .select2-container--bootstrap-5 .select2-selection {
+            border-radius: 8px;
+            border: 1px solid #198754 !important; /* Bordure verte par défaut */
+        }
+        .select2-container--bootstrap-5 .select2-results__option--highlighted {
+            background-color: var(--fcpb-green) !important;
         }
 
         @media (max-width: 992px) { 
@@ -175,10 +179,10 @@
             @endif
         </div>
 
-        <div class="logout-section mt-auto">
+        <div class="logout-section mt-auto border-top border-white-50 p-2">
             <form action="{{ route('logout') }}" id="logout-form" method="POST">
                 @csrf
-                <button type="submit" class="nav-link border-0 bg-transparent w-100 text-start text-white py-3">
+                <button type="submit" class="nav-link border-0 bg-transparent w-100 text-start text-white">
                     <i class="bi bi-box-arrow-left"></i> <span>Déconnexion</span>
                 </button>
             </form>
@@ -203,7 +207,7 @@
                 <div class="d-flex align-items-center bg-white p-1 rounded-pill px-3 shadow-sm border border-success">
                     <div class="avatar-circle me-2">
                         @if(auth()->user()->photo)
-                            <img src="{{ asset('storage/' . auth()->user()->photo) }}" alt="Profil">
+                            <img src="{{ asset('storage/' . auth()->user()->photo) }}" alt="Profil" width="100%">
                         @else
                             <span class="text-white">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
                         @endif
@@ -237,7 +241,6 @@
             </div>
         @endif
 
-        {{-- GESTION UNIQUE DES NOTIFICATIONS SUCCÈS --}}
         @if(session('success'))
             <div id="auto-close-alert" class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4 bg-success text-white" role="alert">
                 <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
@@ -266,6 +269,7 @@
 
 <script>
     $(document).ready(function() {
+        // Horloge temps réel
         setInterval(function() {
             const now = new Date();
             const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
@@ -274,22 +278,41 @@
             $('#liveClock').text(timeString);
         }, 1000);
 
+        // Menu Mobile
         $('#btnToggleSidebar').on('click', function() {
             $('#sidebar').toggleClass('show');
         });
 
-        // Fermeture automatique après 5s
+        // Fermeture automatique des alertes
         setTimeout(function() {
             $("#auto-close-alert").fadeOut('slow');
         }, 5000);
 
-        $('.select2').each(function() {
-            $(this).select2({
-                theme: 'bootstrap-5',
-                width: '100%',
-                placeholder: "Rechercher...",
-                allowClear: true
+        /**
+         * INITIALISATION SELECT2 (BARRE DE RECHERCHE)
+         * Transforme tous les <select class="select2">
+         */
+        function initSelect2() {
+            $('.select2').each(function() {
+                // Si l'élément est dans une modale, on définit le parent pour le focus
+                const modalParent = $(this).closest('.modal');
+                
+                $(this).select2({
+                    theme: 'bootstrap-5',
+                    width: '100%',
+                    placeholder: $(this).find('option:first').text() || "Rechercher...",
+                    allowClear: true,
+                    dropdownParent: modalParent.length ? modalParent : $(document.body)
+                });
             });
+        }
+
+        // Appel au chargement
+        initSelect2();
+
+        // Ré-initialiser si une modale Bootstrap est ouverte (important pour le rendu)
+        $(document).on('shown.bs.modal', function (e) {
+            initSelect2();
         });
     });
 </script>

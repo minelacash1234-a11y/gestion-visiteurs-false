@@ -25,10 +25,12 @@
                                 Visiteur <span class="text-danger">*</span>
                             </label>
 
+                            {{-- Ajout de la classe 'select2' pour la barre de recherche --}}
                             <select name="visiteur_id"
-                                    class="form-select border-success shadow-sm"
+                                    id="visiteur_select"
+                                    class="form-select select2 border-success shadow-sm"
                                     required>
-                                <option value="">Sélectionner un visiteur...</option>
+                                <option value="">Rechercher ou sélectionner un visiteur...</option>
 
                                 @foreach (\App\Models\Visiteur::orderBy('nom')->get() as $visiteur)
                                     <option value="{{ $visiteur->id }}">
@@ -45,11 +47,12 @@
                                 Agent <span class="text-danger">*</span>
                             </label>
 
+                            {{-- Ajout de la classe 'select2' pour la barre de recherche --}}
                             <select name="agent_id"
                                     id="agent_id"
-                                    class="form-select border-success shadow-sm"
+                                    class="form-select select2 border-success shadow-sm"
                                     required>
-                                <option value="">Sélectionner l'agent...</option>
+                                <option value="">Rechercher l'agent...</option>
 
                                 @foreach (\App\Models\Agent::where('statut', 'Actif')->orderBy('nom_complet')->get() as $agent)
                                     <option value="{{ $agent->id }}"
@@ -102,7 +105,7 @@
                                 <option value="Entretien d'embauche">
                                 <option value="Réunion de travail">
                                 <option value="Livraison matériel">
-                            </datalist>
+                                </datalist>
                         </div>
 
                         <div class="col-md-4">
@@ -186,32 +189,33 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    
+    // 1. Initialisation de Select2 pour la barre de recherche
+    $('.select2').each(function() {
+        $(this).select2({
+            theme: "bootstrap-5",
+            width: '100%',
+            dropdownParent: $('#modalCreateRDV') // Important pour le focus dans une modale
+        });
+    });
 
+    // 2. Gestion de l'affichage auto des infos de l'agent
     const agentSelect = document.getElementById('agent_id');
 
     function updateAgentInfo() {
-
         const selected = agentSelect.options[agentSelect.selectedIndex];
-
         if (selected && selected.value !== "") {
-
-            document.getElementById('email_agent').value =
-                selected.getAttribute('data-email') || '';
-
-            document.getElementById('salle_bureau_display').value =
-                selected.getAttribute('data-bureau') || '';
-
-            document.getElementById('batiment_display').value =
-                selected.getAttribute('data-batiment') || '';
-
+            document.getElementById('email_agent').value = selected.getAttribute('data-email') || '';
+            document.getElementById('salle_bureau_display').value = selected.getAttribute('data-bureau') || '';
+            document.getElementById('batiment_display').value = selected.getAttribute('data-batiment') || '';
         } else {
-
             document.getElementById('email_agent').value = '';
             document.getElementById('salle_bureau_display').value = '';
             document.getElementById('batiment_display').value = '';
         }
     }
 
-    agentSelect.addEventListener('change', updateAgentInfo);
+    // Écouter le changement via jQuery (nécessaire avec Select2)
+    $('#agent_id').on('change', updateAgentInfo);
 });
 </script>

@@ -40,11 +40,7 @@ Route::get('/refresh-csrf', function() {
     return response()->json(['token' => csrf_token()]);
 })->name('refresh.csrf');
 
-<<<<<<< HEAD
-/** ACTIONS VIA EMAIL **/
-=======
 /** ACTIONS VIA EMAIL (Notifications rendez_vous_notification.blade.php) **/
->>>>>>> 483820c (Mise à jour 02/03/2026)
 Route::prefix('rendez-vous/decision')->group(function () {
     Route::get('/statut/{id}/{statut}', [RendezVousController::class, 'updateStatut'])->name('rendez_vous.updateStatut')->middleware('signed'); 
     Route::get('/refus-motif/{id}', [RendezVousController::class, 'formulaireRefus'])->name('rendez_vous.formulaireRefus')->middleware('signed');
@@ -86,6 +82,7 @@ Route::middleware(['auth'])->group(function () {
 
     /** 2. STRUCTURE & PERSONNEL **/
     Route::resource('entites', EntiteController::class);
+    // ... directions, services
     Route::resource('directions', DirectionController::class);
     Route::resource('services', ServiceController::class);
 
@@ -106,17 +103,11 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('visiteurs', VisiteurController::class);
 
     Route::prefix('visites')->name('visites.')->group(function () {
-<<<<<<< HEAD
-        // Double déclaration pour assurer la compatibilité avec toutes les vues
+        // Double déclaration pour compatibilité vues (scan-mode et scan_mode)
         Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode'); 
         Route::get('/scan-mode-alt', [VisiteController::class, 'scanMode'])->name('scan_mode'); 
         
-        // CORRECTION CRUCIALE : On utilise le nom process-scan attendu par l'erreur 500
-=======
-        Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode'); 
-        Route::get('/scan-mode-alt', [VisiteController::class, 'scanMode'])->name('scan_mode'); 
-        
->>>>>>> 483820c (Mise à jour 02/03/2026)
+        // CORRECTION CRUCIALE : Route attendue par le système de scan
         Route::post('/process-scan', [VisiteController::class, 'processScan'])->name('process-scan'); 
         Route::post('/process-legacy', [VisiteController::class, 'processScan'])->name('scan.process'); 
         
@@ -178,12 +169,8 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/journalier', [RapportRendezVousController::class, 'journalier'])->name('journalier');
             Route::get('/mensuel', [RapportRendezVousController::class, 'mensuel'])->name('mensuel');
             Route::get('/periodique', [RapportRendezVousController::class, 'periodique'])->name('periodique');
-<<<<<<< HEAD
-            Route::get('/export-excel', [RapportRendezVousController::class, 'export'])->name('export.excel');
-=======
-            // Correction ici pour correspondre au bouton export dans la vue périodique
+            // Correction : Utilisation de exportExcel pour la cohérence
             Route::get('/export-excel', [RapportRendezVousController::class, 'exportExcel'])->name('export.excel');
->>>>>>> 483820c (Mise à jour 02/03/2026)
         });
     });
 
