@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\{DB, Mail, Log, URL, Auth};
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
- * Gestionnaire des Rendez-vous - FCPB (Version 2.1 - 2026-02-27)
- * Corrections : Intégration destroy, gestion mailer Gmail, URLs signées et contraintes horaires.
+ * Gestionnaire des Rendez-vous - FCPB (Version 2.7 - 2026-03-05)
+ * Correction : Tri par date de création (le dernier enregistré reste en haut).
  */
 class RendezVousController extends Controller
 {
@@ -51,9 +51,11 @@ class RendezVousController extends Controller
             'refuses'      => (clone $query)->where('statut', 'refuse')->count(),
         ];
 
-        // Numérotation commençant à 1 gérée dans la vue via la pagination
-        $rendezVous = $query->orderBy('date_rdv', 'desc')
-                            ->orderBy('heure_debut', 'asc')
+        /**
+         * CORRECTION ORDRE : On utilise 'created_at' au lieu de 'date_rdv'
+         * Cela garantit que le RDV que vous venez de valider s'affiche en PREMIER.
+         */
+        $rendezVous = $query->orderBy('created_at', 'desc') 
                             ->paginate(15)
                             ->withQueryString();
 
@@ -75,10 +77,10 @@ class RendezVousController extends Controller
         ]);
 
         try {
-            return DB::transaction(function () use ($validated, $request) {
+            $rdv = DB::transaction(function () use ($validated) {
                 $agent = Agent::findOrFail($validated['agent_id']);
                 
-                $rdv = RendezVous::create([
+                return RendezVous::create([
                     'visiteur_id'  => $validated['visiteur_id'],
                     'agent_id'     => $validated['agent_id'],
                     'objet'        => $validated['objet'],
@@ -90,36 +92,29 @@ class RendezVousController extends Controller
                     'statut'       => 'en_attente',
                     'created_by'   => Auth::id() 
                 ]);
-
-                // URLs signées pour l'agent
-                $urls = [
-                    'urlConfirmer'    => URL::signedRoute('rendez_vous.updateStatut', ['id' => $rdv->id, 'statut' => 'confirme']),
-                    'urlRefuser'      => URL::signedRoute('rendez_vous.formulaireRefus', ['id' => $rdv->id]),
-                    'urlReprogrammer' => URL::signedRoute('rendez_vous.formulaireReprogrammation', ['id' => $rdv->id]),
-                ];
-
-                if ($rdv->email_hote) {
-                    try {
-                        Mail::to($rdv->email_hote)->send(new NotificationRendezVous($rdv, $urls));
-                    } catch (\Exception $e) {
-                        Log::warning("RDV #{$rdv->id} : Échec mail (bloqué par Google ?) : " . $e->getMessage());
-                    }
-                }
-                
-                return $request->ajax() 
-                    ? response()->json(['success' => true, 'id' => $rdv->id])
-                    : redirect()->route('rendez_vous.index')->with('success', "Le rendez-vous a été enregistré.");
             });
 
+            $this->notifierAgentNouveauRDV($rdv);
+
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => true, 
+                    'id' => $rdv->id, 
+                    'message' => 'Le rendez-vous a été enregistré avec succès.'
+                ]);
+            }
+
+            return redirect()->route('rendez_vous.index')->with('success', "Le rendez-vous a été enregistré.");
+
         } catch (\Exception $e) {
-            Log::error("Erreur Store RDV: " . $e->getMessage());
-            return back()->withInput()->with('error', "Une erreur est survenue lors de l'enregistrement.");
+            Log::error("Erreur fatale Store RDV: " . $e->getMessage());
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'error' => "Erreur technique."], 500);
+            }
+            return back()->withInput()->with('error', "Une erreur technique est survenue.");
         }
     }
 
-    /**
-     * 3. RÈGLES DE VALIDATION (Fermeture FCPB)
-     */
     private function getValidationRulesDate() {
         return [
             'required', 'date', 'after_or_equal:today',
@@ -136,36 +131,47 @@ class RendezVousController extends Controller
             'required',
             function ($attribute, $value, $fail) {
                 $h = Carbon::parse($value)->format('H:i');
-                // Heures de service : 08h00 - 16h00
                 if ($h < '08:00' || $h >= '16:00') {
                     $fail("Les rendez-vous doivent être fixés entre 08h00 et 16h00.");
                 }
-                // Pause déjeuner : 12h30 - 13h30
                 if ($h >= '12:30' && $h < '13:30') {
-                    $fail("Impossible de prendre RDV pendant la pause déjeuner (12h30 - 13h30).");
+                    $fail("Pause déjeuner FCPB (12h30 - 13h30).");
                 }
             },
         ];
     }
 
-    /**
-     * 4. ACTIONS STATUTS & SUPPRESSION
-     */
     public function updateStatut($id, $statut)
     {
         $rdv = RendezVous::findOrFail($id);
+        
         if (in_array($rdv->statut, ['confirme', 'refuse']) && $statut !== 'en_cours') {
-             return redirect()->route('action.reussie', ['id' => $id, 'statut' => $rdv->statut]);
+            if (request()->ajax()) {
+                return response()->json(['success' => true, 'statut' => $rdv->statut]);
+            }
+            return redirect()->route('action.reussie', ['id' => $id, 'statut' => $rdv->statut]);
         }
 
         DB::transaction(function () use ($rdv, $statut) {
             $rdv->update(['statut' => $statut]);
+            
             if ($rdv->visiteur && $rdv->visiteur->email) {
                 try {
                     Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, $statut));
-                } catch (\Exception $e) { Log::error("Mail visiteur échoué."); }
+                } catch (\Exception $e) { 
+                    Log::error("Mail décision visiteur échoué pour RDV #{$rdv->id}"); 
+                }
             }
         });
+
+        if (request()->ajax()) {
+            return response()->json([
+                'success' => true, 
+                'statut' => $statut,
+                'message' => 'Statut mis à jour avec succès.'
+            ]);
+        }
+
         return redirect()->route('action.reussie', ['id' => $id, 'statut' => $statut]);
     }
 
@@ -174,31 +180,34 @@ class RendezVousController extends Controller
         try {
             $rdv = RendezVous::findOrFail($id);
             if (in_array($rdv->statut, ['en_cours', 'termine'])) {
-                return back()->with('error', "Suppression impossible : le rendez-vous est déjà actif.");
+                return back()->with('error', "Suppression impossible.");
             }
             $rdv->delete();
             return request()->ajax() 
-                ? response()->json(['success' => true, 'message' => 'Supprimé.']) 
-                : redirect()->route('rendez_vous.index')->with('success', "Rendez-vous supprimé.");
+                ? response()->json(['success' => true]) 
+                : redirect()->route('rendez_vous.index')->with('success', "Supprimé.");
         } catch (\Exception $e) {
-            Log::error("Erreur suppression RDV #{$id}: " . $e->getMessage());
             return back()->with('error', "Échec de la suppression.");
         }
     }
 
-    /**
-     * 5. AUTRES MÉTHODES
-     */
     public function validerRefus(Request $request, $id)
     {
         $request->validate(['motif' => 'required|string|max:255']);
         $rdv = RendezVous::findOrFail($id);
+        
         DB::transaction(function () use ($rdv, $request) {
-            $rdv->update(['statut' => 'refuse', 'motif_statut' => $request->motif, 'reponse_agent' => $request->motif]);
+            $rdv->update([
+                'statut' => 'refuse', 
+                'motif_statut' => $request->motif, 
+                'reponse_agent' => $request->motif
+            ]);
+            
             if ($rdv->visiteur && $rdv->visiteur->email) {
                 try { Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, 'refuse')); } catch (\Exception $e) {}
             }
         });
+        
         return redirect()->route('action.reussie', ['id' => $id, 'statut' => 'refuse']);
     }
 
@@ -209,27 +218,63 @@ class RendezVousController extends Controller
             'nouvelle_heure' => $this->getValidationRulesHeure(),
             'motif' => 'required|string'
         ]);
+        
         $rdv = RendezVous::findOrFail($id);
+        
         DB::transaction(function () use ($rdv, $request) {
             $rdv->update([
-                'date_rdv' => $request->nouvelle_date, 'heure_debut' => $request->nouvelle_heure,
-                'statut' => 'reprogramme', 'motif_statut' => $request->motif, 'reponse_agent'=> $request->motif 
+                'date_rdv' => $request->nouvelle_date, 
+                'heure_debut' => $request->nouvelle_heure,
+                'statut' => 'reprogramme', 
+                'motif_statut' => $request->motif, 
+                'reponse_agent'=> $request->motif 
             ]);
+            
             if ($rdv->visiteur && $rdv->visiteur->email) {
                 try { Mail::to($rdv->visiteur->email)->send(new DecisionAgentNotification($rdv, 'reprogramme')); } catch (\Exception $e) {}
             }
         });
+        
         return redirect()->route('action.reussie', ['id' => $id, 'statut' => 'reprogramme']);
     }
 
-    public function show($id) { $rdv = RendezVous::with(['visiteur', 'agent', 'badge'])->findOrFail($id); return view('rendez_vous.show', compact('rdv')); }
-    public function formulaireReprogrammation($id) { $rdv = RendezVous::findOrFail($id); return view('rendez_vous.reprogrammer', compact('rdv')); }
-    public function formulaireRefus($id) { $rdv = RendezVous::findOrFail($id); return view('rendez_vous.refuser', compact('rdv')); }
+    private function notifierAgentNouveauRDV($rdv)
+    {
+        if (empty($rdv->email_hote)) return;
+        try {
+            $urls = [
+                'urlConfirmer'    => URL::signedRoute('rendez_vous.updateStatut', ['id' => $rdv->id, 'statut' => 'confirme']),
+                'urlRefuser'      => URL::signedRoute('rendez_vous.formulaireRefus', ['id' => $rdv->id]),
+                'urlReprogrammer' => URL::signedRoute('rendez_vous.formulaireReprogrammation', ['id' => $rdv->id]),
+            ];
+            Mail::to($rdv->email_hote)->send(new NotificationRendezVous($rdv, $urls));
+        } catch (\Exception $e) {
+            Log::warning("RDV #{$rdv->id} : Mail non envoyé.");
+        }
+    }
+
+    public function show($id) { 
+        $rdv = RendezVous::with(['visiteur', 'agent', 'badge'])->findOrFail($id); 
+        return view('rendez_vous.show', compact('rdv')); 
+    }
+
+    public function formulaireReprogrammation($id) { 
+        $rdv = RendezVous::findOrFail($id); 
+        return view('rendez_vous.reprogrammer', compact('rdv')); 
+    }
+
+    public function formulaireRefus($id) { 
+        $rdv = RendezVous::findOrFail($id); 
+        return view('rendez_vous.refuser', compact('rdv')); 
+    }
     
     public function genererPDF($id)
     {
         $rdv = RendezVous::with(['visiteur', 'agent'])->findOrFail($id);
-        $pdf = Pdf::loadView('rendez_vous.pdf_recapitulatif', ['rdv' => $rdv, 'dateEdition' => now()->format('d/m/Y H:i')]);
+        $pdf = Pdf::loadView('rendez_vous.pdf_recapitulatif', [
+            'rdv' => $rdv, 
+            'dateEdition' => now()->format('d/m/Y H:i')
+        ]);
         return $pdf->download("FCPB_RDV_{$rdv->id}.pdf");
     }
 }

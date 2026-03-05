@@ -8,7 +8,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
-use App\Models\User; // Ajouté pour la relation createur
+use App\Models\User;
+use App\Models\Agent; // Ajouté pour éviter l'erreur "Class Agent not found" dans le boot
+use App\Models\Visiteur;
+use App\Models\Badge;
 
 class RendezVous extends Model
 {
@@ -36,13 +39,13 @@ class RendezVous extends Model
         'objet',
         'notes',
         'type_rdv',
-        'date_rdv', 
+        'date_rdv', // Assurez-vous que votre base utilise bien 'date_rdv'
         'heure_debut',
         'heure_fin',
         'priorite',
         'statut',
-        'reponse_agent', // INDISPENSABLE : autorisé pour l'enregistrement
-        'motif_statut',  // INDISPENSABLE : autorisé pour l'enregistrement
+        'reponse_agent',
+        'motif_statut',
         'site',
         'batiment',
         'etage',
@@ -88,6 +91,7 @@ class RendezVous extends Model
         static::saving(function ($model) {
             // Remplissage automatique de l'Hôte via l'Agent
             if ($model->agent_id && (empty($model->nom_hote) || empty($model->email_hote))) {
+                // Utilisation de la relation agent() pour éviter les erreurs de chargement
                 $agent = $model->agent ?: Agent::find($model->agent_id);
                 if ($agent) {
                     $model->nom_hote = $model->nom_hote ?: ($agent->nom_complet ?? $agent->nom);
@@ -96,7 +100,6 @@ class RendezVous extends Model
             }
 
             // --- CORRECTION ET SYNCHRONISATION DES MOTIFS ---
-            // On s'assure que si l'un est rempli, l'autre l'est aussi
             $motif = $model->reponse_agent ?: $model->motif_statut;
             
             if ($motif) {
@@ -169,7 +172,7 @@ class RendezVous extends Model
         return match($this->statut) {
             self::STATUT_ATTENTE     => 'badge bg-secondary',
             self::STATUT_CONFIRME    => 'badge bg-primary',
-            self::STATUT_REPROGRAMME => 'badge bg-success', // Vert FCPB
+            self::STATUT_REPROGRAMME => 'badge bg-success', 
             self::STATUT_EN_COURS    => 'badge bg-warning text-dark',
             self::STATUT_TERMINE     => 'badge bg-secondary',
             self::STATUT_REFUSE, 

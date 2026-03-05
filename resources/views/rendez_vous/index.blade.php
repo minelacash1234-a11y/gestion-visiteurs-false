@@ -96,8 +96,11 @@
                 </thead>
                 <tbody>
                     @forelse($rendezVous as $index => $rdv)
-                    <tr>
-                        <td class="ps-4 fw-bold text-muted">{{ $rendezVous->firstItem() + $index }}</td>
+                    <tr id="rdv-row-{{ $rdv->id }}">
+                        {{-- CORRECTION : Numérotation chronologique inversée (Dernier créé = Numéro le plus élevé) --}}
+                        <td class="ps-4 fw-bold text-muted">
+                            {{ ($rendezVous->total() - ($rendezVous->currentPage() - 1) * $rendezVous->perPage()) - $index }}
+                        </td>
                         <td>
                             <div class="fw-bold text-dark fs-6">{{ $rdv->date_rdv ? \Carbon\Carbon::parse($rdv->date_rdv)->translatedFormat('d F Y') : 'N/A' }}</div>
                             <div class="mt-1">
@@ -139,7 +142,7 @@
                                     default => 'bg-light text-dark'
                                 };
                             @endphp
-                            <span class="badge {{ $statusClass }} px-3 py-1 rounded-pill fw-bold shadow-sm" style="font-size: 0.7rem;">
+                            <span class="badge {{ $statusClass }} px-3 py-1 rounded-pill fw-bold shadow-sm statut-badge" style="font-size: 0.7rem;">
                                 {{ strtoupper(str_replace('_', ' ', $rdv->statut)) }}
                             </span>
                         </td>
@@ -176,7 +179,7 @@
                         </td>
                     </tr>
 
-                    {{-- MODAL DETAILS ENRICHI (Dossier de Décision) --}}
+                    {{-- Modal Détails --}}
                     <div class="modal fade" id="modalDetails{{ $rdv->id }}" tabindex="-1" aria-hidden="true">
                         <div class="modal-dialog modal-dialog-centered modal-lg">
                             <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
@@ -227,11 +230,11 @@
                         </div>
                     </div>
 
-                    {{-- MODAL MODIFIER (Vert FCPB) --}}
+                    {{-- Modal Modifier --}}
                     <div class="modal fade" id="modalEditRDV{{ $rdv->id }}" tabindex="-1" aria-hidden="true">
                         <div class="modal-dialog modal-dialog-centered">
                             <div class="modal-content border-0 shadow-lg rounded-4">
-                                <div class="modal-header bg-success text-white border-0"> {{-- Changé en vert --}}
+                                <div class="modal-header bg-success text-white border-0">
                                     <h5 class="modal-title fw-bold text-white">Mise à jour du Rendez-vous</h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                 </div>
@@ -288,16 +291,19 @@ document.addEventListener('DOMContentLoaded', function() {
             const dateObj = new Date(dateValue);
             const day = dateObj.getDay(); 
 
+            // Samedi (6) et Dimanche (0)
             if (day === 0 || day === 6) {
                 e.preventDefault();
                 alert("🚫 Les bureaux sont fermés le samedi et le dimanche.");
                 return;
             }
+            // Pause déjeuner (12h30 - 13h30)
             if (timeValue >= "12:30" && timeValue < "13:30") {
                 e.preventDefault();
                 alert("🍱 Pause Déjeuner : Veuillez choisir un horaire avant 12h30 ou après 13h30.");
                 return;
             }
+            // Heures de travail (08h00 - 16h00)
             if (timeValue < "08:00" || timeValue >= "16:00") {
                 e.preventDefault();
                 alert("⏰ Horaires FCPB : Entre 08h00 et 16h00 uniquement.");

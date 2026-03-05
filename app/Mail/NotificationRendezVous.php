@@ -10,8 +10,10 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\URL;
+// IMPORT CRUCIAL POUR NE PAS BLOQUER LE NAVIGATEUR
+use Illuminate\Contracts\Queue\ShouldQueue;
 
-class NotificationRendezVous extends Mailable
+class NotificationRendezVous extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
@@ -22,15 +24,12 @@ class NotificationRendezVous extends Mailable
 
     /**
      * Crée une nouvelle instance de message.
-     * * @param RendezVous $rdv
-     * @param array $urls
      */
     public function __construct(RendezVous $rdv, $urls = [])
     {
-        // 1. On charge les relations nécessaires pour éviter les erreurs dans la vue
+        // Chargement des relations pour la sérialisation sécurisée en queue
         $this->rdv = $rdv->loadMissing(['visiteur', 'agent']);
         
-        // 2. Attribution des URLs (Priorité au tableau passé, sinon génération signée)
         $this->urlConfirmer = $urls['urlConfirmer'] ?? URL::signedRoute('rendez_vous.updateStatut', [
             'id' => $rdv->id, 
             'statut' => 'confirme'
@@ -46,17 +45,16 @@ class NotificationRendezVous extends Mailable
     }
 
     /**
-     * Définit l'enveloppe du message (Expéditeur et Objet).
+     * Définit l'enveloppe du message.
      */
     public function envelope(): Envelope
     {
-        $nomVisiteur = $this->rdv->visiteur 
-            ? strtoupper($this->rdv->visiteur->nom) . ' ' . $this->rdv->visiteur->prenom 
-            : 'Un visiteur';
+        $nomVisiteur = 'Un visiteur';
+        if ($this->rdv->visiteur) {
+            $nomVisiteur = strtoupper($this->rdv->visiteur->nom) . ' ' . $this->rdv->visiteur->prenom;
+        }
 
         $priorite = $this->rdv->priorite ?? 'Normale';
-        
-        // Emoji dynamique pour attirer l'attention de l'agent
         $emoji = in_array($priorite, ['Urgente', 'Très urgente']) ? '🚨' : '📅';
 
         return new Envelope(
@@ -71,7 +69,6 @@ class NotificationRendezVous extends Mailable
     public function content(): Content
     {
         return new Content(
-            // Correspond au fichier : resources/views/emails/rendez_vous_notification.blade.php
             view: 'emails.rendez_vous_notification', 
             with: [
                 'rdv'             => $this->rdv,
@@ -82,9 +79,6 @@ class NotificationRendezVous extends Mailable
         );
     }
 
-    /**
-     * Pièces jointes (Aucune par défaut).
-     */
     public function attachments(): array
     {
         return [];

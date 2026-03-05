@@ -24,11 +24,11 @@ return new class extends Migration
             $table->foreignId('visiteur_id')->constrained('visiteurs')->onDelete('cascade');
             
             /**
-             * CORRECTION CRUCIALE : 
-             * Si l'erreur persiste, remplacez 'agents' par 'users' ci-dessous.
-             * Nous ajoutons 'nullable' pour éviter de bloquer la création.
+             * CORRECTION EFFECTUÉE : 
+             * L'erreur SQL 1452 indiquait que agent_id cherchait dans 'users'.
+             * On le pointe désormais sur 'agents' pour correspondre à votre logique métier.
              */
-            $table->foreignId('agent_id')->nullable()->constrained('users')->onDelete('set null');
+            $table->foreignId('agent_id')->nullable()->constrained('agents')->onDelete('set null');
             
             // Champs de secours (Denormalisation pour les historiques)
             $table->string('nom_hote')->nullable();
@@ -44,7 +44,7 @@ return new class extends Migration
 
             $table->string('type_rdv')->default('Professionnel'); 
             
-            // Harmonisation avec le contrôleur
+            // Harmonisation avec le contrôleur (date_rdv est le champ principal)
             $table->date('date_rdv')->index(); 
             $table->date('date_prevue')->nullable(); 
             
@@ -65,7 +65,7 @@ return new class extends Migration
             $table->dateTime('date_entree')->nullable();
             $table->dateTime('date_sortie')->nullable();
             
-            // Relation avec badge (vérifiez que la migration badges est bien exécutée avant)
+            // Relation avec badge
             $table->foreignId('badge_id')->nullable()->constrained('badges')->onDelete('set null');
             $table->string('badge_numero_manuel')->nullable(); 
             
@@ -73,7 +73,7 @@ return new class extends Migration
             $table->string('qr_code_token')->unique()->nullable();
             $table->string('qr_code_path')->nullable(); 
 
-            // 5. AUDIT
+            // 5. AUDIT (Ici on garde 'users' car c'est l'utilisateur connecté qui crée le RDV)
             $table->foreignId('created_by')->nullable()->constrained('users')->onDelete('set null');
             
             $table->timestamps(); 

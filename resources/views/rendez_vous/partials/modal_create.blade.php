@@ -25,7 +25,6 @@
                                 Visiteur <span class="text-danger">*</span>
                             </label>
 
-                            {{-- Ajout de la classe 'select2' pour la barre de recherche --}}
                             <select name="visiteur_id"
                                     id="visiteur_select"
                                     class="form-select select2 border-success shadow-sm"
@@ -47,7 +46,6 @@
                                 Agent <span class="text-danger">*</span>
                             </label>
 
-                            {{-- Ajout de la classe 'select2' pour la barre de recherche --}}
                             <select name="agent_id"
                                     id="agent_id"
                                     class="form-select select2 border-success shadow-sm"
@@ -105,7 +103,7 @@
                                 <option value="Entretien d'embauche">
                                 <option value="Réunion de travail">
                                 <option value="Livraison matériel">
-                                </datalist>
+                            </datalist>
                         </div>
 
                         <div class="col-md-4">
@@ -178,8 +176,9 @@
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
                         Annuler
                     </button>
-                    <button type="submit" class="btn btn-success px-5 shadow-sm fw-bold">
-                        CONFIRMER
+                    <button type="submit" id="btnConfirmRDV" class="btn btn-success px-5 shadow-sm fw-bold">
+                        <span id="btnText">CONFIRMER</span>
+                        <span id="btnLoader" class="spinner-border spinner-border-sm d-none" role="status"></span>
                     </button>
                 </div>
             </form>
@@ -190,18 +189,17 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     
-    // 1. Initialisation de Select2 pour la barre de recherche
+    // 1. Initialisation de Select2
     $('.select2').each(function() {
         $(this).select2({
             theme: "bootstrap-5",
             width: '100%',
-            dropdownParent: $('#modalCreateRDV') // Important pour le focus dans une modale
+            dropdownParent: $('#modalCreateRDV')
         });
     });
 
-    // 2. Gestion de l'affichage auto des infos de l'agent
+    // 2. Gestion auto des infos de l'agent
     const agentSelect = document.getElementById('agent_id');
-
     function updateAgentInfo() {
         const selected = agentSelect.options[agentSelect.selectedIndex];
         if (selected && selected.value !== "") {
@@ -214,8 +212,19 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('batiment_display').value = '';
         }
     }
-
-    // Écouter le changement via jQuery (nécessaire avec Select2)
     $('#agent_id').on('change', updateAgentInfo);
+
+    // 3. Gestion de la soumission pour éviter le chargement infini
+    const form = document.getElementById('formNouveauRDV');
+    const btn = document.getElementById('btnConfirmRDV');
+    const btnText = document.getElementById('btnText');
+    const btnLoader = document.getElementById('btnLoader');
+
+    form.addEventListener('submit', function() {
+        // Désactive le bouton et montre le spinner
+        btn.disabled = true;
+        btnText.classList.add('d-none');
+        btnLoader.classList.remove('d-none');
+    });
 });
 </script>
