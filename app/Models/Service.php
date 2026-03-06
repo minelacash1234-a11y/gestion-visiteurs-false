@@ -12,7 +12,8 @@ class Service extends Model
     use HasFactory;
 
     /**
-     * Les attributs qui sont assignables en masse.
+     * Les attributs assignables en masse.
+     * On suit la charte FCPB (Vert et Blanc).
      */
     protected $fillable = [
         'direction_id', 
@@ -20,17 +21,24 @@ class Service extends Model
         'nom', 
     ];
 
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONS
+    |--------------------------------------------------------------------------
+    */
+
     /**
      * Relation : Un Service appartient à une Direction.
+     * Crucial pour le filtre de recherche dans les rapports.
      */
     public function direction(): BelongsTo
     {
-        return $this->belongsTo(Direction::class);
+        return $this->belongsTo(Direction::class, 'direction_id');
     }
 
     /**
-     * Relation : Un Service est dirigé par un Agent (Chef de Service).
-     * Utilisé pour les notifications dans rendez_vous_notification.blade.php
+     * Relation : Le responsable du service (Chef de Service).
+     * Utilisé pour rendez_vous_notification.blade.php.
      */
     public function agent(): BelongsTo
     {
@@ -38,28 +46,33 @@ class Service extends Model
     }
 
     /**
-     * Relation : Un service a plusieurs agents.
-     * Utile si vous voulez lister tous les membres d'un service.
+     * Relation : Tous les agents rattachés à ce service.
      */
     public function agents(): HasMany
     {
-        return $this->hasMany(Agent::class);
+        return $this->hasMany(Agent::class, 'service_id');
     }
 
     /**
-     * SOLUTION À L'ERREUR 500 : Relation via l'agent responsable.
-     * Si votre code appelle Service::with('salle'), cette méthode évite le crash
-     * en redirigeant vers la salle du responsable.
+     * CORRECTION RELATION SALLE :
+     * Pour éviter l'erreur 500 lors d'un Service::with('salle'), 
+     * on définit une relation BelongsTo. Si la salle est liée au responsable, 
+     * il est préférable d'y accéder via $service->agent->salle.
      */
-    public function salle()
+    public function salle(): BelongsTo
     {
-        // On retourne la relation salle de l'agent responsable
-        // Note: Cela suppose que la table 'agents' a une colonne 'salle_id'
-        return $this->agent ? $this->agent->salle() : null;
+        // Si la table services n'a pas de salle_id, cette relation retournera null proprement sans crasher
+        return $this->belongsTo(Salle::class, 'salle_id');
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | ACCESSEURS (LOGIQUE MÉTIER)
+    |--------------------------------------------------------------------------
+    */
+
     /**
-     * Accesseur : Responsable
+     * Nom du responsable.
      */
     public function getResponsableAttribute(): string
     {
@@ -67,17 +80,22 @@ class Service extends Model
     }
 
     /**
-     * Accesseur : Localisation (Salle + Étage)
-     * Basé sur les contraintes de bureau et d'étage de l'agent responsable.
+     * Localisation basée sur la salle de l'agent responsable.
+     * Respecte la nomenclature RDC / Étages.
      */
     public function getLocalisationAttribute(): string
     {
+        // On vérifie d'abord si l'agent existe, puis si sa salle existe
         if ($this->agent && $this->agent->salle) {
             $salle = $this->agent->salle;
-            $etage = ($salle->etage == 0 || strtolower($salle->etage) == 'rdc') ? 'RDC' : $salle->etage . 'e étage';
-            return "{$salle->nom} ({$etage})";
+            
+            $etageLabel = ($salle->etage == 0 || strtolower($salle->etage) == 'rdc') 
+                ? 'RDC' 
+                : $salle->etage . ($salle->etage == 1 ? 'er' : 'e') . ' étage';
+                
+            return "{$salle->nom} ({$etageLabel})";
         }
         
-        return 'Bureau non défini';
+        return 'Localisation non définie';
     }
 }

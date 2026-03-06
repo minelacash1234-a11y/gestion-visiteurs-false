@@ -10,6 +10,7 @@ class DirectionController extends Controller
 {
     public function index()
     {
+        // Récupération optimisée avec la relation entite
         $directions = Direction::with('entite')->get();
         return view('directions.index', compact('directions'));
     }
@@ -22,18 +23,20 @@ class DirectionController extends Controller
 
     public function store(Request $request)
     {
+        // Validation utilisant les noms réels de la DB vus dans Tinker
         $data = $request->validate([
-            'entite_id' => 'required|exists:entites,id',
-            'nom' => 'required|string',
-            'chef_direction_nom' => 'nullable|string',
-            'chef_direction_email' => 'nullable|email', // Pour le fichier rendez_vous_notification [cite: 2026-02-09]
-            'chef_direction_telephone' => 'nullable|string',
-            'bureau_nom' => 'nullable|string',
-            'etage' => 'nullable|string',
+            'entite_id'                => 'required|exists:entites,id',
+            'nom'                      => 'required|string|max:255',
+            'chef_direction_nom'       => 'nullable|string|max:255',
+            'chef_direction_email'     => 'nullable|email|max:255', 
+            'etage'                    => 'nullable|string|max:100',
+            'bureau_nom'               => 'nullable|string|max:100',
         ]);
 
         Direction::create($data);
-        return redirect()->route('directions.index')->with('success', 'Direction créée.');
+
+        return redirect()->route('directions.index')
+            ->with('success', 'La direction a été ajoutée avec succès.');
     }
 
     public function edit(Direction $direction)
@@ -44,18 +47,26 @@ class DirectionController extends Controller
 
     public function update(Request $request, Direction $direction)
     {
+        // Mise à jour de tous les champs sans rien oublier
         $data = $request->validate([
-            'entite_id' => 'required',
-            'nom' => 'required',
-            'chef_direction_email' => 'nullable|email'
+            'entite_id'                => 'required|exists:entites,id',
+            'nom'                      => 'required|string|max:255',
+            'chef_direction_nom'       => 'nullable|string|max:255',
+            'chef_direction_email'     => 'nullable|email|max:255',
+            'etage'                    => 'nullable|string|max:100',
+            'bureau_nom'               => 'nullable|string|max:100',
         ]);
+
         $direction->update($data);
-        return redirect()->route('directions.index')->with('success', 'Direction mise à jour.');
+
+        return redirect()->route('directions.index')
+            ->with('success', 'La direction a été mise à jour avec succès.');
     }
 
     public function destroy(Direction $direction)
     {
         $direction->delete();
-        return redirect()->route('directions.index')->with('success', 'Direction supprimée.');
+        return redirect()->route('directions.index')
+            ->with('success', 'La direction a été supprimée.');
     }
 }

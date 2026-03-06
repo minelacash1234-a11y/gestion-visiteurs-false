@@ -12,8 +12,8 @@
     <link rel="stylesheet" href="{{ asset('css/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/theme.min.css') }}">
-    {{-- Styles Locaux (Remplacement des CDN pour usage hors-ligne) --}}
-<link rel="stylesheet" href="{{ asset('css/bootstrap-icons.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/bootstrap-icons.css') }}">
+
     <style>
         :root { 
             --sidebar-width: 260px; 
@@ -33,7 +33,9 @@
             background-attachment: fixed;
         }
 
-        /* Sidebar - Charte Verte */
+        /* Correction Z-index pour Select2 dans les Modals */
+        .select2-container { z-index: 2051 !important; }
+
         .sidebar { 
             width: var(--sidebar-width); height: 100vh; position: fixed; 
             left: 0; top: 0; background: var(--fcpb-green); color: var(--fcpb-white); 
@@ -87,10 +89,9 @@
             box-shadow: 0 4px 12px rgba(0,0,0,0.05);
         }
 
-        /* Ajustement pour Select2 Vert */
         .select2-container--bootstrap-5 .select2-selection {
             border-radius: 8px;
-            border: 1px solid #198754 !important; /* Bordure verte par défaut */
+            border: 1px solid var(--fcpb-green) !important;
         }
         .select2-container--bootstrap-5 .select2-results__option--highlighted {
             background-color: var(--fcpb-green) !important;
@@ -289,29 +290,27 @@
         }, 5000);
 
         /**
-         * INITIALISATION SELECT2 (BARRE DE RECHERCHE)
-         * Transforme tous les <select class="select2">
+         * INITIALISATION SELECT2
          */
         function initSelect2() {
-            $('.select2').each(function() {
-                // Si l'élément est dans une modale, on définit le parent pour le focus
+            // Cible .select2 et .select2-search pour compatibilité
+            $('.select2, .select2-search').each(function() {
                 const modalParent = $(this).closest('.modal');
                 
                 $(this).select2({
                     theme: 'bootstrap-5',
                     width: '100%',
-                    placeholder: $(this).find('option:first').text() || "Rechercher...",
+                    placeholder: $(this).attr('placeholder') || "-- Sélectionner --",
                     allowClear: true,
                     dropdownParent: modalParent.length ? modalParent : $(document.body)
                 });
             });
         }
 
-        // Appel au chargement
         initSelect2();
 
-        // Ré-initialiser si une modale Bootstrap est ouverte (important pour le rendu)
-        $(document).on('shown.bs.modal', function (e) {
+        // Ré-initialiser à chaque ouverture de modale
+        $(document).on('shown.bs.modal', function () {
             initSelect2();
         });
     });

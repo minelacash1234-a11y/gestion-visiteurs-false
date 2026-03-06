@@ -16,12 +16,12 @@ class ReservationController extends Controller
 {
     /**
      * 1. Liste des réservations
+     * MODIFICATION : Tri par ID DESC pour avoir le plus récent en haut
      */
     public function index()
     {
         $reservations = Reservation::with(['salle', 'user'])
-            ->orderBy('date_reservation', 'desc')
-            ->orderBy('heure_debut', 'desc')
+            ->orderBy('id', 'desc') // <-- Met le dernier enregistré en haut
             ->paginate(10);
             
         return view('reservations.index', compact('reservations'));
@@ -43,7 +43,7 @@ class ReservationController extends Controller
     }
 
     /**
-     * 3. Enregistrement (Zéro contrainte horaire)
+     * 3. Enregistrement
      */
     public function store(Request $request)
     {
@@ -56,8 +56,17 @@ class ReservationController extends Controller
             'description'      => 'nullable|string|max:500',
         ]);
 
-        // Vérification unique : Conflit d'occupation
-        if (Reservation::existeConflit($request->salle_id, $request->date_reservation, $request->heure_debut, $request->heure_fin)) {
+        // Vérification de conflit (Logique améliorée)
+        $dejaPris = Reservation::where('salle_id', $request->salle_id)
+            ->where('date_reservation', $request->date_reservation)
+            ->where(function ($query) use ($request) {
+                $query->where(function ($q) use ($request) {
+                    $q->where('heure_debut', '<', $request->heure_fin)
+                      ->where('heure_fin', '>', $request->heure_debut);
+                });
+            })->exists();
+
+        if ($dejaPris) {
             return back()->withErrors(['salle_id' => '🚫 Cette salle est déjà occupée sur ce créneau.'])->withInput();
         }
 
@@ -72,12 +81,16 @@ class ReservationController extends Controller
                 'description'      => $request->description,
             ]);
 
+            // Notification Mail
             if (Auth::user() && Auth::user()->email) {
-                try { Mail::to(Auth::user()->email)->send(new ReservationConfirmed($reservation)); } 
-                catch (\Exception $e) { Log::warning("Mail non envoyé: " . $e->getMessage()); }
+                try { 
+                    Mail::to(Auth::user()->email)->send(new ReservationConfirmed($reservation)); 
+                } catch (\Exception $e) { 
+                    Log::warning("Mail non envoyé: " . $e->getMessage()); 
+                }
             }
 
-            return redirect()->route('reservations.index')->with('success', "Réservation enregistrée avec succès.");
+            return redirect()->route('reservations.index')->with('success', "Réservation n°{$reservation->id} enregistrée avec succès en haut de liste.");
 
         } catch (\Exception $e) {
             Log::error("Erreur Store Reservation : " . $e->getMessage());
@@ -86,7 +99,7 @@ class ReservationController extends Controller
     }
 
     /**
-     * 4. Affichage des détails (Voir)
+     * 4. Affichage des détails
      */
     public function show(Reservation $reservation)
     {
@@ -94,7 +107,7 @@ class ReservationController extends Controller
     }
 
     /**
-     * 5. Formulaire de modification (Editer)
+     * 5. Formulaire de modification
      */
     public function edit(Reservation $reservation)
     {
@@ -116,13 +129,13 @@ class ReservationController extends Controller
             'description'      => 'nullable|string|max:500',
         ]);
 
-        // Vérification de conflit en excluant la réservation actuelle
+        // Conflit en excluant l'ID actuel
         $conflit = Reservation::where('salle_id', $request->salle_id)
             ->where('date_reservation', $request->date_reservation)
             ->where('id', '!=', $reservation->id)
             ->where(function ($query) use ($request) {
-                $query->whereBetween('heure_debut', [$request->heure_debut, $request->heure_fin])
-                      ->orWhereBetween('heure_fin', [$request->heure_debut, $request->heure_fin]);
+                $query->where('heure_debut', '<', $request->heure_fin)
+                      ->where('heure_fin', '>', $request->heure_debut);
             })->exists();
 
         if ($conflit) {
@@ -138,7 +151,7 @@ class ReservationController extends Controller
             'description'      => $request->description,
         ]);
 
-        return redirect()->route('reservations.index')->with('success', 'Réservation modifiée avec succès.');
+        return redirect()->route('reservations.index')->with('success', 'Réservation mise à jour.');
     }
 
     /**

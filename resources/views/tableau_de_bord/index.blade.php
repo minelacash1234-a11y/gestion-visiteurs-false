@@ -127,8 +127,8 @@
                         <div class="flex-grow-1 overflow-hidden">
                             {{-- NOM COMPLET --}}
                             <h6 class="mb-0 fw-bold text-dark text-truncate">{{ $rdv->visiteur->nom ?? 'Inconnu' }} {{ $rdv->visiteur->prenom ?? '' }}</h6>
-                            {{-- NOM DE L'HÔTE CORRIGÉ --}}
-                            <small class="text-muted d-block" style="font-size: 0.75rem;">Hôte: <strong class="text-dark">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'N/A' }}</strong></small>
+                            {{-- NOM DE L'AGENT CORRIGÉ --}}
+                            <small class="text-muted d-block" style="font-size: 0.75rem;">Agent: <strong class="text-dark">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'N/A' }}</strong></small>
                         </div>
                         <div class="text-end ms-2">
                             {{-- DATE DU RDV --}}

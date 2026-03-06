@@ -45,19 +45,19 @@
                                 @enderror
                             </div>
 
-                            {{-- 3. Sélection du Responsable --}}
+                            {{-- 3. Sélection du Responsable (RENDU FACULTATIF) --}}
                             <div class="col-md-12">
-                                <label class="form-label fw-bold">Responsable (Chef de Service) <span class="text-danger">*</span></label>
-                                <select name="agent_id" class="form-select border-success-subtle @error('agent_id') is-invalid @enderror" required>
-                                    <option value="">Choisir l'agent responsable...</option>
+                                <label class="form-label fw-bold">Responsable (Chef de Service)</label>
+                                <select name="agent_id" class="form-select border-success-subtle @error('agent_id') is-invalid @enderror">
+                                    <option value="">Aucun responsable assigné pour le moment</option>
                                     @foreach($agents as $agent)
                                         <option value="{{ $agent->id }}" {{ (old('agent_id', $service->agent_id) == $agent->id) ? 'selected' : '' }}>
                                             {{ $agent->nom_complet }} ({{ $agent->matricule }})
                                         </option>
                                     @endforeach
                                 </select>
-                                <div class="form-text text-success small fw-bold">
-                                    <i class="bi bi-info-circle me-1"></i> Les informations de contact seront liées au profil de l'agent.
+                                <div class="form-text text-muted small">
+                                    <i class="bi bi-info-circle me-1"></i> Ce champ est optionnel. Si sélectionné, les notifications lui seront liées.
                                 </div>
                                 @error('agent_id')
                                     <div class="invalid-feedback">{{ $message }}</div>
@@ -65,15 +65,15 @@
                             </div>
                         </div>
 
-                        {{-- Rappel de gestion automatique (Design Vert & Blanc) --}}
+                        {{-- Rappel de gestion automatique --}}
                         <div class="alert bg-light mt-4 border-0 border-start border-success border-5 rounded-3 shadow-sm">
                             <h6 class="fw-bold text-success mb-2">
                                 <i class="bi bi-gear-fill me-1"></i> Note de mise à jour :
                             </h6>
                             <ul class="small mb-0 text-dark fw-medium">
-                                <li>L'agent recevra ses alertes via le fichier <code>rendez_vous_notification.blade.php</code>.</li>
-                                <li>Respect strict des horaires : Fermé 12h30-13h30, après 16h00 et weekends.</li>
-                                <li>La numérotation des nouvelles visites reprendra selon la règle FCPB (débutant par 1).</li>
+                                <li>Si un responsable est assigné, il recevra ses alertes via <code>rendez_vous_notification.blade.php</code>.</li>
+                                <li>Respect strict des horaires FCPB : 12h30-13h30 (Pause), après 16h00 et weekends.</li>
+                                <li>La numérotation des nouvelles visites commence à **1**.</li>
                             </ul>
                         </div>
 

@@ -25,24 +25,18 @@ class AgentController extends Controller
         'fonction.required'    => 'La fonction de l\'agent doit être précisée.',
         'service_id.required'  => 'Veuillez sélectionner le service de l\'agent.',
         'salle_id.required'    => 'Vous devez attribuer un bureau à cet agent.',
-        'photo.image'          => 'Le fichier doit être une image (JPG, PNG).',
+        'photo.image'          => 'Le fichier doit être une image (JPG, PNG, WEBP).',
         'photo.max'            => 'La photo est trop lourde (Max: 2 Mo).',
         'statut.required'      => 'Veuillez définir le statut (Actif/Inactif).',
     ];
 
     public function index()
     {
+        // Récupération des agents (Numérotation commençant à 1)
         $agents = Agent::with(['salle', 'service'])->latest()->paginate(10);
 
-        $agents->getCollection()->transform(function ($agent) {
-            $agent->etage_nom = ($agent->salle && !empty($agent->salle->etage)) 
-                                ? $agent->salle->etage 
-                                : 'RDC';
-            return $agent;
-        });
-
-        $salles = Salle::orderBy('nom')->get(); 
-        $services = Service::orderBy('nom')->get(); 
+        $services = Service::orderBy('nom', 'asc')->get();
+        $salles = Salle::orderBy('nom', 'asc')->get(); 
         
         $stats = [
             'total'          => Agent::count(),
@@ -62,14 +56,14 @@ class AgentController extends Controller
             'fonction'    => 'required|string|max:255',
             'service_id'  => 'required|exists:services,id', 
             'salle_id'    => 'required|exists:salles,id', 
-            'photo'       => 'nullable|image|max:2048', // OPTIONNELLE et limite 2Mo pour éviter Erreur 413
+            'photo'       => 'nullable|image|max:2048',
             'statut'      => 'required|in:Actif,Inactif',
         ], $this->messages);
 
         try {
             return DB::transaction(function () use ($request, $validated) {
-                // Règle 2026-01-31 : Numérotation à partir de 1
-                $year = date('y'); 
+                // Règle : Matricule FCPB-Année-00X (Commence à 1)
+                $year = date('Y'); 
                 $lastAgent = Agent::where('matricule', 'like', "FCPB-$year-%")
                                   ->orderByRaw('CAST(SUBSTRING_INDEX(matricule, "-", -1) AS UNSIGNED) DESC')
                                   ->lockForUpdate()
@@ -78,27 +72,34 @@ class AgentController extends Controller
                 $nextNumber = $lastAgent ? (int)Str::afterLast($lastAgent->matricule, '-') + 1 : 1;
                 $validated['matricule'] = "FCPB-$year-" . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
 
+                // --- GESTION DU MOT DE PASSE ---
+                $plainPassword = Str::random(10); 
+                $validated['password'] = bcrypt($plainPassword); // Stockage sécurisé dans XAMPP
+                // -------------------------------
+
                 $validated['role'] = 'Agent standard'; 
                 $validated['disponible'] = true;
                 $validated['email'] = $request->filled('email') ? Str::lower($request->email) : null;
 
-                // On initialise la photo à null si aucun fichier n'est envoyé
-                $validated['photo'] = null;
                 if ($request->hasFile('photo')) {
                     $validated['photo'] = $this->uploadPhoto($request->file('photo'));
                 }
 
                 $agent = Agent::create($validated);
 
+                // MAIL DÉSACTIVÉ : On ne l'envoie pas, mais on a stocké le mot de passe
+                /*
                 if ($agent->email) {
-                    $this->sendWelcomeEmail($agent);
+                    $this->sendWelcomeEmail($agent, $plainPassword);
                 }
+                */
 
-                return redirect()->route('agents.index')->with('success', "Agent {$agent->nom_complet} créé avec succès ({$agent->matricule}).");
+                // Retour avec le mot de passe en clair pour affichage unique à l'admin
+                return redirect()->route('agents.index')->with('success', "Agent créé avec succès : {$agent->nom_complet}. Mot de passe généré : $plainPassword");
             });
         } catch (\Exception $e) {
             Log::error("Erreur store agent: " . $e->getMessage());
-            return back()->withInput()->withErrors(['technique' => "Erreur technique lors de l'enregistrement : " . $e->getMessage()]);
+            return back()->withInput()->withErrors(['technique' => "Une erreur est survenue lors de la création."]);
         }
     }
 
@@ -115,55 +116,60 @@ class AgentController extends Controller
             'statut'      => 'required|in:Actif,Inactif',
         ], $this->messages);
 
-        if ($request->hasFile('photo')) {
-            if ($agent->photo) Storage::disk('public')->delete($agent->photo);
-            $validated['photo'] = $this->uploadPhoto($request->file('photo'));
-        }
+        try {
+            if ($request->hasFile('photo')) {
+                if ($agent->photo && Storage::disk('public')->exists($agent->photo)) {
+                    Storage::disk('public')->delete($agent->photo);
+                }
+                $validated['photo'] = $this->uploadPhoto($request->file('photo'));
+            }
 
-        $agent->update($validated);
-        return redirect()->route('agents.index')->with('success', "Le profil de {$agent->nom_complet} a été mis à jour.");
+            $agent->update($validated);
+            return redirect()->route('agents.index')->with('success', "Le profil de l'agent a été mis à jour.");
+        } catch (\Exception $e) {
+            Log::error("Erreur update agent: " . $e->getMessage());
+            return back()->withInput()->withErrors(['technique' => "Erreur lors de la mise à jour."]);
+        }
     }
 
     public function destroy($id)
     {
         try {
             $agent = Agent::findOrFail($id);
-            if ($agent->photo) {
+            if ($agent->photo && Storage::disk('public')->exists($agent->photo)) {
                 Storage::disk('public')->delete($agent->photo);
             }
             $agent->delete();
 
             return response()->json([
                 'status' => 'success',
-                'message' => 'L’agent a été retiré du personnel avec succès.'
+                'message' => 'L’agent a été supprimé du répertoire.'
             ]);
         } catch (\Exception $e) {
             Log::error("Erreur suppression agent ID $id : " . $e->getMessage());
             return response()->json([
                 'status' => 'error',
-                'message' => 'Impossible de supprimer cet agent.'
+                'message' => 'Erreur lors de la suppression.'
             ], 500);
         }
     }
 
     private function uploadPhoto($file) {
-        // Enregistrement en .webp pour optimiser le stockage FCPB
-        $filename = 'agent_' . time() . '_' . Str::random(5) . '.webp';
+        $filename = 'agent_' . time() . '_' . Str::random(8) . '.webp';
         $path = 'agents/photos/' . $filename;
-        
         $manager = new ImageManager(new Driver());
         $img = $manager->read($file->getRealPath())->cover(400, 400);
-        
-        Storage::disk('public')->put($path, (string)$img->toWebp(80));
+        $encoded = $img->toWebp(80);
+        Storage::disk('public')->put($path, $encoded);
         return $path;
     }
 
-    private function sendWelcomeEmail($agent) {
+    private function sendWelcomeEmail($agent, $tempPassword = null) {
         try {
-            $tempPassword = Str::random(10);
-            Mail::to($agent->email)->send(new WelcomeAgentMail($agent, $tempPassword));
+            $password = $tempPassword ?? Str::random(10);
+            Mail::to($agent->email)->send(new WelcomeAgentMail($agent, $password));
         } catch (\Exception $e) {
-            Log::warning("Email non envoyé : " . $e->getMessage());
+            Log::warning("Email non envoyé à {$agent->email} : " . $e->getMessage());
         }
     }
 }

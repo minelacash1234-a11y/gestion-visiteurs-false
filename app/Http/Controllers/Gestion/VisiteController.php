@@ -17,7 +17,7 @@ class VisiteController extends Controller
     const STATUT_TERMINE  = 'termine'; 
 
     /**
-     * Vérification stricte des horaires FCPB [2026-02-09]
+     * Vérification stricte des horaires FCPB [2026-03-08]
      * Pas de rendez-vous/enregistrement entre 12h30-13h30, 16h00-08h00 et Week-ends.
      */
     private function estHorsService(): bool
@@ -25,7 +25,7 @@ class VisiteController extends Controller
         $maintenant = now();
         $heure = $maintenant->format('H:i');
         
-        // 1. Week-ends : personne n'est au travail [2026-02-09]
+        // 1. Week-ends
         if ($maintenant->isWeekend()) return true;
 
         // 2. Tranches horaires autorisées (Matin: 08:00-12:30 | Soir: 13:30-16:00)
@@ -58,11 +58,7 @@ class VisiteController extends Controller
             });
         }
 
-        /**
-         * LOGIQUE DE TRI :
-         * 1. Les "en_cours" en premier.
-         * 2. Les "termine" ensuite, du plus récent au plus ancien.
-         */
+        // LOGIQUE DE TRI : En cours en premier, puis les plus récents
         $visites = $query->orderByRaw("CASE WHEN statut = '" . self::STATUT_EN_COURS . "' THEN 1 ELSE 2 END ASC")
                          ->orderBy('updated_at', 'desc')
                          ->paginate(15)
@@ -76,6 +72,7 @@ class VisiteController extends Controller
 
     /**
      * Interface de scan pour la sortie (Mode Focus)
+     * Doit correspondre à la route 'visites.scan_mode'
      */
     public function scanMode(): View
     {
@@ -93,10 +90,9 @@ class VisiteController extends Controller
 
     public function create()
     {
-        // Blocage si hors service [2026-02-09]
         if ($this->estHorsService()) {
             return redirect()->route('visites.index')
-                ->with('error', "Opération impossible : l'accueil est fermé (Pause 12h30-13h30, fermeture à 16h00 ou Weekend).");
+                ->with('error', "Opération impossible : l'accueil est fermé.");
         }
 
         $agents = Agent::with(['salle', 'service'])->orderBy('nom_complet', 'asc')->get(); 
@@ -104,8 +100,7 @@ class VisiteController extends Controller
         $badgesDisponibles = Badge::where('statut', 'disponible')->orderBy('code_badge', 'asc')->get();
         $sallesDisponibles = Salle::all();
         
-        // CORRECTION MAJEURE : date_rdv au lieu de date_rendez_vous
-        $rendezVous = RendezVous::where('statut', RendezVous::STATUT_CONFIRME)
+        $rendezVous = RendezVous::where('statut', 'confirme')
                                 ->whereDate('date_rdv', Carbon::today())
                                 ->get();
 
@@ -131,7 +126,7 @@ class VisiteController extends Controller
             'accompagnants.*.nom_complet'  => 'required_with:accompagnants|string|max:255',
             'accompagnants.*.type_piece'   => 'nullable|string',
             'accompagnants.*.numero_piece' => 'nullable|string',
-            'accompagnants.*.photo_cnib'   => 'required_with:accompagnants|image|mimes:jpeg,png,jpg|max:10240',
+            'accompagnants.*.photo_cnib'   => 'nullable|image|mimes:jpeg,png,jpg|max:10240',
         ]);
 
         try {
@@ -182,17 +177,18 @@ class VisiteController extends Controller
             // 5. Gestion des Accompagnants
             if ($request->has('accompagnants')) {
                 foreach ($request->accompagnants as $data) {
+                    $photoPath = null;
                     if (isset($data['photo_cnib'])) {
                         $photoPath = $data['photo_cnib']->store('delegations', 'public');
-                        
-                        Accompagnant::create([
-                            'visite_id'    => $visite->id,
-                            'nom_complet'  => $data['nom_complet'],
-                            'type_piece'   => $data['type_piece'] ?? 'CNIB',
-                            'numero_piece' => $data['numero_piece'] ?? 'N/A',
-                            'photo_cnib'   => $photoPath
-                        ]);
                     }
+                    
+                    Accompagnant::create([
+                        'visite_id'    => $visite->id,
+                        'nom_complet'  => $data['nom_complet'],
+                        'type_piece'   => $data['type_piece'] ?? 'CNIB',
+                        'numero_piece' => $data['numero_piece'] ?? 'N/A',
+                        'photo_cnib'   => $photoPath
+                    ]);
                 }
             }
 
@@ -205,7 +201,7 @@ class VisiteController extends Controller
             }
 
             DB::commit();
-            return redirect()->route('visites.index')->with('success', "La visite a été enregistrée avec succès.");
+            return redirect()->route('visites.index')->with('success', "Visite enregistrée.");
             
         } catch (\Exception $e) {
             DB::rollBack();
@@ -236,7 +232,7 @@ class VisiteController extends Controller
                 $visite->delete();
             });
 
-            return redirect()->route('visites.index')->with('success', "L'enregistrement a été supprimé avec succès.");
+            return redirect()->route('visites.index')->with('success', "Supprimé.");
         } catch (\Exception $e) {
             return back()->with('error', "Impossible de supprimer : " . $e->getMessage());
         }
@@ -269,6 +265,9 @@ class VisiteController extends Controller
     {
         try {
             DB::transaction(function () use ($visite) {
+                // On s'assure de ne pas décrémenter deux fois
+                if ($visite->statut === self::STATUT_TERMINE) return;
+
                 $visite->update([
                     'heure_sortie' => now(), 
                     'statut' => self::STATUT_TERMINE
@@ -283,7 +282,7 @@ class VisiteController extends Controller
                     }
                 }
             });
-            return redirect()->route('visites.index')->with('success', "Sortie validée avec succès.");
+            return redirect()->route('visites.index')->with('success', "Sortie validée.");
         } catch (\Exception $e) {
             Log::error("Clôture Visite Error: " . $e->getMessage());
             return back()->with('error', "Erreur technique lors de la clôture.");

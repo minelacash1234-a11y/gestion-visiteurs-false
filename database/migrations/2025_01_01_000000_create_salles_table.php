@@ -17,27 +17,25 @@ return new class extends Migration
 
                 // 1. Informations descriptives & Localisation
                 $table->string('nom')->unique(); 
-                $table->string('batiment')->nullable(); // Ajouté pour la localisation complète
-                $table->integer('etage')->default(0); // Changé en integer pour faciliter les tris
-                $table->string('type')->default('Réunion'); // Ajouté (Réunion, Conférence, Bureau, etc.)
+                $table->string('batiment')->nullable(); 
+                $table->string('etage')->default('0'); // Changé en string pour gérer "RDC", "Mezzanine", etc.
+                $table->string('type')->default('Bureau'); 
                 
                 // 2. Gestion de la capacité & Sécurité
-                // Capacité nominale (confort)
                 $table->integer('capacite')->default(1); 
-                
-                // Capacité maximale (Seuil de sécurité pour les alertes dans la vue show)
                 $table->integer('capacite_max')->default(2); 
-                
-                // Compteur en temps réel des personnes présentes
                 $table->integer('places_occupees')->default(0); 
 
                 // 3. État de la salle
-                // 'Libre', 'Occupée', 'Maintenance', 'Sécurité'
+                // 'Libre', 'Occupée', 'Maintenance', 'Sécurité', 'Partielle', 'Réservée'
                 $table->string('statut')->default('Libre')->index();
 
-                // 4. Métadonnées
+                // 4. Informations techniques (La colonne qui manquait !)
+                $table->text('commentaire_technique')->nullable();
+
+                // 5. Métadonnées
                 $table->timestamps();
-                $table->softDeletes(); // Recommandé pour ne pas perdre l'historique des RDV si une salle est "supprimée"
+                $table->softDeletes(); // Important pour l'historique des visites
             });
         }
     }

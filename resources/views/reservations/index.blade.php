@@ -33,8 +33,6 @@
         </div>
     </div>
 
-   
-
     {{-- 2. Tableau Principal --}}
     <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white">
         <div class="table-responsive">
@@ -53,12 +51,11 @@
                 <tbody class="border-top-0">
                     @forelse($reservations as $index => $res)
                         <tr>
-                            {{-- Numérotation démarrant à 1 --}}
                             <td class="ps-4 fw-bold text-muted small">
-                                {{ $reservations->firstItem() + $index }}
+                                {{-- FORMULE CORRIGÉE : Inversion du compteur pour le tri DESC --}}
+                                {{ $reservations->total() - (($reservations->currentPage() - 1) * $reservations->perPage() + $index) }}
                             </td>
 
-                            {{-- Objet --}}
                             <td>
                                 <div class="fw-bold text-dark text-uppercase small mb-1">{{ $res->titre }}</div>
                                 @if($res->description)
@@ -68,7 +65,6 @@
                                 @endif
                             </td>
 
-                            {{-- Salle --}}
                             <td>
                                 <div class="d-flex align-items-center">
                                     <div class="bg-light-success text-success rounded-3 p-2 me-2">
@@ -76,16 +72,17 @@
                                     </div>
                                     <div>
                                         <div class="fw-bold small text-dark">{{ $res->salle->nom ?? 'N/A' }}</div>
-                                        <div class="text-secondary x-small fw-medium">Étage: {{ ($res->salle && $res->salle->etage == 0) ? 'RDC' : ($res->salle->etage ?? '-') }}</div>
+                                        <div class="text-secondary x-small fw-medium">
+                                            Étage: {{ (isset($res->salle) && $res->salle->etage == 0) ? 'RDC' : ($res->salle->etage ?? '-') }}
+                                        </div>
                                     </div>
                                 </div>
                             </td>
 
-                            {{-- Date & Heure --}}
                             <td>
                                 <div class="small text-dark mb-1">
                                     <i class="bi bi-calendar3 me-1 text-success fw-bold"></i>
-                                    <span class="fw-bold">{{ $res->date_reservation->format('d/m/Y') }}</span>
+                                    <span class="fw-bold">{{ \Carbon\Carbon::parse($res->date_reservation)->format('d/m/Y') }}</span>
                                 </div>
                                 <div class="badge bg-white text-success border border-success-subtle small fw-bold px-2 py-1 shadow-sm">
                                     <i class="bi bi-clock me-1"></i>
@@ -94,7 +91,6 @@
                                 </div>
                             </td>
 
-                            {{-- Demandeur --}}
                             <td>
                                 <div class="d-flex align-items-center">
                                     <div class="bg-light rounded-circle p-1 me-2 border border-success-subtle">
@@ -104,12 +100,12 @@
                                 </div>
                             </td>
 
-                            {{-- Statut --}}
                             <td class="text-center">
                                 @php
                                     $maintenant = \Carbon\Carbon::now();
-                                    $fin = \Carbon\Carbon::parse($res->date_reservation->format('Y-m-d').' '.$res->heure_fin);
-                                    $debut = \Carbon\Carbon::parse($res->date_reservation->format('Y-m-d').' '.$res->heure_debut);
+                                    $dateStr = \Carbon\Carbon::parse($res->date_reservation)->format('Y-m-d');
+                                    $fin = \Carbon\Carbon::parse($dateStr.' '.$res->heure_fin);
+                                    $debut = \Carbon\Carbon::parse($dateStr.' '.$res->heure_debut);
                                 @endphp
 
                                 @if($maintenant->between($debut, $fin))
@@ -117,11 +113,10 @@
                                 @elseif($maintenant->greaterThan($fin))
                                     <span class="badge bg-secondary text-white rounded-pill px-3 py-2 w-100 opacity-75 status-badge">TERMINÉ</span>
                                 @else
-                                    <span class="badge border border-success text-success rounded-pill px-3 py-2 w-100 fw-bold status-badge">À VENIR</span>
+                                    <span class="badge border border-success text-success rounded-pill px-3 py-2 w-100 fw-bold status-badge text-uppercase">RÉSERVÉ</span>
                                 @endif
                             </td>
 
-                            {{-- Actions --}}
                             <td class="text-center pe-4">
                                 <div class="d-flex justify-content-center gap-2">
                                     <a href="{{ route('reservations.show', $res->id) }}" class="btn btn-sm btn-outline-success rounded-circle action-icon shadow-sm" title="Détails">
@@ -168,7 +163,6 @@
 </div>
 
 <style>
-    /* Charte FCPB : Vert et Blanc */
     :root { 
         --fcpb-green: #2d8a42; 
         --fcpb-white: #ffffff;
@@ -219,7 +213,6 @@
     }
     .action-icon:hover { transform: scale(1.1); }
 
-    /* Style Pagination Laravel */
     .pagination .page-item.active .page-link {
         background-color: var(--fcpb-green);
         border-color: var(--fcpb-green);

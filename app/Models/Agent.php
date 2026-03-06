@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Carbon\Carbon;
@@ -47,7 +48,7 @@ class Agent extends Model
                                     ->orderBy('id', 'desc')
                                     ->first();
 
-                $nombre = 1;
+                $nombre = 1; // La numérotation commence à 1 selon vos instructions
                 if ($dernierAgent) {
                     $parties = explode('-', $dernierAgent->matricule);
                     $nombre = ((int) end($parties)) + 1;
@@ -64,15 +65,18 @@ class Agent extends Model
     |--------------------------------------------------------------------------
     */
 
-    public function visites(): HasMany
+    public function direction(): HasOneThrough
     {
-        return $this->hasMany(Visite::class, 'agent_id');
+        return $this->hasOneThrough(
+            Direction::class, 
+            Service::class, 
+            'id',           // Clé étrangère sur services (id du service)
+            'id',           // Clé étrangère sur directions (id de la direction)
+            'service_id',   // Clé locale sur agents
+            'direction_id'  // Clé locale sur services
+        );
     }
 
-    /**
-     * Relation avec le service
-     * CORRECTION : On retire le withDefault qui masque les erreurs de données
-     */
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class, 'service_id');
@@ -84,6 +88,11 @@ class Agent extends Model
             'nom' => 'Non affecté',
             'etage' => '0'
         ]);
+    }
+
+    public function visites(): HasMany
+    {
+        return $this->hasMany(Visite::class, 'agent_id');
     }
 
     public function rendezVous(): HasMany
@@ -98,9 +107,20 @@ class Agent extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSEURS
+    | ACCESSEURS (Compatibilité & Photo)
     |--------------------------------------------------------------------------
     */
+
+    /**
+     * SOLUTION FINALE : Si le code appelle ->nom, on renvoie ->nom_complet
+     * Cela évite les erreurs 500 dans les anciennes vues ou scripts.
+     */
+    protected function nom(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->nom_complet,
+        );
+    }
 
     protected function photoUrl(): Attribute
     {
@@ -109,6 +129,7 @@ class Agent extends Model
                 if ($this->photo && Storage::disk('public')->exists($this->photo)) {
                     return asset('storage/' . $this->photo);
                 }
+                // Couleurs FCPB : Vert (#2d8a42) et Blanc
                 return "https://ui-avatars.com/api/?name=" . urlencode($this->nom_complet) . "&background=2d8a42&color=fff";
             }
         );
@@ -116,7 +137,7 @@ class Agent extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | LOGIQUE MÉTIER FCPB [cite: 2026-02-09]
+    | LOGIQUE MÉTIER FCPB (Horaires : 08h-16h / Pause : 12h30-13h30)
     |--------------------------------------------------------------------------
     */
 
@@ -125,7 +146,7 @@ class Agent extends Model
         $maintenant = Carbon::now();
         $heure = $maintenant->format('H:i');
 
-        // 1. Personne n'est au travail les samedis et dimanches
+        // 1. Week-ends (Samedi et Dimanche)
         if ($maintenant->isWeekend()) {
             return false;
         }

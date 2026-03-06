@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class Setting extends Model
 {
@@ -25,6 +26,16 @@ class Setting extends Model
      */
     public static function get(string $key, $default = null)
     {
+        // SÉCURITÉ : Si la table n'existe pas ou MySQL est injoignable, on retourne le défaut immédiatement
+        // Cela évite la boucle infinie et le chargement dans le vide.
+        try {
+            if (!Schema::hasTable('settings')) {
+                return $default;
+            }
+        } catch (\Exception $e) {
+            return $default;
+        }
+
         return Cache::rememberForever("setting.{$key}", function () use ($key, $default) {
             $setting = self::where('key', $key)->first();
             
@@ -32,20 +43,18 @@ class Setting extends Model
                 return $default;
             }
 
-            // Correction PHP 8.4 : On assure que le type passé n'est jamais null
+            // Utilisation du type stocké ou 'string' par défaut
             return self::castValue($setting->value, $setting->type ?? 'string');
         });
     }
 
     /**
      * Convertir la valeur selon le type défini.
-     * Le type est nullable (?string) pour éviter les crashs de typage strict.
      */
     protected static function castValue($value, ?string $type)
     {
         if (is_null($value)) return null;
 
-        // Fallback si le type n'est pas renseigné en base
         $type = $type ?? 'string';
 
         return match ($type) {
@@ -58,7 +67,7 @@ class Setting extends Model
     }
 
     /**
-     * Nettoyer le cache automatiquement.
+     * Nettoyer le cache automatiquement lors des modifications.
      */
     protected static function booted()
     {
