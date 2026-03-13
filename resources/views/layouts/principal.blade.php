@@ -122,14 +122,14 @@
                 <i class="bi bi-grid-1x2"></i> <span>Tableau de Bord</span>
             </a>
             
-            <a href="{{ route('visites.scan_mode') }}" class="nav-link {{ request()->routeIs('visites.scan_mode') ? 'active' : '' }}" style="background: rgba(255,255,255,0.1); border: 1px dashed rgba(255,255,255,0.3);">
+            <a href="{{ route('visites.scan-mode') }}" class="nav-link {{ request()->routeIs('visites.scan-mode') ? 'active' : '' }}" style="background: rgba(255,255,255,0.1); border: 1px dashed rgba(255,255,255,0.3);">
                 <i class="bi bi-qr-code-scan text-warning"></i> <span class="text-warning fw-bold">SCANNER SORTIE</span>
             </a>
 
             <a href="{{ route('visiteurs.index') }}" class="nav-link {{ request()->routeIs('visiteurs.*') ? 'active' : '' }}">
                 <i class="bi bi-people"></i> <span>Visiteurs</span>
             </a>
-            <a href="{{ route('visites.index') }}" class="nav-link {{ request()->routeIs('visites.*') && !request()->routeIs('visites.scan_mode') ? 'active' : '' }}">
+            <a href="{{ route('visites.index') }}" class="nav-link {{ request()->routeIs('visites.*') && !request()->routeIs('visites.scan-mode') ? 'active' : '' }}">
                 <i class="bi bi-card-checklist"></i> <span>Visites</span>
             </a>
             <a href="{{ route('rendez_vous.index') }}" class="nav-link {{ request()->routeIs('rendez_vous.*') ? 'active' : '' }}">
@@ -150,6 +150,10 @@
             <div class="sidebar-label">3. Sûreté & Analyses</div>
             <a href="{{ route('rapports.index') }}" class="nav-link {{ request()->routeIs('rapports.*') ? 'active' : '' }}">
                 <i class="bi bi-file-earmark-bar-graph"></i> <span>Rapports</span>
+            </a>
+            {{-- NOUVEAU LIEN VERS LES ÉVALUATIONS --}}
+            <a href="{{ route('evaluations.index') }}" class="nav-link {{ request()->routeIs('evaluations.*') ? 'active' : '' }}">
+                <i class="bi bi-star-fill text-warning"></i> <span>Avis & Satisfaction</span>
             </a>
             <a href="{{ route('alertes.index') }}" class="nav-link {{ request()->routeIs('alertes.*') ? 'active' : '' }}">
                 <i class="bi bi-exclamation-octagon"></i> <span>Alertes</span>
@@ -270,7 +274,6 @@
 
 <script>
     $(document).ready(function() {
-        // Horloge temps réel
         setInterval(function() {
             const now = new Date();
             const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
@@ -279,24 +282,17 @@
             $('#liveClock').text(timeString);
         }, 1000);
 
-        // Menu Mobile
         $('#btnToggleSidebar').on('click', function() {
             $('#sidebar').toggleClass('show');
         });
 
-        // Fermeture automatique des alertes
         setTimeout(function() {
             $("#auto-close-alert").fadeOut('slow');
         }, 5000);
 
-        /**
-         * INITIALISATION SELECT2
-         */
         function initSelect2() {
-            // Cible .select2 et .select2-search pour compatibilité
             $('.select2, .select2-search').each(function() {
                 const modalParent = $(this).closest('.modal');
-                
                 $(this).select2({
                     theme: 'bootstrap-5',
                     width: '100%',
@@ -309,7 +305,6 @@
 
         initSelect2();
 
-        // Ré-initialiser à chaque ouverture de modale
         $(document).on('shown.bs.modal', function () {
             initSelect2();
         });

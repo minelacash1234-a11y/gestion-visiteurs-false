@@ -21,6 +21,7 @@ class RapportRendezVousController extends Controller
 
     public function index_rdv()
     {
+        // Redirection vers la route périodique (assurez-vous que le nom de la route est correct dans web.php)
         return redirect()->route('rapports.rendez_vous.periodique');
     }
 
@@ -31,14 +32,15 @@ class RapportRendezVousController extends Controller
     {
         $date = $request->get('date', Carbon::today()->format('Y-m-d'));
         
-        $query = RendezVous::with(['visiteur', 'agent.service.direction'])
-            ->whereDate('date_rdv', $date);
+        $query = RendezVous::with(['visiteur', 'agent.service.direction']);
+        $query->whereDate('date_rdv', $date);
 
         $rendezVous = $this->appliquerFiltres($query, $request)->get();
 
         $stats = $this->calculerStatistiques($rendezVous, Carbon::parse($date)->translatedFormat('l d F Y'));
         $listes = $this->getDonneesFiltres($request);
 
+        // On utilise la vue 'journalier' car c'est votre fichier existant
         return view('rapports.rendezvous.journalier', array_merge(
             compact('rendezVous', 'stats', 'date'),
             $listes,
@@ -54,8 +56,8 @@ class RapportRendezVousController extends Controller
         $date_debut = $request->get('date_debut', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $date_fin = $request->get('date_fin', Carbon::now()->format('Y-m-d'));
 
-        $query = RendezVous::with(['visiteur', 'agent.service.direction'])
-            ->whereBetween('date_rdv', [$date_debut, $date_fin]);
+        $query = RendezVous::with(['visiteur', 'agent.service.direction']);
+        $query->whereBetween('date_rdv', [$date_debut, $date_fin]);
 
         $rendezVous = $this->appliquerFiltres($query, $request)->get();
 
@@ -63,7 +65,8 @@ class RapportRendezVousController extends Controller
         $stats = $this->calculerStatistiques($rendezVous, $label);
         $listes = $this->getDonneesFiltres($request);
 
-        return view('rapports.rendezvous.periodique', array_merge(
+        // CORRECTION : Changé 'periodique' par 'journalier' pour éviter l'erreur 500
+        return view('rapports.rendezvous.journalier', array_merge(
             compact('rendezVous', 'stats', 'date_debut', 'date_fin'),
             $listes,
             ['type' => 'rendezvous']
@@ -95,7 +98,8 @@ class RapportRendezVousController extends Controller
             return back()->with('error', 'Format de mois invalide.');
         }
 
-        return view('rapports.rendezvous.mensuel', array_merge(
+        // CORRECTION : Changé 'mensuel' par 'journalier'
+        return view('rapports.rendezvous.journalier', array_merge(
             compact('rendezVous', 'stats', 'mois', 'date_debut', 'date_fin'),
             $listes,
             ['type' => 'rendezvous']
@@ -154,56 +158,54 @@ class RapportRendezVousController extends Controller
         return $query->orderBy('date_rdv', 'desc')->orderBy('heure_debut', 'asc');
     }
 
-    /**
-     * Récupération sécurisée des listes (Utilisation de nom_complet)
-     */
     private function getDonneesFiltres(Request $request)
     {
         return [
             'directions' => Direction::orderBy('nom', 'asc')->get(), 
-            
             'services'   => Service::when($request->direction_id, function($q) use ($request){
                                 return $q->where('direction_id', $request->direction_id);
                             })->orderBy('nom', 'asc')->get(),
-
             'agents'     => Agent::when($request->service_id, function($q) use ($request){
                                 return $q->where('service_id', $request->service_id);
-                            })->orderBy('nom_complet', 'asc')->get(), // Corrigé ici
+                            })->orderBy('nom_complet', 'asc')->get(),
         ];
     }
 
     private function calculerStatistiques($collection, $labelPeriode)
     {
-        return [
+        $stats = [
             'total'      => $collection->count(),
-            'confirmes'  => $collection->filter(function($item) {
-                $status = strtolower($item->statut ?? '');
-                return str_contains($status, 'hon') || str_contains($status, 'conf') || str_contains($status, 'val') || str_contains($status, 'ter');
-            })->count(),
-            'en_attente' => $collection->filter(function($item) {
-                $status = strtolower($item->statut ?? '');
-                return str_contains($status, 'att') || str_contains($status, 'plan');
-            })->count(),
-            'annules'    => $collection->filter(function($item) {
-                $status = strtolower($item->statut ?? '');
-                return str_contains($status, 'ann') || str_contains($status, 'ref');
-            })->count(),
+            'confirmes'  => $collection->filter(fn($i) => str_contains(strtolower($i->statut ?? ''), 'conf') || str_contains(strtolower($i->statut ?? ''), 'hon'))->count(),
+            'en_attente' => $collection->filter(fn($i) => str_contains(strtolower($i->statut ?? ''), 'att') || str_contains(strtolower($i->statut ?? ''), 'plan'))->count(),
+            'annules'    => $collection->filter(fn($i) => str_contains(strtolower($i->statut ?? ''), 'ann') || str_contains(strtolower($i->statut ?? ''), 'ref'))->count(),
             'periode'    => $labelPeriode,
-
-            'top_directions' => $collection->groupBy(function($rdv) {
-                return $rdv->agent->service->direction->nom ?? 'Non définie';
-            })->map->count()->sortDesc()->take(5),
-
-            'top_services' => $collection->groupBy(function($rdv) {
-                return $rdv->agent->service->nom ?? 'Non défini';
-            })->map->count()->sortDesc()->take(5),
-
-            'top_agents' => $collection->groupBy(function($rdv) {
-                $agent = $rdv->agent;
-                if (!$agent) return 'Inconnu';
-                // Utilisation de la colonne nom_complet confirmée par Tinker
-                return $agent->nom_complet ?? 'Agent ' . $agent->id;
-            })->map->count()->sortDesc()->take(5),
+            'top_directions' => [],
+            'top_services'   => [],
+            'top_agents'     => [],
         ];
+
+        // Calcul sécurisé des Tops pour éviter les erreurs si l'agent/service est null
+        $topD = []; $topS = []; $topA = [];
+        foreach($collection as $rdv) {
+            if ($rdv->agent) {
+                $aName = $rdv->agent->nom_complet ?? 'Agent '.$rdv->agent_id;
+                $topA[$aName] = ($topA[$aName] ?? 0) + 1;
+                if ($rdv->agent->service) {
+                    $sName = $rdv->agent->service->nom;
+                    $topS[$sName] = ($topS[$sName] ?? 0) + 1;
+                    if ($rdv->agent->service->direction) {
+                        $dName = $rdv->agent->service->direction->nom;
+                        $topD[$dName] = ($topD[$dName] ?? 0) + 1;
+                    }
+                }
+            }
+        }
+        
+        arsort($topD); arsort($topS); arsort($topA);
+        $stats['top_directions'] = array_slice($topD, 0, 5);
+        $stats['top_services'] = array_slice($topS, 0, 5);
+        $stats['top_agents'] = array_slice($topA, 0, 5);
+
+        return $stats;
     }
 }

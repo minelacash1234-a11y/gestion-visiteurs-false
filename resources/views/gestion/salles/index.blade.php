@@ -5,16 +5,14 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. MESSAGES DE NOTIFICATION --}}
+    {{-- 1. MESSAGES D'ERREURS UNIQUEMENT (Notification de succès supprimée) --}}
     <div id="notification-area">
-        {{-- BLOC MASQUÉ : Affichage des erreurs de validation globales --}}
-        {{-- 
         @if ($errors->any())
             <div class="alert alert-danger border-0 shadow-sm rounded-4 alert-dismissible fade show" role="alert">
                 <div class="d-flex align-items-center">
                     <i class="bi bi-exclamation-octagon-fill fs-4 me-3"></i>
                     <div>
-                        <strong class="d-block">Attention : Erreur d'enregistrement</strong>
+                        <strong class="d-block">Attention : Erreur de saisie</strong>
                         <ul class="mb-0 small">
                             @foreach ($errors->all() as $error)
                                 <li>{{ $error }}</li>
@@ -22,19 +20,7 @@
                         </ul>
                     </div>
                 </div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        @endif 
-        --}}
-        
-        {{-- Notification de succès --}}
-        @if(session('success'))
-            <div class="alert alert-success border-0 shadow-sm rounded-4 alert-dismissible fade show" role="alert">
-                <div class="d-flex align-items-center">
-                    <i class="bi bi-check-circle-fill fs-4 me-3"></i>
-                    <span>{{ session('success') }}</span>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         @endif
     </div>
@@ -177,7 +163,7 @@
                                             ->isNotEmpty();
                                 
                                 if($nbVisiteurs > 0 && !in_array($status, ['Maintenance', 'Sécurité'])) {
-                                    $statusConfig = ['bg' => 'bg-danger animate-pulse', 'icon' => 'bi-person-walking', 'label' => 'OCCUPÉE (Visite)', 'title' => 'Visiteur présent actuellement'];
+                                    $statusConfig = ['bg' => 'bg-danger animate-pulse', 'icon' => 'bi-person-walking', 'label' => 'OCCUPÉE (Visite)', 'title' => 'Visiteur présent'];
                                 } elseif($enCours && $status == 'Libre') {
                                     $statusConfig = ['bg' => 'bg-warning text-dark', 'icon' => 'bi-calendar2-event', 'label' => 'RÉSERVÉE', 'title' => 'Réservation en cours'];
                                 } else {
@@ -198,6 +184,7 @@
                         </td>
                         <td class="text-end pe-4">
                             <div class="btn-group gap-2">
+                                {{-- Bouton pour ouvrir le Modal Combiné --}}
                                 <button class="btn btn-outline-fcpb-alt btn-sm rounded-circle shadow-sm" title="Modifier" data-bs-toggle="modal" data-bs-target="#modalEditSalle{{ $salle->id }}">
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
@@ -214,36 +201,82 @@
                         </td>
                     </tr>
 
-                    {{-- MODAL MODIFIER STATUT --}}
+                    {{-- MODAL COMBINÉ : IDENTITÉ + STATUT --}}
                     <div class="modal fade" id="modalEditSalle{{ $salle->id }}" tabindex="-1" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-dialog modal-dialog-centered modal-lg">
                             <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
                                 <div class="modal-header bg-fcpb py-3 border-0 text-white">
-                                    <h5 class="fw-bold mb-0"><i class="bi bi-pencil-fill me-2"></i>Configuration : {{ $salle->nom }}</h5>
+                                    <h5 class="fw-bold mb-0"><i class="bi bi-pencil-fill me-2"></i>Modifier la Salle : {{ $salle->nom }}</h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                 </div>
-                                <form action="{{ route('salles.updateStatut', $salle->id) }}" method="POST">
+                                <form action="{{ route('salles.update', $salle->id) }}" method="POST">
                                     @csrf @method('PUT')
                                     <div class="modal-body p-4 text-start">
-                                        <div class="row g-3">
-                                            <div class="col-12">
-                                                <label class="form-label small fw-bold text-primary">STATUT MANUEL PRIORITAIRE</label>
-                                                <select name="statut" class="form-select border-primary shadow-none fw-bold">
-                                                    <option value="Libre" {{ $salle->statut == 'Libre' ? 'selected' : '' }}>🟢 Libre (Mode Automatique)</option>
-                                                    <option value="Occupée" {{ $salle->statut == 'Occupée' ? 'selected' : '' }}>🔴 Occupée (Forcé)</option>
-                                                    <option value="Maintenance" {{ $salle->statut == 'Maintenance' ? 'selected' : '' }}>⚠️ Maintenance (Bloquée)</option>
-                                                    <option value="Sécurité" {{ $salle->statut == 'Sécurité' ? 'selected' : '' }}>🔒 Sécurité (Restreint)</option>
-                                                </select>
+                                        <div class="row g-4">
+                                            {{-- SECTION 1 : INFORMATIONS GÉNÉRALES --}}
+                                            <div class="col-md-7 border-end">
+                                                <h6 class="fw-bold text-muted mb-3 small text-uppercase"><i class="bi bi-info-circle me-1"></i> Informations Générales</h6>
+                                                <div class="row g-3">
+                                                    <div class="col-12">
+                                                        <label class="form-label small fw-bold">Nom du Bureau / Salle</label>
+                                                        <input type="text" name="nom" class="form-control shadow-none border-fcpb-light" value="{{ $salle->nom }}" required>
+                                                    </div>
+                                                    <div class="col-md-6">
+                                                        <label class="form-label small fw-bold">Type</label>
+                                                        <select name="type" class="form-select shadow-none">
+                                                            <option value="Réunion" {{ $salle->type == 'Réunion' ? 'selected' : '' }}>Réunion</option>
+                                                            <option value="Conférence" {{ $salle->type == 'Conférence' ? 'selected' : '' }}>Conférence</option>
+                                                            <option value="Bureau" {{ $salle->type == 'Bureau' ? 'selected' : '' }}>Bureau</option>
+                                                            <option value="Sécurité" {{ $salle->type == 'Sécurité' ? 'selected' : '' }}>Sécurité</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-6">
+                                                        <label class="form-label small fw-bold">Bâtiment</label>
+                                                        <input type="text" name="batiment" class="form-control shadow-none" value="{{ $salle->batiment }}" required>
+                                                    </div>
+                                                    <div class="col-md-6">
+                                                        <label class="form-label small fw-bold">Étage</label>
+                                                        <select name="etage" class="form-select shadow-none">
+                                                            @for($i=0; $i<=5; $i++) 
+                                                                <option value="{{ $i }}" {{ $salle->etage == $i ? 'selected' : '' }}>{{ $i == 0 ? 'RDC' : $i.'e étage' }}</option> 
+                                                            @endfor
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-3">
+                                                        <label class="form-label small fw-bold">Cap.</label>
+                                                        <input type="number" name="capacite" class="form-control shadow-none" value="{{ $salle->capacite }}" min="1">
+                                                    </div>
+                                                    <div class="col-md-3">
+                                                        <label class="form-label small fw-bold">Max</label>
+                                                        <input type="number" name="capacite_max" class="form-control shadow-none" value="{{ $salle->capacite_max }}" min="1">
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <div class="col-12">
-                                                <label class="form-label small fw-bold">Note / Commentaire Technique</label>
-                                                <input type="text" name="commentaire_technique" class="form-control shadow-none" value="{{ $salle->commentaire_technique }}" placeholder="Ex: Panne de climatisation...">
+
+                                            {{-- SECTION 2 : STATUT ET TECHNIQUE --}}
+                                            <div class="col-md-5">
+                                                <h6 class="fw-bold text-muted mb-3 small text-uppercase"><i class="bi bi-gear-fill me-1"></i> État & Statut</h6>
+                                                <div class="row g-3">
+                                                    <div class="col-12">
+                                                        <label class="form-label small fw-bold text-primary">STATUT MANUEL</label>
+                                                        <select name="statut" class="form-select border-primary shadow-none fw-bold">
+                                                            <option value="Libre" {{ $salle->statut == 'Libre' ? 'selected' : '' }}>🟢 Libre (Auto)</option>
+                                                            <option value="Occupée" {{ $salle->statut == 'Occupée' ? 'selected' : '' }}>🔴 Occupée (Forcé)</option>
+                                                            <option value="Maintenance" {{ $salle->statut == 'Maintenance' ? 'selected' : '' }}>⚠️ Maintenance</option>
+                                                            <option value="Sécurité" {{ $salle->statut == 'Sécurité' ? 'selected' : '' }}>🔒 Sécurité</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-12">
+                                                        <label class="form-label small fw-bold">Note / Commentaire Technique</label>
+                                                        <textarea name="commentaire_technique" class="form-control shadow-none" rows="4" placeholder="Ex: Panne de clim...">{{ $salle->commentaire_technique }}</textarea>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
-                                    <div class="modal-footer border-0">
-                                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
-                                        <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Valider le Statut</button>
+                                    <div class="modal-footer border-0 bg-light" style="border-radius: 0 0 15px 15px;">
+                                        <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
+                                        <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Mettre à jour la salle</button>
                                     </div>
                                 </form>
                             </div>
@@ -277,38 +310,35 @@
                             <label class="form-label small fw-bold">Nom du Bureau / Salle</label>
                             <input type="text" name="nom" class="form-control @error('nom') is-invalid @enderror shadow-none" 
                                    placeholder="Ex: Bureau 101" value="{{ old('nom') }}" required>
-                            @error('nom')
-                                <div class="invalid-feedback fw-bold small">{{ $message }}</div>
-                            @enderror
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Type</label>
                             <select name="type" class="form-select shadow-none">
-                                <option value="Réunion" {{ old('type') == 'Réunion' ? 'selected' : '' }}>Réunion</option>
-                                <option value="Conférence" {{ old('type') == 'Conférence' ? 'selected' : '' }}>Conférence</option>
-                                <option value="Bureau" {{ old('type') == 'Bureau' ? 'selected' : '' }}>Bureau</option>
-                                <option value="Sécurité" {{ old('type') == 'Sécurité' ? 'selected' : '' }}>Sécurité</option>
+                                <option value="Réunion">Réunion</option>
+                                <option value="Conférence">Conférence</option>
+                                <option value="Bureau">Bureau</option>
+                                <option value="Sécurité">Sécurité</option>
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Bâtiment</label>
-                            <input type="text" name="batiment" class="form-control shadow-none" placeholder="A" value="{{ old('batiment') }}" required>
+                            <input type="text" name="batiment" class="form-control shadow-none" placeholder="A" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Étage</label>
                             <select name="etage" class="form-select shadow-none">
                                 @for($i=0; $i<=5; $i++) 
-                                    <option value="{{ $i }}" {{ old('etage') == $i ? 'selected' : '' }}>{{ $i == 0 ? 'RDC' : $i.'e étage' }}</option> 
+                                    <option value="{{ $i }}">{{ $i == 0 ? 'RDC' : $i.'e étage' }}</option> 
                                 @endfor
                             </select>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold">Capacité</label>
-                            <input type="number" name="capacite" class="form-control shadow-none" value="{{ old('capacite', 1) }}" min="1" required>
+                            <input type="number" name="capacite" class="form-control shadow-none" value="1" min="1" required>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold">Max</label>
-                            <input type="number" name="capacite_max" class="form-control shadow-none" value="{{ old('capacite_max', 1) }}" min="1" required>
+                            <input type="number" name="capacite_max" class="form-control shadow-none" value="1" min="1" required>
                         </div>
                     </div>
                 </div>
@@ -321,16 +351,7 @@
     </div>
 </div>
 
-{{-- SCRIPT POUR RÉOUVRIR LE MODAL SI ERREUR --}}
-@if($errors->any())
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var myModal = new bootstrap.Modal(document.getElementById('modalAddSalle'));
-        myModal.show();
-    });
-</script>
-@endif
-
+{{-- STYLE --}}
 <style>
     :root { --fcpb-green: #0a7e3d; --fcpb-green-dark: #086331; }
     .btn-fcpb { background-color: var(--fcpb-green) !important; color: white !important; }
@@ -340,6 +361,9 @@
     .badge-fcpb-soft { background-color: rgba(10, 126, 61, 0.1); color: var(--fcpb-green); border: 1px solid var(--fcpb-green); }
     .bg-fcpb { background-color: var(--fcpb-green) !important; }
     .text-fcpb { color: var(--fcpb-green) !important; }
+    .border-fcpb-light { border-color: rgba(10, 126, 61, 0.2) !important; }
+    .animate-pulse { animation: pulse 2s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
 </style>
 
 @endsection

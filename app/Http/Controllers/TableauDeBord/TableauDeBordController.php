@@ -30,7 +30,7 @@ class TableauDeBordController extends Controller
             // 3. Alertes (Retards de sortie basés sur heure_sortie)
             'alertesRecentes'   => $this->getVisitorsInDelay($now),
             
-            // 4. À VENIR : Prochains rendez-vous (Inclut l'agent pour affichage du nom)
+            // 4. À VENIR : Prochains rendez-vous
             'prochainsRDV'      => RendezVous::with(['visiteur', 'agent'])
                                     ->where('date_rdv', '>=', $today)
                                     ->whereIn('statut', ['confirmé', 'en_attente', 'reprogrammé']) 
@@ -60,7 +60,7 @@ class TableauDeBordController extends Controller
             'total_global_rdv'     => RendezVous::count(),
             'visiteurs_presents'   => Visite::where('statut', 'en_cours')->count(),
             
-            // CORRECTION : Utilisation de 'heure_sortie' pour détecter les dépassements
+            // Détection des dépassements (visites en cours dont l'heure de sortie prévue est passée)
             'alertes_actives'      => Visite::where('statut', 'en_cours')
                                         ->whereNotNull('heure_sortie')
                                         ->where('heure_sortie', '<', $now)
@@ -69,7 +69,7 @@ class TableauDeBordController extends Controller
     }
 
     /**
-     * Prépare les données pour le graphique (Numérotation commence à 1)
+     * Prépare les données pour le graphique hebdomadaire du mois
      */
     private function getMonthlyWeeksStats(Carbon $now): array
     {
@@ -88,6 +88,7 @@ class TableauDeBordController extends Controller
             $stats[$label] = $visitesParSemaine->get($i, 0);
         }
 
+        // Supprime la semaine 5 si elle est vide (mois de 28 jours par ex.)
         if (isset($stats['Sem. 5']) && $stats['Sem. 5'] === 0) {
             unset($stats['Sem. 5']);
         }

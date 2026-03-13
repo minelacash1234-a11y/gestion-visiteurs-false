@@ -9,9 +9,6 @@
 <style>
     .table-responsive { overflow: visible !important; }
     
-    /* Correction Z-index pour Select2 dans un Modal Bootstrap */
-    .select2-container--bootstrap-5 { z-index: 1090 !important; }
-
     /* Couleurs Entreprise : Vert FCPB (#2d8a42) & Blanc */
     :root {
         --fcpb-green: #2d8a42;
@@ -24,6 +21,7 @@
     .bg-primary-subtle { background-color: rgba(45, 138, 66, 0.1) !important; }
 
     /* Customisation Select2 - Design Arrondi */
+    .select2-container--bootstrap-5 { z-index: 1090 !important; }
     .select2-container--bootstrap-5 .select2-selection {
         border-radius: 50px !important;
         padding-left: 1rem !important;
@@ -38,17 +36,14 @@
     }
     .x-small { font-size: 0.75rem; }
 
-    /* CORRECTION LISIBILITÉ EMAIL */
+    /* Correction Lisibilité Email */
     .email-display {
         display: block;
-        word-break: break-all; /* Force le retour à la ligne si l'email est très long */
+        word-break: break-all;
         color: #6c757d;
         font-size: 0.8rem;
         margin-top: 2px;
         line-height: 1.2;
-    }
-    .contact-container {
-        min-width: 180px; /* Assure un espace suffisant pour l'email */
     }
 </style>
 @endpush
@@ -68,6 +63,31 @@
             <button class="btn btn-primary rounded-pill px-4 shadow-sm" onclick="ouvrirModalAjout()">
                 <i class="bi bi-plus-lg me-1"></i> Ajouter un Agent
             </button>
+        </div>
+    </div>
+
+    {{-- BARRE DE RECHERCHE --}}
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body">
+            <form action="{{ route('agents.index') }}" method="GET" class="row g-2">
+                <div class="col-md-9">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-end-0 rounded-start-pill ps-3">
+                            <i class="bi bi-search text-success"></i>
+                        </span>
+                        <input type="text" name="search" class="form-control border-start-0 rounded-end-pill py-2" 
+                               placeholder="Rechercher par nom, matricule ou service..." value="{{ request('search') }}">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-success rounded-pill px-4 flex-grow-1">Filtrer</button>
+                        @if(request('search'))
+                            <a href="{{ route('agents.index') }}" class="btn btn-outline-secondary rounded-pill shadow-sm"><i class="bi bi-x-lg"></i></a>
+                        @endif
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -126,8 +146,9 @@
                     <tbody>
                         @forelse($agents as $agent)
                         <tr>
-                            {{-- Numérotation démarrant à 1 selon vos préférences --}}
-                            <td class="ps-4 fw-bold text-muted">{{ ($agents->currentPage() - 1) * $agents->perPage() + $loop->iteration }}</td>
+                            <td class="ps-4 fw-bold text-muted">
+                                {{ ($agents->currentPage() - 1) * $agents->perPage() + $loop->iteration }}
+                            </td>
                             <td>
                                 <div class="d-flex align-items-center">
                                     <img src="{{ $agent->photo ? asset('storage/'.$agent->photo) : 'https://ui-avatars.com/api/?name='.urlencode($agent->nom_complet).'&background=2d8a42&color=fff' }}" 
@@ -139,10 +160,8 @@
                                 </div>
                             </td>
                             <td>
-                                <div class="contact-container">
-                                    <div class="small fw-semibold text-dark"><i class="bi bi-telephone me-1"></i>{{ $agent->telephone }}</div>
-                                    <div class="email-display">{{ $agent->email ?? 'Sans email' }}</div>
-                                </div>
+                                <div class="small fw-semibold text-dark"><i class="bi bi-telephone me-1"></i>{{ $agent->telephone }}</div>
+                                <div class="email-display">{{ $agent->email ?? 'Sans email' }}</div>
                             </td>
                             <td>
                                 <div class="mb-1 fw-bold small text-dark">{{ $agent->service->nom ?? 'N/A' }}</div>
@@ -170,19 +189,19 @@
                             </td>
                         </tr>
                         @empty
-                        <tr><td colspan="6" class="text-center py-5 text-muted">Aucun agent enregistré.</td></tr>
+                        <tr><td colspan="6" class="text-center py-5 text-muted">Aucun agent trouvé pour votre recherche.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
             <div class="p-4 border-top">
-                {{ $agents->links() }}
+                {{ $agents->appends(request()->input())->links() }}
             </div>
         </div>
     </div>
 </div>
 
-{{-- MODAL --}}
+{{-- MODAL AGENT --}}
 <div class="modal fade" id="modalAgent" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
@@ -193,14 +212,11 @@
             <form id="formAgent" method="POST" enctype="multipart/form-data">
                 @csrf
                 <div id="methodField"></div>
-                
                 <div class="modal-body p-4">
                     @if($errors->any())
                         <div class="alert alert-danger border-0 shadow-sm rounded-3 mb-4 py-2 notification-auto-close">
                             <ul class="mb-0 x-small">
-                                @foreach($errors->all() as $error)
-                                    <li>{{ $error }}</li>
-                                @endforeach
+                                @foreach($errors->all() as $error) <li>{{ $error }}</li> @endforeach
                             </ul>
                         </div>
                     @endif
@@ -208,56 +224,49 @@
                     <div class="row g-3">
                         <div class="col-md-7">
                             <label class="small fw-bold mb-1">Nom Complet <span class="text-danger">*</span></label>
-                            <input type="text" name="nom_complet" class="form-control rounded-pill" 
-                                   placeholder="Ex: OUEDRAOGO Fatoumata" value="{{ old('nom_complet') }}" required>
+                            <input type="text" name="nom_complet" class="form-control rounded-pill" placeholder="Ex: OUEDRAOGO Fatoumata" required>
                         </div>
                         <div class="col-md-5">
                             <label class="small fw-bold mb-1">Téléphone <span class="text-danger">*</span></label>
-                            <input type="text" name="telephone" class="form-control rounded-pill" 
-                                   placeholder="Ex: +226 70 00 00 00" value="{{ old('telephone') }}" required>
+                            <input type="text" name="telephone" class="form-control rounded-pill" placeholder="Ex: 70 00 00 00" required>
                         </div>
                         <div class="col-md-8">
                             <label class="small fw-bold mb-1">Email Professionnel</label>
-                            <input type="email" name="email" class="form-control rounded-pill" 
-                                   placeholder="agent@fcpb.bf" value="{{ old('email') }}">
+                            <input type="email" name="email" class="form-control rounded-pill" placeholder="agent@fcpb.bf">
                         </div>
                         <div class="col-md-4">
-                            <label class="small fw-bold mb-1">Photo (Optimisée)</label>
+                            <label class="small fw-bold mb-1">Photo</label>
                             <input type="file" name="photo" class="form-control rounded-pill border-0 bg-light small" accept="image/*">
                         </div>
-
                         <div class="col-md-6">
                             <label class="small fw-bold mb-1">Bureau / Salle <span class="text-danger">*</span></label>
                             <select name="salle_id" id="salle_id" class="form-select select2-search" required>
                                 <option value=""></option>
                                 @foreach($salles as $salle)
-                                    <option value="{{ $salle->id }}" {{ old('salle_id') == $salle->id ? 'selected' : '' }}>{{ $salle->nom }}</option>
+                                    <option value="{{ $salle->id }}">{{ $salle->nom }}</option>
                                 @endforeach
                             </select>
                         </div>
-                        
                         <div class="col-md-6">
                             <label class="small fw-bold mb-1">Service <span class="text-danger">*</span></label>
                             <select name="service_id" id="service_id" class="form-select select2-search" required>
                                 <option value=""></option>
                                 @foreach($services as $service)
-                                    <option value="{{ $service->id }}" {{ old('service_id') == $service->id ? 'selected' : '' }}>{{ $service->nom }}</option>
+                                    <option value="{{ $service->id }}">{{ $service->nom }}</option>
                                 @endforeach
                             </select>
                         </div>
-                        
                         <div class="col-md-6">
                             <label class="small fw-bold mb-1">Fonction <span class="text-danger">*</span></label>
-                            <input type="text" name="fonction" class="form-control rounded-pill" 
-                                   placeholder="Ex: Chef de Service, Analyste..." value="{{ old('fonction') }}" required>
+                            <input type="text" name="fonction" class="form-control rounded-pill" placeholder="Ex: Analyste" required>
                         </div>
                         <div class="col-md-6 d-flex align-items-end justify-content-center">
                             <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="statut" id="statutActif" value="Actif" {{ old('statut', 'Actif') == 'Actif' ? 'checked' : '' }}>
+                                <input class="form-check-input" type="radio" name="statut" id="statutActif" value="Actif" checked>
                                 <label class="form-check-label text-success fw-bold" for="statutActif">Actif</label>
                             </div>
                             <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="statut" id="statutInactif" value="Inactif" {{ old('statut') == 'Inactif' ? 'checked' : '' }}>
+                                <input class="form-check-input" type="radio" name="statut" id="statutInactif" value="Inactif">
                                 <label class="form-check-label text-danger fw-bold" for="statutInactif">Inactif</label>
                             </div>
                         </div>
@@ -279,43 +288,19 @@
 
 <script>
     $(document).ready(function() {
-        
-        // --- NOTIFICATION TOAST ---
         const Toast = Swal.mixin({
-            toast: true,
-            position: 'bottom-end',
-            showConfirmButton: false,
-            timer: 3000,
-            timerProgressBar: true
+            toast: true, position: 'bottom-end', showConfirmButton: false, timer: 3000, timerProgressBar: true
         });
 
-        @if(session('success'))
-            Toast.fire({ icon: 'success', title: "{{ session('success') }}" });
-        @endif
+        @if(session('success')) Toast.fire({ icon: 'success', title: "{{ session('success') }}" }); @endif
 
-        setTimeout(() => {
-            $(".notification-auto-close").fadeOut('slow');
-        }, 5000);
-
-        // --- GESTION SELECT2 ---
-        function initSelect2() {
-            $('.select2-search').select2({
-                theme: 'bootstrap-5',
-                dropdownParent: $('#modalAgent'),
-                width: '100%',
-                placeholder: "-- Sélectionner --",
-                allowClear: true
-            });
-        }
-
-        $('#modalAgent').on('shown.bs.modal', function() {
-            initSelect2();
+        $('.select2-search').select2({
+            theme: 'bootstrap-5',
+            dropdownParent: $('#modalAgent'),
+            width: '100%',
+            placeholder: "-- Sélectionner --",
+            allowClear: true
         });
-
-        @if($errors->any())
-            const myModal = new bootstrap.Modal(document.getElementById('modalAgent'));
-            myModal.show();
-        @endif
     });
 
     const modalAgent = new bootstrap.Modal(document.getElementById('modalAgent'));
@@ -346,7 +331,6 @@
         
         document.getElementById('statutActif').checked = (agent.statut === 'Actif');
         document.getElementById('statutInactif').checked = (agent.statut === 'Inactif');
-        
         modalAgent.show();
     });
 
@@ -362,8 +346,9 @@
                     <hr>
                     <div class="alert alert-warning py-2 mb-0 x-small border-0 shadow-sm">
                         <i class="bi bi-clock-fill me-1"></i> <b>Horaires FCPB :</b><br>
-                        Indisponible : 12h30-13h30 / après 16h00<br>
-                        Fermé : Samedi et Dimanche.
+                        Pause Déjeuner : 12h30 - 13h30<br>
+                        Fermeture : Dès 16h00 (jusqu'à 08h00)<br>
+                        <b>Fermé Samedi et Dimanche.</b>
                     </div>
                 </div>`,
             confirmButtonText: 'Fermer',
@@ -374,7 +359,6 @@
     function confirmerSuppression(id, nom) {
         Swal.fire({
             title: 'Supprimer ' + nom + ' ?',
-            text: "Cette action est irréversible !",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',
@@ -382,12 +366,12 @@
             cancelButtonText: 'Annuler'
         }).then((result) => {
             if (result.isConfirmed) {
-                fetch(`{{ url('administration/agents') }}/${id}`, {
-                    method: 'DELETE',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
-                }).then(r => r.json()).then(() => {
-                    location.reload();
-                });
+                let formDel = document.createElement('form');
+                formDel.action = `{{ url('administration/agents') }}/${id}`;
+                formDel.method = 'POST';
+                formDel.innerHTML = `@csrf @method('DELETE')`;
+                document.body.appendChild(formDel);
+                formDel.submit();
             }
         });
     }

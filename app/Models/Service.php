@@ -13,12 +13,13 @@ class Service extends Model
 
     /**
      * Les attributs assignables en masse.
-     * On suit la charte FCPB (Vert et Blanc).
+     * Respect de la charte FCPB (Vert et Blanc).
      */
     protected $fillable = [
         'direction_id', 
         'agent_id', // ID du responsable (Chef de Service)
         'nom', 
+        'salle_id', // Ajouté ici car utilisé dans la méthode salle()
     ];
 
     /*
@@ -29,7 +30,6 @@ class Service extends Model
 
     /**
      * Relation : Un Service appartient à une Direction.
-     * Crucial pour le filtre de recherche dans les rapports.
      */
     public function direction(): BelongsTo
     {
@@ -38,7 +38,7 @@ class Service extends Model
 
     /**
      * Relation : Le responsable du service (Chef de Service).
-     * Utilisé pour rendez_vous_notification.blade.php.
+     * Lié à la table 'agents' suite à la correction de la clé étrangère.
      */
     public function agent(): BelongsTo
     {
@@ -54,48 +54,73 @@ class Service extends Model
     }
 
     /**
-     * CORRECTION RELATION SALLE :
-     * Pour éviter l'erreur 500 lors d'un Service::with('salle'), 
-     * on définit une relation BelongsTo. Si la salle est liée au responsable, 
-     * il est préférable d'y accéder via $service->agent->salle.
+     * Relation : Salle associée directement au service (si elle existe en base).
      */
     public function salle(): BelongsTo
     {
-        // Si la table services n'a pas de salle_id, cette relation retournera null proprement sans crasher
         return $this->belongsTo(Salle::class, 'salle_id');
     }
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSEURS (LOGIQUE MÉTIER)
+    | ACCESSEURS (LOGIQUE MÉTIER & CHARTE FCPB)
     |--------------------------------------------------------------------------
     */
 
     /**
      * Nom du responsable.
+     * Sécurisé contre les valeurs nulles.
      */
     public function getResponsableAttribute(): string
     {
-        return $this->agent ? $this->agent->nom_complet : 'Non défini';
+        return $this->agent ? $this->agent->nom_complet : 'Aucun responsable défini';
     }
 
     /**
-     * Localisation basée sur la salle de l'agent responsable.
-     * Respecte la nomenclature RDC / Étages.
+     * Localisation dynamique.
+     * Priorise la salle directe du service, sinon celle du responsable.
      */
     public function getLocalisationAttribute(): string
     {
-        // On vérifie d'abord si l'agent existe, puis si sa salle existe
-        if ($this->agent && $this->agent->salle) {
-            $salle = $this->agent->salle;
+        // 1. On cherche la salle directe du service, sinon celle du responsable
+        $salle = $this->salle ?? ($this->agent ? $this->agent->salle : null);
+
+        if ($salle) {
+            $etage = $salle->etage;
             
-            $etageLabel = ($salle->etage == 0 || strtolower($salle->etage) == 'rdc') 
-                ? 'RDC' 
-                : $salle->etage . ($salle->etage == 1 ? 'er' : 'e') . ' étage';
+            // Formatage de l'étage (RDC, 1er, 2e...)
+            if ($etage === 0 || strtolower((string)$etage) === 'rdc') {
+                $etageLabel = 'RDC';
+            } else {
+                $suffixe = ($etage == 1) ? 'er' : 'e';
+                $etageLabel = "{$etage}{$suffixe} étage";
+            }
                 
             return "{$salle->nom} ({$etageLabel})";
         }
         
         return 'Localisation non définie';
+    }
+
+    /**
+     * Statut des horaires pour les rendez-vous.
+     * Basé sur vos contraintes : 12h30-13h30 et 16h00-08h00 exclus.
+     */
+    public function getEstOuvertAttribute(): bool
+    {
+        $now = now();
+        $heure = $now->format('H:i');
+        $jour = $now->dayOfWeek; // 0 (dimanche) à 6 (samedi)
+
+        // Fermé Samedi (6) et Dimanche (0)
+        if ($jour === 0 || $jour === 6) return false;
+
+        // Fermé entre 12h30 et 13h30
+        if ($heure >= '12:30' && $heure <= '13:30') return false;
+
+        // Fermé entre 16h00 et 08h00
+        if ($heure >= '16:00' || $heure < '08:00') return false;
+
+        return true;
     }
 }

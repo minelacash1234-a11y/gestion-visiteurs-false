@@ -37,6 +37,9 @@ class Agent extends Model
         'user_id'    => 'integer',
     ];
 
+    /**
+     * Boot : Gestion automatique du matricule FCPB
+     */
     protected static function boot()
     {
         parent::boot();
@@ -45,10 +48,10 @@ class Agent extends Model
             if (empty($agent->matricule)) {
                 $annee = date('y'); 
                 $dernierAgent = self::where('matricule', 'LIKE', "FCPB-$annee-%")
-                                    ->orderBy('id', 'desc')
+                                    ->orderByRaw('CAST(SUBSTRING_INDEX(matricule, "-", -1) AS UNSIGNED) DESC')
                                     ->first();
 
-                $nombre = 1; // La numérotation commence à 1 selon vos instructions
+                $nombre = 1; 
                 if ($dernierAgent) {
                     $parties = explode('-', $dernierAgent->matricule);
                     $nombre = ((int) end($parties)) + 1;
@@ -70,8 +73,8 @@ class Agent extends Model
         return $this->hasOneThrough(
             Direction::class, 
             Service::class, 
-            'id',           // Clé étrangère sur services (id du service)
-            'id',           // Clé étrangère sur directions (id de la direction)
+            'id',           // Clé étrangère sur services
+            'id',           // Clé étrangère sur directions
             'service_id',   // Clé locale sur agents
             'direction_id'  // Clé locale sur services
         );
@@ -112,8 +115,7 @@ class Agent extends Model
     */
 
     /**
-     * SOLUTION FINALE : Si le code appelle ->nom, on renvoie ->nom_complet
-     * Cela évite les erreurs 500 dans les anciennes vues ou scripts.
+     * Alias pour nom_complet
      */
     protected function nom(): Attribute
     {
@@ -122,6 +124,9 @@ class Agent extends Model
         );
     }
 
+    /**
+     * Génération de l'URL de la photo (Stockage ou Avatar par défaut)
+     */
     protected function photoUrl(): Attribute
     {
         return Attribute::make(
@@ -129,7 +134,6 @@ class Agent extends Model
                 if ($this->photo && Storage::disk('public')->exists($this->photo)) {
                     return asset('storage/' . $this->photo);
                 }
-                // Couleurs FCPB : Vert (#2d8a42) et Blanc
                 return "https://ui-avatars.com/api/?name=" . urlencode($this->nom_complet) . "&background=2d8a42&color=fff";
             }
         );
@@ -146,17 +150,14 @@ class Agent extends Model
         $maintenant = Carbon::now();
         $heure = $maintenant->format('H:i');
 
-        // 1. Week-ends (Samedi et Dimanche)
         if ($maintenant->isWeekend()) {
             return false;
         }
 
-        // 2. Bureaux fermés entre 16h00 et 08h00
         if ($heure < '08:00' || $heure >= '16:00') {
             return false;
         }
 
-        // 3. Pause déjeuner (12h30 - 13h30)
         if ($heure >= '12:30' && $heure <= '13:30') {
             return false;
         }
