@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Gestion;
 
 use App\Http\Controllers\Controller;
-use App\Models\Utilisateur;
+use App\Models\User;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -17,7 +17,7 @@ class UtilisateurController extends Controller
      */
     public function index()
     {
-        $utilisateurs = Utilisateur::orderBy('name')->paginate(10);
+        $utilisateurs = User::orderBy('name')->paginate(10);
         return view('utilisateurs.index', compact('utilisateurs'));
     }
 
@@ -36,23 +36,23 @@ class UtilisateurController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:utilisateurs,email',
+            'email' => 'required|email|unique:users,email',
             'role' => 'required|in:admin,agent,responsable',
             'password' => 'required|min:8|confirmed'
         ]);
 
-        $utilisateur = Utilisateur::create([
+        $utilisateur = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'role' => $request->role,
             'password' => Hash::make($request->password),
-            'status' => 'actif',
+            'status' => $request->status ?? 'actif', 
         ]);
 
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'CREATE_USER',
-            'table_name' => 'utilisateurs',
+            'table_name' => 'users',
             'record_id'  => $utilisateur->id,
             'new_values' => json_encode($utilisateur->only(['name', 'email', 'role', 'status'])),
             'ip_address' => $request->ip(),
@@ -60,18 +60,19 @@ class UtilisateurController extends Controller
         ]);
 
         return redirect()->route('utilisateurs.index')
-            ->with('success', "L'utilisateur {$utilisateur->name} a été créé.");
+            ->with('success', "L'utilisateur {$utilisateur->name} a été créé avec succès.");
     }
 
     /**
-     * VOIR L'HISTORIQUE (Méthode qui manquait et causait l'erreur 500)
+     * VOIR LES DÉTAILS (C'est cette méthode qui manquait !)
      */
     public function show($id)
     {
-        $utilisateur = Utilisateur::findOrFail($id);
+        $utilisateur = User::findOrFail($id);
         
-        // On récupère les logs liés à cet utilisateur
-        $logs = AuditLog::where('user_id', $id)
+        // Récupération des logs liés à cet utilisateur précis
+        $logs = AuditLog::where('record_id', $id)
+                        ->where('table_name', 'users')
                         ->orderBy('created_at', 'desc')
                         ->take(50)
                         ->get();
@@ -84,7 +85,7 @@ class UtilisateurController extends Controller
      */
     public function edit($id)
     {
-        $utilisateur = Utilisateur::findOrFail($id);
+        $utilisateur = User::findOrFail($id);
         return view('utilisateurs.edit', compact('utilisateur'));
     }
 
@@ -93,11 +94,11 @@ class UtilisateurController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $utilisateur = Utilisateur::findOrFail($id);
+        $utilisateur = User::findOrFail($id);
 
         $request->validate([
             'name'   => 'required|string|max:255',
-            'email'  => 'required|email|unique:utilisateurs,email,' . $utilisateur->id,
+            'email'  => 'required|email|unique:users,email,' . $utilisateur->id,
             'role'   => 'required|in:admin,agent,responsable',
             'status' => 'required|in:actif,inactif'
         ]);
@@ -114,7 +115,7 @@ class UtilisateurController extends Controller
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'UPDATE_USER',
-            'table_name' => 'utilisateurs',
+            'table_name' => 'users',
             'record_id'  => $utilisateur->id,
             'old_values' => json_encode($oldValues),
             'new_values' => json_encode($utilisateur->only(['name', 'email', 'role', 'status'])),
@@ -127,12 +128,12 @@ class UtilisateurController extends Controller
     }
 
     /**
-     * RÉINITIALISATION DU MOT DE PASSE (Nouvelle Action)
+     * RÉINITIALISATION DU MOT DE PASSE
      */
     public function resetPassword($id)
     {
-        $utilisateur = Utilisateur::findOrFail($id);
-        $nouveauMdp = "FCPB-" . Str::upper(Str::random(6)); // Génère un code type FCPB-A1B2C3
+        $utilisateur = User::findOrFail($id);
+        $nouveauMdp = "FCPB-" . Str::upper(Str::random(6));
 
         $utilisateur->update([
             'password' => Hash::make($nouveauMdp)
@@ -141,13 +142,13 @@ class UtilisateurController extends Controller
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'RESET_PASSWORD',
-            'table_name' => 'utilisateurs',
+            'table_name' => 'users',
             'record_id'  => $utilisateur->id,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
         ]);
 
-        return back()->with('success', "Le mot de passe de {$utilisateur->name} a été réinitialisé par : {$nouveauMdp}");
+        return back()->with('success', "Nouveau mot de passe pour {$utilisateur->name} : {$nouveauMdp}");
     }
 
     /**
@@ -155,18 +156,18 @@ class UtilisateurController extends Controller
      */
     public function destroy($id)
     {
-        $utilisateur = Utilisateur::findOrFail($id);
+        $utilisateur = User::findOrFail($id);
 
         if ($utilisateur->id === Auth::id()) {
-            return back()->with('error', 'Action interdite : vous ne pouvez pas supprimer votre propre compte.');
+            return back()->with('error', 'Action impossible : Vous ne pouvez pas supprimer votre propre compte.');
         }
 
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'DELETE_USER',
-            'table_name' => 'utilisateurs',
+            'table_name' => 'users',
             'record_id'  => $utilisateur->id,
-            'old_values' => json_encode($utilisateur->only(['name', 'email'])),
+            'old_values' => json_encode($utilisateur->only(['name', 'email', 'role'])),
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
         ]);
@@ -174,6 +175,6 @@ class UtilisateurController extends Controller
         $utilisateur->delete();
 
         return redirect()->route('utilisateurs.index')
-            ->with('success', 'Utilisateur supprimé définitivement.');
+            ->with('success', 'Utilisateur supprimé avec succès.');
     }
 }

@@ -13,6 +13,9 @@
     <link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/bootstrap-icons.css') }}">
+    
+    {{-- AJOUT : FontAwesome pour l'affichage des icônes manquantes --}}
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
     <style>
         :root { 
@@ -33,8 +36,9 @@
             background-attachment: fixed;
         }
 
-        /* Correction Z-index pour Select2 dans les Modals */
+        /* Correction Z-index pour Select2 */
         .select2-container { z-index: 2051 !important; }
+        .select2-search__field { outline: none !important; }
 
         .sidebar { 
             width: var(--sidebar-width); height: 100vh; position: fixed; 
@@ -151,7 +155,6 @@
             <a href="{{ route('rapports.index') }}" class="nav-link {{ request()->routeIs('rapports.*') ? 'active' : '' }}">
                 <i class="bi bi-file-earmark-bar-graph"></i> <span>Rapports</span>
             </a>
-            {{-- NOUVEAU LIEN VERS LES ÉVALUATIONS --}}
             <a href="{{ route('evaluations.index') }}" class="nav-link {{ request()->routeIs('evaluations.*') ? 'active' : '' }}">
                 <i class="bi bi-star-fill text-warning"></i> <span>Avis & Satisfaction</span>
             </a>
@@ -238,9 +241,9 @@
                 <i class="bi bi-clock-history me-3 fs-4"></i>
                 <div>
                     <strong>Accès Restreint :</strong> 
-                    @if($isWeekend) Nous sommes en week-end (Personne n'est au travail).
+                    @if($isWeekend) Nous sommes en week-end.
                     @elseif($isPause) Pause déjeuner (12h30 - 13h30).
-                    @else L'établissement est fermé (Horaires de travail : 08h00 - 16h00).
+                    @else L'établissement est fermé (08h00 - 16h00).
                     @endif
                 </div>
             </div>
@@ -267,6 +270,7 @@
     </div>
 @endguest
 
+{{-- JS jQuery chargé en premier --}}
 <script src="{{ asset('js/jquery-3.7.1.min.js') }}"></script>
 <script src="{{ asset('js/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ asset('js/sweetalert2@11.js') }}"></script>
@@ -274,6 +278,7 @@
 
 <script>
     $(document).ready(function() {
+        // Horloge
         setInterval(function() {
             const now = new Date();
             const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
@@ -282,16 +287,19 @@
             $('#liveClock').text(timeString);
         }, 1000);
 
+        // Sidebar mobile
         $('#btnToggleSidebar').on('click', function() {
             $('#sidebar').toggleClass('show');
         });
 
+        // Fermeture auto alertes
         setTimeout(function() {
             $("#auto-close-alert").fadeOut('slow');
         }, 5000);
 
+        // Fonction d'initialisation Select2 robuste
         function initSelect2() {
-            $('.select2, .select2-search').each(function() {
+            $('.select2, .select2-search, #agentSearch').each(function() {
                 const modalParent = $(this).closest('.modal');
                 $(this).select2({
                     theme: 'bootstrap-5',
@@ -305,8 +313,15 @@
 
         initSelect2();
 
+        // Ré-initialiser au cas où une modal s'ouvre
         $(document).on('shown.bs.modal', function () {
             initSelect2();
+        });
+
+        // Fix Focus bug sur Select2 (permet de taper au clavier)
+        $(document).on('select2:open', () => {
+            const searchField = document.querySelector('.select2-search__field');
+            if(searchField) searchField.focus();
         });
     });
 </script>

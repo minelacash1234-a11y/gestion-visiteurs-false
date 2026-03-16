@@ -10,7 +10,11 @@
             <h2 class="fw-bold mb-0 text-dark">Tableau de Bord</h2>
             <p class="text-muted fw-bold mb-0 small">
                 Nous sommes le {{ $dateSysteme }} | 
-                <span id="heure-live" class="badge bg-dark px-3 py-2 ms-1 shadow-sm font-monospace">{{ $heureSysteme }}</span>
+                {{-- MODIFICATION : bg-dark remplacé par un style clair avec texte noir pour la lisibilité --}}
+                <span id="heure-live" class="badge rounded-pill px-3 py-2 ms-1 shadow-sm font-monospace border" 
+                      style="background-color: #f8f9fa; color: #000000; border-color: #dee2e6; font-size: 0.9rem;">
+                    {{ $heureSysteme }}
+                </span>
             </p>
         </div>
         <div class="d-flex gap-2">
@@ -29,7 +33,7 @@
             $cards = [
                 ['Visiteurs Jour', $stats['visiteurs_aujourdhui'] ?? 0, 'bi-people', 'primary', '#3182ce'],
                 ['Rendez-vous Jour', $stats['rdv_aujourdhui'] ?? 0, 'bi-calendar-check', 'info', '#38b2ac'],
-                ['Présents', $stats['visiteurs_presents'] ?? 0, 'bi-person-badge', 'success', '#48bb78'],
+                ['Présents', $stats['visiteurs_presents'] ?? 0, 'bi-person-badge', 'success', '#2d8a42'],
                 ['Alertes Actives', $stats['alertes_actives'] ?? 0, 'bi-exclamation-triangle', 'danger', '#e53e3e']
             ];
         @endphp
@@ -116,7 +120,7 @@
             <div class="card border-0 shadow-sm rounded-4 mb-4">
                 <div class="card-header bg-transparent border-0 px-4 pt-4 pb-0 d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold mb-0 text-dark">Rendez-vous à venir</h5>
-                    <a href="{{ route('rendez_vous.index') }}" class="btn btn-sm btn-light rounded-pill px-3 fw-bold text-primary small">Voir tous</a>
+                    <a href="{{ route('rendez_vous.index') }}" class="btn btn-sm rounded-pill px-3 fw-bold small text-white shadow-sm" style="background-color: #2d8a42;">Voir tous</a>
                 </div>
                 <div class="card-body px-4 py-3">
                     @forelse($prochainsRDV as $rdv)
@@ -125,17 +129,13 @@
                             {{ strtoupper(substr($rdv->visiteur->nom ?? 'V', 0, 1)) }}
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            {{-- NOM COMPLET --}}
                             <h6 class="mb-0 fw-bold text-dark text-truncate">{{ $rdv->visiteur->nom ?? 'Inconnu' }} {{ $rdv->visiteur->prenom ?? '' }}</h6>
-                            {{-- NOM DE L'AGENT CORRIGÉ --}}
                             <small class="text-muted d-block" style="font-size: 0.75rem;">Agent: <strong class="text-dark">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'N/A' }}</strong></small>
                         </div>
                         <div class="text-end ms-2">
-                            {{-- DATE DU RDV --}}
                             <div class="fw-bold text-dark mb-1" style="font-size: 0.75rem;">
                                 {{ \Carbon\Carbon::parse($rdv->date_rdv)->format('d/m/Y') }}
                             </div>
-                            {{-- HEURE DU RDV --}}
                             <span class="badge bg-light text-primary border border-primary-subtle rounded-pill" style="font-size: 0.7rem;">
                                 <i class="bi bi-clock me-1"></i>{{ \Carbon\Carbon::parse($rdv->heure_debut)->format('H:i') }}
                             </span>
@@ -153,7 +153,7 @@
             <div class="card border-0 shadow-sm rounded-4 mb-4">
                 <div class="card-header bg-transparent border-0 px-4 pt-4 pb-0 d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold mb-0 text-dark">Actuellement Présents</h5>
-                    <a href="{{ route('visites.index', ['statut' => 'en_cours']) }}" class="badge bg-success rounded-pill text-decoration-none px-3 py-2">Voir tous</a>
+                    <a href="{{ route('visites.index', ['statut' => 'en_cours']) }}" class="btn btn-sm rounded-pill px-3 fw-bold small text-white shadow-sm" style="background-color: #2d8a42; text-decoration: none;">Voir tous</a>
                 </div>
                 <div class="card-body px-4 py-3">
                     @forelse($visiteursPresents as $present)

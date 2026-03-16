@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -14,38 +13,37 @@ class User extends Authenticatable
 
     /**
      * Les attributs assignables en masse.
-     *
-     * @var array<int, string>
+     * Ajout des champs 2FA pour la sécurité FCPB.
      */
     protected $fillable = [
         'name',
         'email',
         'password',
-        'role',        // admin, superviseur, agent
-        'is_active',   // Pour bloquer l'accès à un agent sans supprimer son compte
-        'last_login_at'
+        'role',                  // admin, superviseur, agent
+        'status',                // actif, inactif
+        'photo',                 
+        'last_login_at',
+        'login_code',            // <--- AJOUTÉ : Code 2FA
+        'login_code_expires_at'  // <--- AJOUTÉ : Expiration 2FA
     ];
 
     /**
-     * Les attributs à masquer pour la sérialisation (API/JSON).
-     *
-     * @var array<int, string>
+     * Les attributs à masquer pour la sérialisation.
      */
     protected $hidden = [
         'password',
         'remember_token',
+        'login_code',            // <--- SÉCURITÉ : Masquer le code dans les exports API/Logs
     ];
 
     /**
      * Les attributs à caster.
-     *
-     * @var array<string, string>
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
-        'is_active' => 'boolean',
         'last_login_at' => 'datetime',
+        'login_code_expires_at' => 'datetime', // <--- AJOUTÉ : Pour manipuler comme un objet Carbon
     ];
 
     // --- RELATIONS ---
@@ -55,7 +53,7 @@ class User extends Authenticatable
      */
     public function auditLogs(): HasMany
     {
-        return $this->hasMany(AuditLog::class);
+        return $this->hasMany(AuditLog::class, 'user_id');
     }
 
     /**
@@ -66,39 +64,47 @@ class User extends Authenticatable
         return $this->hasMany(Visite::class, 'user_id');
     }
 
-    // --- LOGIQUE DE RÔLES (ACL) ---
+    // --- LOGIQUE DE SÉCURITÉ & RÔLES ---
 
     /**
-     * Vérifier si l'utilisateur est administrateur.
+     * Vérifier si le code 2FA est toujours valide.
      */
+    public function isLoginCodeValid(): bool
+    {
+        return $this->login_code_expires_at && $this->login_code_expires_at->isFuture();
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
     }
 
-    /**
-     * Vérifier si l'utilisateur est un superviseur.
-     */
     public function isSuperviseur(): bool
     {
-        return $this->role === 'superviseur' || $this->isAdmin();
+        // Un admin a par défaut les droits de superviseur
+        return in_array($this->role, ['superviseur', 'admin']);
     }
 
-    /**
-     * Vérifier si l'utilisateur est un agent standard.
-     */
     public function isAgent(): bool
     {
         return $this->role === 'agent';
     }
 
-    // --- SCOPES (Filtres de requêtes) ---
+    /**
+     * Vérifier si l'utilisateur est actif
+     */
+    public function isActive(): bool
+    {
+        return $this->status === 'actif';
+    }
+
+    // --- SCOPES (Filtres de recherche) ---
 
     /**
      * Filtrer uniquement les utilisateurs actifs.
      */
     public function scopeActive($query)
     {
-        return $query->where('is_active', true);
+        return $query->where('status', 'actif');
     }
 }

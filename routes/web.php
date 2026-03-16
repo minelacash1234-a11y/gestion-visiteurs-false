@@ -40,7 +40,7 @@ Route::get('/refresh-csrf', function() {
     return response()->json(['token' => csrf_token()]);
 })->name('refresh.csrf');
 
-/** ACTIONS VIA EMAIL (Sécurisées avec Signature) **/
+/** ACTIONS VIA EMAIL (SIGNÉES) **/
 Route::prefix('rendez-vous/decision')->group(function () {
     Route::get('/statut/{id}/{statut}', [RendezVousController::class, 'updateStatut'])->name('rendez_vous.updateStatut')->middleware('signed'); 
     Route::get('/refus-motif/{id}', [RendezVousController::class, 'formulaireRefus'])->name('rendez_vous.formulaireRefus')->middleware('signed');
@@ -58,15 +58,18 @@ Route::prefix('rendez-vous/decision')->group(function () {
     })->name('action.reussie');
 });
 
-// Authentification
+// Authentification (Visiteurs non connectés)
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login']);
+    
+    // --- ROUTES DOUBLE AUTHENTIFICATION (2FA) ---
+    Route::get('/login/verify', [LoginController::class, 'showVerifyForm'])->name('login.verify');
+    Route::post('/login/verify', [LoginController::class, 'verifyCode'])->name('login.verify.post');
+
     Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
     Route::post('/register', [RegisterController::class, 'register']);
 });
-
-Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
 /*
 |--------------------------------------------------------------------------
@@ -75,6 +78,8 @@ Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->midd
 */
 
 Route::middleware(['auth'])->group(function () {
+
+    Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     /** 1. TABLEAU DE BORD **/
     Route::get('/tableau-de-bord', [TableauDeBordController::class, 'index'])->name('tableau_de_bord.index');
@@ -85,7 +90,6 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('directions', DirectionController::class);
     Route::resource('services', ServiceController::class);
 
-    // Agents (Route search placée AVANT le resource pour éviter les conflits d'ID)
     Route::prefix('administration/agents')->name('agents.')->group(function () {
         Route::get('/search-ajax', [AgentController::class, 'search'])->name('search'); 
         Route::get('/details/{agent}', [AgentController::class, 'getDetails'])->name('details');
@@ -104,17 +108,19 @@ Route::middleware(['auth'])->group(function () {
 
     Route::prefix('visites')->name('visites.')->group(function () {
         Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode'); 
-        Route::post('/scan-process', [VisiteController::class, 'processScan'])->name('scan.process'); 
+        Route::post('/process-scan', [VisiteController::class, 'processScan'])->name('scan.process'); 
         Route::get('/export-pdf', [VisiteController::class, 'export'])->name('export');
         Route::patch('/{visite}/terminer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('terminer');
     });
     Route::resource('visites', VisiteController::class);
 
-    /** 4. MODULE ÉVALUATION **/
+    /** 4. MODULE ÉVALUATION (Correction de la syntaxe IF) **/
     Route::prefix('evaluations')->name('evaluations.')->group(function () {
         Route::get('/', [EvaluationController::class, 'index'])->name('index');
         Route::get('/create', [EvaluationController::class, 'create'])->name('create');
         Route::post('/store', [EvaluationController::class, 'store'])->name('store');
+        
+        // Correction de l'erreur ParseError : Syntaxe PHP pure ici
         Route::get('/export-excel', [EvaluationController::class, 'export'])->name('export');
     });
 
@@ -155,22 +161,18 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('/{id}/resoudre', [AlerteController::class, 'resoudre'])->name('resoudre');
     });
 
-    /** 8. RAPPORTS (CORRIGÉS) **/
+    /** 8. RAPPORTS **/
     Route::prefix('rapports')->name('rapports.')->group(function () {
-        
-        // CORRECTION : Définition de la route racine pour 'rapports.index'
         Route::get('/', [RapportVisiteController::class, 'index'])->name('index');
 
-        // API de filtrage pour les rapports
         Route::get('/get-services/{direction_id}', function ($direction_id) {
             return response()->json(Service::where('direction_id', $direction_id)->orderBy('nom')->get(['id', 'nom']));
         })->name('get-services');
         
         Route::get('/get-agents/{service_id}', function ($service_id) {
-            return response()->json(Agent::where('service_id', $service_id)->orderBy('name')->get(['id', 'name']));
+            return response()->json(Agent::where('service_id', $service_id)->orderBy('nom_complet')->get(['id', 'nom_complet']));
         })->name('get-agents');
 
-        // Rapports Visites
         Route::prefix('visites')->name('visites.')->group(function () {
             Route::get('/', [RapportVisiteController::class, 'index'])->name('index');
             Route::get('/journalier', [RapportVisiteController::class, 'journalier'])->name('journalier');
@@ -179,7 +181,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/export-excel', [RapportVisiteController::class, 'exportExcel'])->name('export.excel');
         });
 
-        // Rapports Rendez-vous
         Route::prefix('rendez-vous')->name('rendez_vous.')->group(function () {
             Route::get('/', [RapportRendezVousController::class, 'index_rdv'])->name('index');
             Route::get('/journalier', [RapportRendezVousController::class, 'journalier'])->name('journalier');
@@ -189,9 +190,13 @@ Route::middleware(['auth'])->group(function () {
         });
     });
 
-    /** 9. ADMINISTRATION **/
+    /** 9. ADMINISTRATION (RÉSERVÉ ADMIN) **/
     Route::middleware(['can:admin-only'])->group(function () {
+        Route::post('utilisateurs/{id}/reset-password', [UtilisateurController::class, 'resetPassword'])
+            ->name('utilisateurs.reset-password');
+            
         Route::resource('utilisateurs', UtilisateurController::class);
+
         Route::prefix('audit')->name('audit.')->group(function () {
             Route::get('/', [AuditController::class, 'index'])->name('index');
             Route::get('/export', [AuditController::class, 'exportPDF'])->name('export');

@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-// Utilisation de Authenticatable pour permettre la connexion à l'interface FCPB
+// Indispensable pour que Auth::attempt() fonctionne sur cette table
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,23 +14,23 @@ class Utilisateur extends Authenticatable
 
     /**
      * Nom de la table associée au modèle.
+     * Note: Assurez-vous que cette table existe bien dans votre BD.
      */
     protected $table = 'utilisateurs';
 
     /**
      * Les attributs assignables en masse.
-     * Note : Utilisation de 'status' pour correspondre à votre base de données (Erreur SQL 1054).
      */
     protected $fillable = [
         'name',
         'email',
         'password',
         'role',   // admin, agent, responsable
-        'status', // Correspond à la colonne existante en base de données
+        'status', // actif, inactif
     ];
 
     /**
-     * Les attributs à masquer.
+     * Les attributs à masquer pour les tableaux et API.
      */
     protected $hidden = [
         'password',
@@ -42,31 +42,32 @@ class Utilisateur extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'password' => 'hashed', 
+        'password' => 'hashed', // Laravel s'occupe du Hash automatiquement si besoin
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
 
     /**
-     * Vérifie si l'utilisateur est un administrateur.
+     * SCOPES & LOGIQUE MÉTIER
      */
+
+    // Vérifie si l'utilisateur est un administrateur
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
     }
 
-    /**
-     * Vérifie si le compte est autorisé à se connecter.
-     */
+    // Vérifie si le compte est actif
     public function isActif(): bool
     {
-        // On vérifie 'status' (version SQL)
         return $this->status === 'actif';
     }
 
     /**
-     * Relation avec les logs d'audit.
+     * RELATIONS
      */
+
+    // Relation avec les logs d'audit (pour voir les actions de cet utilisateur)
     public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class, 'user_id');
