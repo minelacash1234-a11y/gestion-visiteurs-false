@@ -35,18 +35,22 @@ class UserController extends Controller
 
         DB::beginTransaction();
         try {
+            // Correction ici : On utilise 'status' => 'actif' au lieu de 'is_active' => true
             $user = User::create([
-                'name'      => $validated['name'],
-                'email'     => $validated['email'],
-                'role'      => $validated['role'],
-                'password'  => Hash::make($validated['password']),
-                'is_active' => true,
+                'name'     => $validated['name'],
+                'email'    => $validated['email'],
+                'role'     => $validated['role'],
+                'password' => Hash::make($validated['password']),
+                'status'   => 'actif', 
             ]);
 
-            AuditService::log("USER_CREATED", $user, null, $user->toArray());
+            // Log de l'audit
+            if (class_exists(AuditService::class)) {
+                AuditService::log("USER_CREATED", $user, null, $user->toArray());
+            }
 
             DB::commit();
-            return back()->with('success', "Le compte de {$user->name} a été créé avec succès.");
+            return back()->with('success', "Le compte de {$user->name} a été créé avec succès et est actif.");
 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -63,18 +67,22 @@ class UserController extends Controller
             'name'  => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email,' . $utilisateur->id],
             'role'  => ['required', 'in:admin,superviseur,agent'],
+            // On peut aussi valider le status s'il est présent dans le formulaire
+            'status' => ['nullable', 'in:actif,inactif'],
         ]);
 
         $oldData = $utilisateur->toArray();
         $utilisateur->update($validated);
         
-        AuditService::log("USER_UPDATED", $utilisateur, $oldData, $utilisateur->toArray());
+        if (class_exists(AuditService::class)) {
+            AuditService::log("USER_UPDATED", $utilisateur, $oldData, $utilisateur->toArray());
+        }
 
         return back()->with('success', "Informations mises à jour.");
     }
 
     /**
-     * Active ou Désactive un compte utilisateur sans le supprimer.
+     * Active ou Désactive un compte utilisateur.
      */
     public function toggleStatus(User $utilisateur)
     {
@@ -83,17 +91,21 @@ class UserController extends Controller
             return back()->with('error', "Vous ne pouvez pas désactiver votre propre compte.");
         }
 
-        $oldStatus = $utilisateur->is_active;
-        $utilisateur->update(['is_active' => !$oldStatus]);
+        // Logique de bascule entre 'actif' et 'inactif'
+        $newStatus = ($utilisateur->status === 'actif') ? 'inactif' : 'actif';
+        $utilisateur->update(['status' => $newStatus]);
 
-        $action = $utilisateur->is_active ? "USER_ACTIVATED" : "USER_DEACTIVATED";
-        AuditService::log($action, $utilisateur);
+        $action = ($newStatus === 'actif') ? "USER_ACTIVATED" : "USER_DEACTIVATED";
+        
+        if (class_exists(AuditService::class)) {
+            AuditService::log($action, $utilisateur);
+        }
 
-        return back()->with('info', "Le statut de l'utilisateur a été modifié.");
+        return back()->with('info', "Le statut de l'utilisateur est désormais : " . ucfirst($newStatus));
     }
 
     /**
-     * Supprime un utilisateur (à utiliser avec prudence).
+     * Supprime un utilisateur.
      */
     public function destroy(User $utilisateur)
     {
@@ -101,7 +113,10 @@ class UserController extends Controller
             return back()->with('error', "Suppression impossible de votre propre compte.");
         }
 
-        AuditService::log("USER_DELETED", $utilisateur, $utilisateur->toArray(), null);
+        if (class_exists(AuditService::class)) {
+            AuditService::log("USER_DELETED", $utilisateur, $utilisateur->toArray(), null);
+        }
+        
         $utilisateur->delete();
 
         return back()->with('success', "Utilisateur supprimé définitivement.");

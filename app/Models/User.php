@@ -13,7 +13,7 @@ class User extends Authenticatable
 
     /**
      * Les attributs assignables en masse.
-     * Ajout des champs 2FA pour la sécurité FCPB.
+     * Ajout des champs status et 2FA pour la sécurité FCPB.
      */
     protected $fillable = [
         'name',
@@ -23,8 +23,8 @@ class User extends Authenticatable
         'status',                // actif, inactif
         'photo',                 
         'last_login_at',
-        'login_code',            // <--- AJOUTÉ : Code 2FA
-        'login_code_expires_at'  // <--- AJOUTÉ : Expiration 2FA
+        'login_code',            // Code 2FA
+        'login_code_expires_at'  // Expiration 2FA
     ];
 
     /**
@@ -33,7 +33,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
-        'login_code',            // <--- SÉCURITÉ : Masquer le code dans les exports API/Logs
+        'login_code',            // SÉCURITÉ : Masquer le code dans les exports API/Logs
     ];
 
     /**
@@ -43,7 +43,7 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'last_login_at' => 'datetime',
-        'login_code_expires_at' => 'datetime', // <--- AJOUTÉ : Pour manipuler comme un objet Carbon
+        'login_code_expires_at' => 'datetime', // Pour manipuler comme un objet Carbon
     ];
 
     // --- RELATIONS ---
@@ -53,6 +53,7 @@ class User extends Authenticatable
      */
     public function auditLogs(): HasMany
     {
+        // Assurez-vous que la classe AuditLog existe dans App\Models
         return $this->hasMany(AuditLog::class, 'user_id');
     }
 
@@ -61,6 +62,7 @@ class User extends Authenticatable
      */
     public function visitesEnregistrees(): HasMany
     {
+        // Assurez-vous que la classe Visite existe dans App\Models
         return $this->hasMany(Visite::class, 'user_id');
     }
 
@@ -102,6 +104,7 @@ class User extends Authenticatable
 
     /**
      * Filtrer uniquement les utilisateurs actifs.
+     * Utilisation : User::active()->get();
      */
     public function scopeActive($query)
     {

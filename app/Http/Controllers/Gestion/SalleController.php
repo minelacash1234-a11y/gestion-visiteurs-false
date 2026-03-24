@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Salle;
 use App\Models\Visite;
 use App\Models\Agent;
-use App\Models\Reservation;
+use App\Models\Badge;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -20,37 +20,18 @@ class SalleController extends Controller
     public function index(Request $request)
     {
         try {
-            $maintenant = Carbon::now();
-            $aujourdhui = $maintenant->toDateString();
-            $heureActuelle = $maintenant->format('H:i:s');
-
             // --- CALCUL DES STATS ---
+            $allSalles = Salle::all();
+            
             $stats = [
-                'total'       => Salle::count(),
-                'occupees'    => Salle::where('statut', 'Occupée')
-                                    ->orWhereHas('visites', fn($q) => $q->whereNull('heure_sortie'))
-                                    ->orWhereHas('reservations', fn($q) => 
-                                        $q->whereDate('date_reservation', $aujourdhui)
-                                          ->where('heure_debut', '<=', $heureActuelle)
-                                          ->where('heure_fin', '>=', $heureActuelle)
-                                    )->distinct()->count(),
-                'maintenance' => Salle::whereIn('statut', ['Maintenance', 'Sécurité'])->count(),
+                'total'       => $allSalles->count(),
+                'occupees'    => $allSalles->where('statut_reel', 'Occupée')->count(),
+                'maintenance' => $allSalles->whereIn('statut_reel', ['Maintenance', 'Sécurité'])->count(),
+                'libres'      => $allSalles->where('statut_reel', 'Libre')->count(),
             ];
 
-            $stats['libres'] = Salle::where('statut', 'Libre')
-                ->whereDoesntHave('visites', fn($q) => $q->whereNull('heure_sortie'))
-                ->whereDoesntHave('reservations', fn($q) => 
-                    $q->whereDate('date_reservation', $aujourdhui)
-                      ->where('heure_debut', '<=', $heureActuelle)
-                      ->where('heure_fin', '>=', $heureActuelle)
-                )->count();
-
             // --- QUERY AVEC FILTRES ---
-            $query = Salle::with(['reservations' => function ($q) use ($aujourdhui) {
-                $q->whereDate('date_reservation', $aujourdhui)->orderBy('heure_debut', 'asc');
-            }, 'visites' => function($q) {
-                $q->whereNull('heure_sortie'); 
-            }]);
+            $query = Salle::query();
 
             if ($request->filled('search')) {
                 $search = $request->search;
@@ -64,13 +45,13 @@ class SalleController extends Controller
                 $query->where('type', $request->type);
             }
 
-            $salles = $query->orderBy('id', 'desc')->paginate(15);
+            $salles = $query->orderBy('nom', 'asc')->paginate(15)->withQueryString();
 
             return view('gestion.salles.index', compact('stats', 'salles'));
 
         } catch (\Exception $e) {
             Log::error("Erreur Index Salle: " . $e->getMessage());
-            return redirect()->back()->with('error', 'Erreur de chargement des données.');
+            return redirect()->back()->with('error', 'Erreur de chargement des salles.');
         }
     }
 
@@ -82,15 +63,10 @@ class SalleController extends Controller
         $validated = $request->validate([
             'nom'          => 'required|string|max:255|unique:salles,nom',
             'batiment'     => 'required|string|max:100',
-            'etage'        => 'required|integer',
+            'etage'        => 'required|string',
             'type'         => 'required|in:Réunion,Conférence,Sécurité,Bureau',
             'capacite'     => 'required|integer|min:1',
             'capacite_max' => 'nullable|integer|gte:capacite',
-        ], [
-            // Vos messages personnalisés conservés
-            'nom.unique'   => 'Désolé, le nom du bureau ou de la salle "' . $request->nom . '" existe déjà dans le système.',
-            'nom.required' => 'Le nom du bureau est obligatoire.',
-            'type.required' => 'Veuillez sélectionner un type de salle.',
         ]);
 
         try {
@@ -101,120 +77,133 @@ class SalleController extends Controller
                 'type'            => $validated['type'],
                 'capacite'        => $validated['capacite'],
                 'capacite_max'    => $validated['capacite_max'] ?? $validated['capacite'],
-                'statut'          => 'Libre',
+                'statut'          => 'Auto',
+                'places_occupees' => 0,
             ]);
 
-            return redirect()->back()->with('success', 'La salle a été enregistrée avec succès.');
+            return redirect()->back()->with('success', 'La salle a été créée avec succès.');
         } catch (\Exception $e) {
             Log::error("Erreur Store Salle: " . $e->getMessage());
-            return redirect()->back()->with('error', 'Échec de la création : ' . $e->getMessage())->withInput();
+            return redirect()->back()->withInput()->with('error', 'Erreur technique lors de la création.');
         }
     }
 
     /**
-     * 3. Mise à jour Profil (Édition complète)
+     * 3. MISE À JOUR (Celle qui manquait et causait l'Erreur 500)
      */
     public function update(Request $request, $id)
     {
+        $salle = Salle::findOrFail($id);
+
         $validated = $request->validate([
             'nom'          => 'required|string|max:255|unique:salles,nom,' . $id,
             'batiment'     => 'required|string|max:100',
-            'etage'        => 'required|integer',
+            'etage'        => 'required|string',
             'type'         => 'required|in:Réunion,Conférence,Sécurité,Bureau',
             'capacite'     => 'required|integer|min:1',
-            'capacite_max' => 'required|integer|gte:capacite',
-        ], [
-            'nom.unique' => 'Impossible de renommer : ce nom est déjà utilisé par un autre bureau.',
-        ]);
-
-        try {
-            $salle = Salle::findOrFail($id);
-            $salle->update(array_merge($validated, ['nom' => strtoupper($validated['nom'])]));
-
-            return redirect()->back()->with('success', 'Informations de la salle mises à jour.');
-        } catch (\Exception $e) {
-            Log::error("Erreur Update Salle ID $id: " . $e->getMessage());
-            return redirect()->back()->with('error', 'Échec de la mise à jour.');
-        }
-    }
-
-    /**
-     * 4. Mise à jour du Statut
-     */
-    public function updateStatut(Request $request, $id)
-    {
-        $validated = $request->validate([
-            'statut' => 'required|string|in:Libre,Occupée,Maintenance,Sécurité,Réservée,Partielle',
+            'capacite_max' => 'nullable|integer|gte:capacite',
+            'statut'       => 'required|in:Auto,Libre,Occupée,Maintenance,Sécurité',
             'commentaire_technique' => 'nullable|string|max:255'
         ]);
 
         try {
-            return DB::transaction(function () use ($validated, $id) {
-                $salle = Salle::findOrFail($id);
-                $nouveauStatut = $validated['statut'];
+            $validated['nom'] = strtoupper($validated['nom']);
+            $salle->update($validated);
 
-                if (in_array($nouveauStatut, ['Maintenance', 'Sécurité'])) {
-                    Visite::where('salle_id', $salle->id)
-                          ->whereNull('heure_sortie')
-                          ->update([
-                              'heure_sortie' => now(),
-                              'motif_sortie' => "Fermeture forcée : " . $nouveauStatut
-                          ]);
-                }
-
-                $salle->statut = $nouveauStatut;
-                $salle->commentaire_technique = $validated['commentaire_technique'] ?? $salle->commentaire_technique;
-                $salle->save(); 
-
-                return redirect()->back()->with('success', "Statut de la salle {$salle->nom} mis à jour.");
-            });
+            return redirect()->route('salles.index')->with('success', 'La salle a été mise à jour avec succès.');
         } catch (\Exception $e) {
-            Log::error("Erreur Update Statut ID $id: " . $e->getMessage());
-            return redirect()->back()->with('error', "Erreur : " . $e->getMessage());
+            Log::error("Erreur Update Salle ID $id: " . $e->getMessage());
+            return redirect()->back()->withInput()->with('error', 'Erreur lors de la mise à jour.');
         }
     }
 
     /**
-     * 5. Suppression sécurisée
+     * 4. Mise à jour rapide du Statut (AJAX)
+     */
+    public function updateStatut(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'statut' => 'required|in:Auto,Libre,Occupée,Maintenance,Sécurité',
+            'commentaire_technique' => 'nullable|string|max:255'
+        ]);
+
+        try {
+            return DB::transaction(function () use ($validated, $id, $request) {
+                $salle = Salle::findOrFail($id);
+                $nouveauStatut = $validated['statut'];
+
+                // Fermeture forcée : on libère les badges et termine les visites
+                if (in_array($nouveauStatut, ['Maintenance', 'Sécurité'])) {
+                    $visites = Visite::where('salle_id', $salle->id)->where('statut', 'en_cours')->get();
+                    foreach ($visites as $visite) {
+                        Badge::where('id', $visite->badge_id)->update(['statut' => 'disponible']);
+                        $visite->update([
+                            'heure_sortie' => now(),
+                            'statut' => 'termine',
+                            'motif_sortie' => "Fermeture forcée : " . $nouveauStatut
+                        ]);
+                    }
+                    $salle->places_occupees = 0;
+                }
+
+                $salle->statut = $nouveauStatut;
+                $salle->commentaire_technique = $validated['commentaire_technique'] ?? $salle->commentaire_technique;
+                $salle->save();
+
+                if ($request->ajax()) {
+                    return response()->json([
+                        'success' => true,
+                        'new_status' => $salle->statut_reel,
+                        'message' => "Statut mis à jour."
+                    ]);
+                }
+
+                return redirect()->back()->with('success', "Le statut a été mis à jour.");
+            });
+        } catch (\Exception $e) {
+            Log::error("Erreur Statut ID $id: " . $e->getMessage());
+            return $request->ajax() 
+                ? response()->json(['success' => false, 'message' => "Erreur technique."])
+                : redirect()->back()->with('error', "Une erreur est survenue.");
+        }
+    }
+
+    /**
+     * 5. Suppression
      */
     public function destroy($id)
     {
         try {
             $salle = Salle::findOrFail($id);
 
-            if ($salle->visites()->whereNull('heure_sortie')->exists()) {
-                return redirect()->back()->with('error', 'Suppression impossible : des visiteurs sont présents.');
+            if ($salle->places_occupees > 0) {
+                return redirect()->back()->with('error', 'Impossible : des personnes sont dans cette salle.');
             }
 
             DB::transaction(function () use ($salle) {
                 Agent::where('salle_id', $salle->id)->update(['salle_id' => null]);
-                $salle->reservations()->delete();
                 $salle->delete();
             });
 
-            return redirect()->route('salles.index')->with('success', 'Salle supprimée avec succès.');
+            return redirect()->route('salles.index')->with('success', 'Salle supprimée.');
         } catch (\Exception $e) {
-            Log::error("Erreur Delete Salle ID $id: " . $e->getMessage());
+            Log::error("Erreur Delete ID $id: " . $e->getMessage());
             return redirect()->back()->with('error', 'Erreur lors de la suppression.');
         }
     }
 
     /**
-     * 6. Détails de la salle
+     * 6. Détails
      */
     public function show($id)
     {
         try {
-            $salle = Salle::with(['visites.visiteur', 'reservations'])->findOrFail($id);
-            $historiqueVisites = Visite::where('salle_id', $id)
-                                    ->with('visiteur')
-                                    ->orderBy('created_at', 'desc')
-                                    ->limit(10)
-                                    ->get();
+            $salle = Salle::with(['visites' => function($q) {
+                $q->orderBy('created_at', 'desc')->limit(10);
+            }, 'visites.visiteur', 'reservations'])->findOrFail($id);
 
-            return view('gestion.salles.show', compact('salle', 'historiqueVisites'));
+            return view('gestion.salles.show', compact('salle'));
         } catch (\Exception $e) {
-            Log::error("Erreur Show Salle ID $id: " . $e->getMessage());
             return redirect()->route('salles.index')->with('error', 'Salle introuvable.');
         }
     }

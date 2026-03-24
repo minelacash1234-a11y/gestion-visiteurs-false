@@ -161,13 +161,14 @@
 
             @if(auth()->user()->role === 'admin')
                 <div class="sidebar-label">4. Administration</div>
-                <a href="{{ route('utilisateurs.index') }}" class="nav-link {{ request()->routeIs('utilisateurs.*') ? 'active' : '' }}">
+                {{-- CORRECTION ICI : admin. préfixé --}}
+                <a href="{{ route('admin.utilisateurs.index') }}" class="nav-link {{ request()->routeIs('admin.utilisateurs.*') ? 'active' : '' }}">
                     <i class="bi bi-person-gear"></i> <span>Utilisateurs</span>
                 </a>
-                <a href="{{ route('audit.index') }}" class="nav-link {{ request()->routeIs('audit.*') ? 'active' : '' }}">
+                <a href="{{ route('admin.audit.index') }}" class="nav-link {{ request()->routeIs('admin.audit.*') ? 'active' : '' }}">
                     <i class="bi bi-shield-check"></i> <span>Audit & Logs</span>
                 </a>
-                <a href="{{ route('parametres.index') }}" class="nav-link {{ request()->routeIs('parametres.*') ? 'active' : '' }}">
+                <a href="{{ route('admin.parametres.index') }}" class="nav-link {{ request()->routeIs('admin.parametres.*') ? 'active' : '' }}">
                     <i class="bi bi-gear-wide-connected"></i> <span>Paramètres</span>
                 </a>
 
@@ -205,8 +206,8 @@
             
             <div class="d-flex align-items-center">
                 <div class="me-4 d-none d-md-block text-end">
-                    <div class="fw-bold small text-dark">{{ now()->translatedFormat('d F Y') }}</div>
-                    <div class="text-muted small" id="liveClock">{{ now()->format('H:i:s') }}</div>
+                    <div class="fw-bold small text-dark">{{ now('Africa/Ouagadougou')->translatedFormat('d F Y') }}</div>
+                    <div class="text-muted small" id="liveClock">{{ now('Africa/Ouagadougou')->format('H:i:s') }}</div>
                 </div>
 
                 <div class="d-flex align-items-center bg-white p-1 rounded-pill px-3 shadow-sm border border-success">
@@ -226,11 +227,30 @@
         </header>
 
         @php
-            $heureNow = now()->format('H:i');
-            $jourSemaine = now()->dayOfWeek; 
-            $isPause = ($heureNow >= '12:30' && $heureNow <= '13:30');
-            $isFermeture = ($heureNow >= '16:00' || $heureNow < '08:00');
-            $isWeekend = ($jourSemaine == 0 || $jourSemaine == 6);
+            $tz = 'Africa/Ouagadougou';
+            $now = now($tz);
+            $openTime   = \App\Models\Setting::get('opening_time', '07:30');
+            $closeTime  = \App\Models\Setting::get('closing_time', '16:30');
+            $pauseStart = \App\Models\Setting::get('pause_start', '12:30');
+            $pauseEnd   = \App\Models\Setting::get('pause_end', '13:30');
+
+            $nowMinutes = ($now->hour * 60) + $now->minute;
+            $jourSemaine = $now->dayOfWeek; 
+
+            $toMin = function($timeStr) {
+                if(!$timeStr) return 0;
+                $parts = explode(':', $timeStr);
+                return ($parts[0] * 60) + ($parts[1] ?? 0);
+            };
+
+            $minOpen  = $toMin($openTime);
+            $minClose = $toMin($closeTime);
+            $minPs    = $toMin($pauseStart);
+            $minPe    = $toMin($pauseEnd);
+
+            $isFermeture = ($nowMinutes < $minOpen || $nowMinutes >= $minClose);
+            $isPause     = ($nowMinutes >= $minPs && $nowMinutes < $minPe);
+            $isWeekend   = ($jourSemaine == 0 || $jourSemaine == 6);
         @endphp
 
         @if($isPause || $isFermeture || $isWeekend)
@@ -239,8 +259,8 @@
                 <div>
                     <strong>Accès Restreint :</strong> 
                     @if($isWeekend) Nous sommes en week-end.
-                    @elseif($isPause) Pause déjeuner (12h30 - 13h30).
-                    @else L'établissement est fermé (08h00 - 16h00).
+                    @elseif($isPause) Pause déjeuner ({{ $pauseStart }} - {{ $pauseEnd }}).
+                    @else L'établissement est fermé (Ouverture à {{ $openTime }}).
                     @endif
                 </div>
             </div>
@@ -267,7 +287,6 @@
     </div>
 @endguest
 
-{{-- JS jQuery chargé en premier --}}
 <script src="{{ asset('js/jquery-3.7.1.min.js') }}"></script>
 <script src="{{ asset('js/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ asset('js/sweetalert2@11.js') }}"></script>
@@ -275,7 +294,6 @@
 
 <script>
     $(document).ready(function() {
-        // Horloge
         setInterval(function() {
             const now = new Date();
             const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
@@ -284,17 +302,14 @@
             $('#liveClock').text(timeString);
         }, 1000);
 
-        // Sidebar mobile
         $('#btnToggleSidebar').on('click', function() {
             $('#sidebar').toggleClass('show');
         });
 
-        // Fermeture auto alertes
         setTimeout(function() {
             $("#auto-close-alert").fadeOut('slow');
         }, 5000);
 
-        // Fonction d'initialisation Select2 robuste
         function initSelect2() {
             $('.select2, .select2-search, #agentSearch').each(function() {
                 const modalParent = $(this).closest('.modal');
@@ -310,12 +325,10 @@
 
         initSelect2();
 
-        // Ré-initialiser au cas où une modal s'ouvre
         $(document).on('shown.bs.modal', function () {
             initSelect2();
         });
 
-        // Fix Focus bug sur Select2 (permet de taper au clavier)
         $(document).on('select2:open', () => {
             const searchField = document.querySelector('.select2-search__field');
             if(searchField) searchField.focus();

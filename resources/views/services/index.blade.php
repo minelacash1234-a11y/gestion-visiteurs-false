@@ -2,7 +2,7 @@
 
 @section('title', 'Gestion des Services')
 
-@section('contenu') {{-- Utilisation de 'contenu' selon votre layout standard --}}
+@section('contenu')
 <div class="container-fluid py-4">
     <div class="row">
         <div class="col-12">
@@ -17,8 +17,13 @@
                     </a>
                 </div>
                 <div class="card-body">
+                    {{-- Barre de recherche rapide pour la table --}}
+                    <div class="mb-3">
+                        <input type="text" id="tableSearch" class="form-control rounded-pill ps-4" placeholder="Rechercher un service, une direction ou un responsable...">
+                    </div>
+
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle">
+                        <table class="table table-hover align-middle" id="servicesTable">
                             <thead class="table-light">
                                 <tr class="text-uppercase text-secondary x-small fw-bolder">
                                     <th class="text-center" style="width: 50px;">#</th>
@@ -32,26 +37,21 @@
                             <tbody>
                                 @forelse($services as $service)
                                 <tr>
-                                    <td class="text-center fw-bold text-muted">
-                                        {{-- La numérotation commence à 1 [cite: 2026-01-31] --}}
-                                        {{ $loop->iteration }}
-                                    </td>
+                                    <td class="text-center fw-bold text-muted">{{ $loop->iteration }}</td>
                                     <td>
                                         <div class="fw-bold text-dark">{{ $service->nom }}</div>
                                     </td>
                                     <td>
                                         <div class="small fw-bold text-primary">{{ optional($service->direction)->nom }}</div>
-                                        <div class="x-small text-muted text-uppercase">{{ optional($service->direction->entite)->nom }}</div>
+                                        <div class="x-small text-muted text-uppercase">{{ optional($service->direction->entite ?? null)->nom }}</div>
                                     </td>
                                     <td>
-                                        {{-- Informations récupérées dynamiquement depuis l'Agent --}}
                                         <div class="fw-bold small">{{ $service->agent->nom_complet ?? 'Non défini' }}</div>
                                         <div class="text-muted x-small">
                                             <i class="bi bi-envelope me-1"></i>{{ $service->agent->email ?? 'Pas d\'email' }}
                                         </div>
                                     </td>
                                     <td>
-                                        {{-- Localisation dynamique via l'agent et sa salle --}}
                                         <div class="d-flex flex-column gap-1">
                                             @if($service->agent && $service->agent->salle)
                                                 <span class="badge bg-light text-dark border-start border-primary border-3 text-start py-2">
@@ -95,11 +95,10 @@
                     </div>
                 </div>
                 
-                {{-- Rappel des horaires de fermeture et pause déjeuner [cite: 2026-02-09] --}}
                 <div class="card-footer bg-light-subtle border-0 py-3">
                     <div class="alert alert-info border-0 shadow-sm rounded-3 mb-0">
                         <i class="bi bi-clock-history me-2"></i>
-                        <strong>Note d'indisponibilité :</strong> Les rendez-vous sont impossibles entre <strong>12h30 et 13h30</strong>, après <strong>16h00</strong>, ainsi que les <strong>samedis et dimanches</strong> [cite: 2026-02-09].
+                        <strong>Note :</strong> Les rendez-vous sont impossibles entre <strong>12h30 et 13h30</strong> et après <strong>16h00</strong>.
                     </div>
                 </div>
             </div>
@@ -113,5 +112,20 @@
     .btn-white { background: white; border: none; }
     .btn-white:hover { background: #f8f9fa; }
     .badge { font-weight: 600; letter-spacing: 0.3px; }
+    #tableSearch:focus { border-color: #198754; box-shadow: 0 0 0 0.25rem rgba(25, 135, 84, 0.25); }
 </style>
+
+@push('scripts')
+<script>
+    // Recherche instantanée dans le tableau
+    document.getElementById('tableSearch').addEventListener('keyup', function() {
+        let value = this.value.toLowerCase();
+        let rows = document.querySelectorAll('#servicesTable tbody tr');
+        
+        rows.forEach(row => {
+            row.style.display = row.innerText.toLowerCase().includes(value) ? '' : 'none';
+        });
+    });
+</script>
+@endpush
 @endsection

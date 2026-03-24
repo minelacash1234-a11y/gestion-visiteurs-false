@@ -22,15 +22,13 @@ class Salle extends Model
         'capacite', 
         'capacite_max', 
         'places_occupees', 
-        'statut',
+        'statut', // Stocke le choix manuel : 'Auto', 'Maintenance', 'Sécurité'
         'commentaire_technique', 
     ];
 
     protected $attributes = [
-        'statut' => 'Libre',
+        'statut' => 'Auto', // Changement : Par défaut en mode Auto pour laisser l'automate bosser
         'type' => 'Bureau', 
-        'capacite' => 1,
-        'capacite_max' => 2,
         'places_occupees' => 0,
         'etage' => '0',
     ];
@@ -39,93 +37,82 @@ class Salle extends Model
         'capacite' => 'integer',
         'capacite_max' => 'integer',
         'places_occupees' => 'integer',
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
     ];
+
+    /**
+     * ACCESSEUR CRITIQUE : getStatutReelAttribute
+     * C'est ici que la magie opère. On ne modifie pas la base de données, 
+     * on calcule le statut au moment de l'affichage.
+     */
+    public function getStatutReelAttribute(): string
+    {
+        // 1. PRIORITÉ : Statut manuel (Maintenance, Sécurité)
+        if (in_array($this->statut, ['Maintenance', 'Sécurité'])) {
+            return $this->statut;
+        }
+
+        // 2. PRIORITÉ : Capacité (10/10)
+        if ($this->places_occupees >= $this->capacite && $this->capacite > 0) {
+            return 'Occupée';
+        }
+
+        // 3. PRIORITÉ : Occupation partielle (ex: 1/10)
+        if ($this->places_occupees > 0) {
+            return 'Partielle';
+        }
+
+        // 4. PRIORITÉ : Réservations (RDV)
+        $maintenant = now();
+        $hasReservation = Reservation::where('salle_id', $this->id)
+            ->whereDate('date_reservation', $maintenant->toDateString())
+            ->where('heure_debut', '<=', $maintenant->toTimeString())
+            ->where('heure_fin', '>=', $maintenant->toTimeString())
+            // Optionnel : ->where('statut', 'Confirmé') 
+            ->exists();
+
+        if ($hasReservation) {
+            return 'Réservée';
+        }
+
+        // PAR DÉFAUT
+        return 'Libre';
+    }
 
     protected static function boot()
     {
         parent::boot();
 
         static::saving(function ($salle) {
-            /**
-             * 1. CAS DE LA CRÉATION (Nouvelle salle)
-             * Si la salle n'existe pas encore, on accepte le statut 'Libre' par défaut 
-             * et on ignore l'automate pour permettre l'enregistrement initial.
-             */
-            if (!$salle->exists) {
-                return true; 
+            // Nettoyage de sécurité
+            if (empty($salle->statut)) {
+                $salle->statut = 'Auto';
             }
 
-            /**
-             * 2. DÉTECTION DU CHANGEMENT MANUEL
-             * Si l'utilisateur modifie le statut (via le bouton ou la page show),
-             * on valide son choix et on STOPE l'automate pour cette action.
-             */
-            if ($salle->isDirty('statut')) {
-                if (in_array($salle->statut, ['Maintenance', 'Sécurité'])) {
+            // Si on passe manuellement en Maintenance/Sécurité, on vide la salle
+            if ($salle->isDirty('statut') && in_array($salle->statut, ['Maintenance', 'Sécurité'])) {
+                // Utiliser une méthode statique ou un job pour éviter la récursion de saving()
+                static::withoutEvents(function () use ($salle) {
                     $salle->cloturerVisitesEnCours("Fermeture manuelle : {$salle->statut}");
-                }
-                return true; // L'humain a priorité sur la machine
+                });
             }
-
-            /**
-             * 3. AUTOMATE TEMPOREL (Contraintes FCPB)
-             * Ne s'exécute que si aucune modification manuelle n'est détectée.
-             */
-            $now = Carbon::now();
-            $heureActuelle = $now->format('H:i');
-            
-            $isHorsHoraires = ($heureActuelle >= '16:00' || $heureActuelle < '08:00' || $now->isWeekend());
-            $isPauseDejeuner = ($heureActuelle >= '12:30' && $heureActuelle <= '13:30');
-
-            if ($isHorsHoraires || $isPauseDejeuner) {
-                if ($salle->statut !== 'Maintenance') {
-                    $salle->statut = 'Maintenance';
-                    $salle->cloturerVisitesEnCours("Automate : Hors horaires / Pause");
-                }
-                return true;
-            }
-
-            /**
-             * 4. GESTION PAR OCCUPATION (Pendant les heures d'ouverture)
-             */
-            if ($salle->places_occupees >= $salle->capacite) {
-                $salle->statut = 'Occupée';
-            } elseif ($salle->places_occupees > 0) {
-                $salle->statut = 'Partielle';
-            } else {
-                // Vérification des réservations actives
-                $hasReservation = \App\Models\Reservation::where('salle_id', $salle->id)
-                    ->whereDate('date_reservation', today())
-                    ->where('heure_debut', '<=', $heureActuelle)
-                    ->where('heure_fin', '>=', $heureActuelle)
-                    ->exists();
-
-                $salle->statut = $hasReservation ? 'Réservée' : 'Libre';
-            }
-            
-            return true;
         });
     }
 
-    /**
-     * Clôture proprement les visites et libère les badges
-     */
     public function cloturerVisitesEnCours($motif = 'Fermeture forcée')
     {
         try {
-            $visitesActives = \App\Models\Visite::where('salle_id', $this->id)
+            $visitesActives = Visite::where('salle_id', $this->id)
                 ->where('statut', 'en_cours')
                 ->get();
 
             if ($visitesActives->isNotEmpty()) {
-                // Libération des badges
-                $badgesIds = $visitesActives->pluck('badge_id');
-                \App\Models\Badge::whereIn('id', $badgesIds)->update(['statut' => 'disponible']);
+                $badgesIds = $visitesActives->pluck('badge_id')->filter();
 
-                // Clôture des visites
-                \App\Models\Visite::whereIn('id', $visitesActives->pluck('id'))->update([
+                if ($badgesIds->isNotEmpty()) {
+                    Badge::whereIn('id', $badgesIds)->update(['statut' => 'disponible']);
+                }
+
+                Visite::whereIn('id', $visitesActives->pluck('id'))->update([
                     'heure_sortie' => now(),
                     'statut' => 'termine',
                     'motif_sortie' => $motif 
@@ -133,6 +120,7 @@ class Salle extends Model
             }
 
             $this->places_occupees = 0;
+            // On ne fait pas de $this->save() ici si on est déjà dans le hook saving() !
             
         } catch (\Exception $e) {
             Log::error("Erreur clôture automatique Salle {$this->id}: " . $e->getMessage());
@@ -144,32 +132,23 @@ class Salle extends Model
     public function reservations(): HasMany { return $this->hasMany(Reservation::class, 'salle_id'); }
     public function agents(): HasMany { return $this->hasMany(Agent::class, 'salle_id'); }
 
-    /* --- ACCESSEURS --- */
-    public function getEtageFullAttribute(): string
-    {
-        $etage = trim($this->etage);
-        if ($etage === '0' || strtolower($etage) === 'rdc') return 'RDC';
-        if (is_numeric($etage)) {
-            $suffixe = ($etage == 1) ? 'er étage' : 'ème étage';
-            return $etage . ' ' . $suffixe;
-        }
-        return $etage;
-    }
-
-    public function getTauxOccupationAttribute(): int {
-        if ($this->capacite <= 0) return 0;
-        return (int) max(0, min(100, ($this->places_occupees / $this->capacite) * 100));
-    }
-
+    /* --- ACCESSEURS D'AFFICHAGE --- */
+    
+    // Pour afficher : $salle->couleur_statut
     public function getCouleurStatutAttribute(): string {
-        return match(trim($this->statut)) {
+        return match($this->statut_reel) { // On se base sur le statut calculé
             'Libre'       => 'success', 
             'Occupée'     => 'danger',  
             'Réservée'    => 'warning', 
             'Maintenance' => 'secondary', 
             'Partielle'   => 'info',
             'Sécurité'    => 'dark',
-            default       => 'secondary', 
+            default       => 'success',
         };
+    }
+
+    public function getTauxOccupationAttribute(): int {
+        if ($this->capacite <= 0) return 0;
+        return (int) max(0, min(100, ($this->places_occupees / $this->capacite) * 100));
     }
 }

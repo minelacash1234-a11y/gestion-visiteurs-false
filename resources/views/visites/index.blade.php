@@ -15,16 +15,6 @@
         $estWeekend = ($jour == 6 || $jour == 0);
     @endphp
 
-    @if($estEnPause || $estFerme || $estWeekend)
-    <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center">
-        <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
-        <div>
-            <span class="fw-bold">Accès Restreint :</span> 
-            @if($estEnPause) Pause déjeuner (12h30 - 13h30). @elseif($estWeekend) Fermé le week-end. @else Hors horaires de service (16h00 - 08h00). @endif
-            Les nouvelles visites sont suspendues.
-        </div>
-    </div>
-    @endif
 
     {{-- 2. CARTES DE STATISTIQUES --}}
     <div class="row g-3 mb-4 text-white">

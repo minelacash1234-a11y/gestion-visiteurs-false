@@ -13,11 +13,21 @@ use Illuminate\Support\Str;
 class UtilisateurController extends Controller
 {
     /**
-     * LISTE DES UTILISATEURS
+     * LISTE DES UTILISATEURS (Avec Recherche)
      */
-    public function index()
+    public function index(Request $request)
     {
-        $utilisateurs = User::orderBy('name')->paginate(10);
+        $search = $request->query('search');
+
+        // On trie par nom et on ajoute la recherche si elle est présente
+        $utilisateurs = User::when($search, function ($query, $search) {
+            return $query->where('name', 'LIKE', "%{$search}%")
+                         ->orWhere('email', 'LIKE', "%{$search}%");
+        })
+        ->orderBy('name')
+        ->paginate(10)
+        ->withQueryString(); // Garde la recherche active lors du changement de page
+
         return view('utilisateurs.index', compact('utilisateurs'));
     }
 
@@ -42,13 +52,14 @@ class UtilisateurController extends Controller
         ]);
 
         $utilisateur = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'role' => $request->role,
+            'name'     => $request->name,
+            'email'    => $request->email,
+            'role'     => $request->role,
             'password' => Hash::make($request->password),
-            'status' => $request->status ?? 'actif', 
+            'status'   => $request->status ?? 'actif',
         ]);
 
+        // LOG D'AUDIT
         AuditLog::create([
             'user_id'    => Auth::id(),
             'action'     => 'CREATE_USER',
@@ -64,13 +75,12 @@ class UtilisateurController extends Controller
     }
 
     /**
-     * VOIR LES DÉTAILS (C'est cette méthode qui manquait !)
+     * VOIR LES DÉTAILS
      */
     public function show($id)
     {
         $utilisateur = User::findOrFail($id);
         
-        // Récupération des logs liés à cet utilisateur précis
         $logs = AuditLog::where('record_id', $id)
                         ->where('table_name', 'users')
                         ->orderBy('created_at', 'desc')
@@ -103,6 +113,10 @@ class UtilisateurController extends Controller
             'status' => 'required|in:actif,inactif'
         ]);
 
+        if ($utilisateur->id === Auth::id() && $request->status === 'inactif') {
+            return back()->with('error', 'Action impossible : Vous ne pouvez pas désactiver votre propre compte.');
+        }
+
         $oldValues = $utilisateur->only(['name', 'email', 'role', 'status']);
         
         $utilisateur->update([
@@ -124,7 +138,7 @@ class UtilisateurController extends Controller
         ]);
 
         return redirect()->route('utilisateurs.index')
-            ->with('success', 'Mise à jour effectuée avec succès.');
+            ->with('success', "L'utilisateur {$utilisateur->name} a été mis à jour.");
     }
 
     /**
@@ -148,7 +162,7 @@ class UtilisateurController extends Controller
             'user_agent' => request()->userAgent(),
         ]);
 
-        return back()->with('success', "Nouveau mot de passe pour {$utilisateur->name} : {$nouveauMdp}");
+        return back()->with('success', "Mot de passe de {$utilisateur->name} réinitialisé : {$nouveauMdp}");
     }
 
     /**

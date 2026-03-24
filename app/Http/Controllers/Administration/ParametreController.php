@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Administration;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
-use App\Services\AuditService; // Assurez-vous que ce service existe ou utilisez votre AuditObserver
+use App\Models\AuditLog; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 class ParametreController extends Controller
 {
@@ -17,10 +18,10 @@ class ParametreController extends Controller
      */
     public function index()
     {
-        // Récupère les paramètres groupés par leur catégorie pour l'affichage
-        $settingsGrouped = Setting::all()->groupBy('group');
+        // Récupère les paramètres groupés par leur catégorie
+        $settingsGrouped = Setting::orderBy('group')->get()->groupBy('group');
 
-        // On passe aussi un tableau simple clé => valeur pour faciliter l'usage dans la vue
+        // Tableau simple clé => valeur
         $settings = Setting::pluck('value', 'key')->toArray();
 
         return view('admin.parametres.index', compact('settingsGrouped', 'settings'));
@@ -31,66 +32,79 @@ class ParametreController extends Controller
      */
     public function update(Request $request)
     {
-        // 1. Définition des clés attendues (pour gérer les cases à cocher absentes)
-        $expectedKeys = Setting::pluck('key')->toArray();
-        $inputs = $request->except(['_token', '_method']);
+        // 1. Pré-validation pour les fichiers
+        $request->validate([
+            'logo'     => 'nullable|image|mimes:jpg,jpeg,png,svg,webp|max:2048',
+            'favicon'  => 'nullable|image|mimes:png,ico,x-icon|max:512',
+            'app_logo' => 'nullable|image|mimes:jpg,jpeg,png,svg|max:2048',
+        ]);
+
+        $allSettings = Setting::all();
 
         DB::beginTransaction();
         try {
-            foreach ($expectedKeys as $key) {
-                $setting = Setting::where('key', $key)->first();
-                if (!$setting) continue;
-
+            foreach ($allSettings as $setting) {
+                $key = $setting->key;
                 $oldValue = $setting->value;
-                $newValue = $request->has($key) ? $request->get($key) : null;
+                $newValue = $oldValue;
 
-                // 2. Gestion spécifique pour les types 'image' (Logo, branding)
-                if ($setting->type === 'image' || $key === 'logo') {
+                // 2. Gestion spécifique pour les IMAGES
+                if ($setting->type === 'image' || in_array($key, ['logo', 'favicon', 'app_logo'])) {
                     if ($request->hasFile($key)) {
-                        // Supprimer l'ancien fichier s'il existe et n'est pas celui par défaut
-                        if ($oldValue && !str_contains($oldValue, 'default')) {
-                            $oldPath = str_replace('/storage/', '', $oldValue);
-                            Storage::disk('public')->delete($oldPath);
+                        if ($oldValue && !str_contains($oldValue, 'default') && Storage::disk('public')->exists($oldValue)) {
+                            Storage::disk('public')->delete($oldValue);
                         }
-                        
                         $path = $request->file($key)->store('branding', 'public');
-                        $newValue = Storage::url($path);
-                    } else {
-                        $newValue = $oldValue; // Garder l'ancien si pas de nouveau fichier
+                        $newValue = $path; 
                     }
                 }
 
-                // 3. Gestion des booléens/checkboxes (ex: email_notifications)
-                // Si la clé est attendue mais absente du request, c'est que c'est une checkbox décochée
-                if (in_array($key, ['email_notifications']) && !$request->has($key)) {
-                    $newValue = '0';
+                // 3. Gestion des BOOLEANS
+                elseif ($setting->type === 'boolean' || $setting->type === 'bool') {
+                    $newValue = $request->has($key) ? '1' : '0';
                 }
 
-                // 4. Mise à jour si la valeur a réellement changé
-                if ($oldValue !== $newValue && $newValue !== null) {
+                // 4. Gestion des TEXTES / HEURES
+                else {
+                    if ($request->has($key)) {
+                        $newValue = $request->get($key);
+                        
+                        // SÉCURITÉ : Si c'est un champ d'heure, on s'assure qu'il est au format HH:mm
+                        // pour éviter les bugs de comparaison dans les autres contrôleurs (Visite/RDV)
+                        if (str_contains($key, 'time') || str_contains($key, 'hour')) {
+                             $newValue = date('H:i', strtotime($newValue));
+                        }
+                    }
+                }
+
+                // 5. Mise à jour uniquement si changement détecté
+                if ((string)$oldValue !== (string)$newValue) {
                     $setting->update(['value' => $newValue]);
 
-                    // 5. Journalisation d'audit (AuditService ou manuel)
-                    if (class_exists(AuditService::class)) {
-                        AuditService::log(
-                            "UPDATE_SETTING", 
-                            $setting, 
-                            ['key' => $key, 'old' => $oldValue], 
-                            ['key' => $key, 'new' => $newValue]
-                        );
-                    }
+                    // 6. Journalisation d'audit
+                    AuditLog::create([
+                        'user_id'    => Auth::id(),
+                        'action'     => 'UPDATE_SETTING',
+                        'table_name' => 'settings',
+                        'record_id'  => $setting->id,
+                        'old_values' => json_encode(['key' => $key, 'value' => $oldValue]),
+                        'new_values' => json_encode(['key' => $key, 'value' => $newValue]),
+                        'ip_address' => $request->ip(),
+                        'user_agent' => $request->userAgent(),
+                    ]);
 
-                    // 6. Nettoyage du cache global et spécifique
+                    // Nettoyage du cache individuel
                     Cache::forget("setting.{$key}");
                 }
             }
 
             DB::commit();
             
-            // On vide le cache de la vue pour forcer le rafraîchissement des paramètres globaux
+            // 7. NETTOYAGE CRITIQUE : On vide TOUT le cache de l'application
+            // Cela force le contrôleur des Visites à relire les heures en base de données.
             Cache::flush(); 
 
-            return back()->with('success', 'Toutes les configurations ont été mises à jour avec succès.');
+            return back()->with('success', 'Configurations mises à jour. Les nouveaux horaires sont désormais actifs sur tout le système.');
 
         } catch (\Exception $e) {
             DB::rollBack();

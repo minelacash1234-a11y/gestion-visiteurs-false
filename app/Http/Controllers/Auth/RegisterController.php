@@ -33,7 +33,7 @@ class RegisterController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'role' => ['required', 'in:admin,agent,responsable'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'], // Min 8 caractères pour plus de sécurité
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [
             'email.unique' => 'Cette adresse email est déjà utilisée.',
             'password.confirmed' => 'Les deux mots de passe ne correspondent pas.',
@@ -43,12 +43,13 @@ class RegisterController extends Controller
 
         try {
             // 2. Création de l'utilisateur
+            // Correction : Utilisation de 'status' => 'actif' pour correspondre à votre base de données
             $user = User::create([
                 'name' => $request->name,
                 'email' => $request->email,
                 'role' => $request->role,
                 'password' => Hash::make($request->password),
-                'is_active' => true, // On active le compte par défaut
+                'status' => 'actif', 
             ]);
 
             // 3. Connexion automatique
@@ -57,12 +58,12 @@ class RegisterController extends Controller
             // 4. Régénération de la session (Sécurité anti-fixation)
             $request->session()->regenerate();
 
-            // 5. Redirection vers le tableau de bord avec message de succès
+            // 5. Redirection
             return redirect()->route('tableau_de_bord.index')
                 ->with('success', 'Votre compte a été créé avec succès. Bienvenue à la FCPB !');
 
         } catch (\Exception $e) {
-            // En cas d'erreur imprévue (ex: base de données)
+            // En cas d'erreur imprévue
             Log::error("Erreur lors de l'inscription : " . $e->getMessage());
             return back()->withInput()->withErrors(['email' => 'Une erreur est survenue lors de la création du compte.']);
         }

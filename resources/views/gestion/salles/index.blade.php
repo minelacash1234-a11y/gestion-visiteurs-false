@@ -5,7 +5,7 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. MESSAGES D'ERREURS UNIQUEMENT (Notification de succès supprimée) --}}
+    {{-- 1. MESSAGES D'ERREURS --}}
     <div id="notification-area">
         @if ($errors->any())
             <div class="alert alert-danger border-0 shadow-sm rounded-4 alert-dismissible fade show" role="alert">
@@ -73,7 +73,7 @@
         </div>
     </div>
 
-    {{-- 3. TABLEAU DE BORD DES SALLES --}}
+    {{-- 3. TABLEAU DE BORD --}}
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-header bg-white py-3 border-0">
             <div class="row align-items-center g-3">
@@ -129,7 +129,7 @@
                         </td>
                         <td class="text-center">
                             @php $nbVisiteurs = $salle->visites->whereNull('heure_sortie')->count(); @endphp
-                            <span class="badge {{ $nbVisiteurs > 0 ? 'bg-danger' : 'bg-light text-muted' }} rounded-pill">
+                            <span class="badge {{ $nbVisiteurs >= $salle->capacite_max ? 'bg-danger' : 'bg-light text-muted' }} rounded-pill">
                                 <i class="bi bi-people-fill me-1"></i> {{ $nbVisiteurs }} / {{ $salle->capacite_max }}
                             </span>
                         </td>
@@ -154,7 +154,8 @@
                         </td>
                         <td class="text-center">
                             @php
-                                $status = $salle->statut;
+                                $statusRaw = trim($salle->statut);
+                                $statusKey = Str::ucfirst($statusRaw);
                                 $heureActuelle = now()->format('H:i:s');
                                 $enCours = $salle->reservations
                                             ->where('date_reservation', now()->toDateString())
@@ -162,18 +163,24 @@
                                             ->where('heure_fin', '>=', $heureActuelle)
                                             ->isNotEmpty();
                                 
-                                if($nbVisiteurs > 0 && !in_array($status, ['Maintenance', 'Sécurité'])) {
-                                    $statusConfig = ['bg' => 'bg-danger animate-pulse', 'icon' => 'bi-person-walking', 'label' => 'OCCUPÉE (Visite)', 'title' => 'Visiteur présent'];
-                                } elseif($enCours && $status == 'Libre') {
+                                if($nbVisiteurs >= $salle->capacite_max && !in_array($statusKey, ['Maintenance', 'Sécurité'])) {
+                                    $statusConfig = ['bg' => 'bg-danger animate-pulse', 'icon' => 'bi-dash-circle-fill', 'label' => 'OCCUPÉE (Pleine)', 'title' => 'Capacité maximale atteinte'];
+                                } elseif($enCours && $statusKey == 'Libre') {
                                     $statusConfig = ['bg' => 'bg-warning text-dark', 'icon' => 'bi-calendar2-event', 'label' => 'RÉSERVÉE', 'title' => 'Réservation en cours'];
                                 } else {
                                     $config = [
                                         'Libre'       => ['bg' => 'bg-fcpb', 'icon' => 'bi-check-circle-fill', 'label' => 'LIBRE', 'title' => 'Salle disponible'],
                                         'Occupée'     => ['bg' => 'bg-danger', 'icon' => 'bi-dash-circle-fill', 'label' => 'OCCUPÉE', 'title' => 'Occupée manuellement'],
+                                        'Partielle'   => ['bg' => 'bg-info text-white', 'icon' => 'bi-pie-chart-fill', 'label' => 'PARTIELLE', 'title' => 'Occupation partielle'],
                                         'Maintenance' => ['bg' => 'bg-warning text-dark', 'icon' => 'bi-tools', 'label' => 'MAINTENANCE', 'title' => $salle->commentaire_technique ?? 'En entretien'],
                                         'Sécurité'    => ['bg' => 'bg-dark', 'icon' => 'bi-shield-lock-fill', 'label' => 'SÉCURITÉ', 'title' => $salle->commentaire_technique ?? 'Accès restreint'],
                                     ];
-                                    $statusConfig = $config[$status] ?? ['bg' => 'bg-secondary', 'icon' => 'bi-question', 'label' => 'INCONNU', 'title' => 'N/A'];
+                                    $statusConfig = $config[$statusKey] ?? [
+                                        'bg' => 'bg-secondary', 
+                                        'icon' => 'bi-question-circle', 
+                                        'label' => 'INCONNU', 
+                                        'title' => 'Statut : ' . $statusRaw
+                                    ];
                                 }
                             @endphp
 
@@ -184,7 +191,6 @@
                         </td>
                         <td class="text-end pe-4">
                             <div class="btn-group gap-2">
-                                {{-- Bouton pour ouvrir le Modal Combiné --}}
                                 <button class="btn btn-outline-fcpb-alt btn-sm rounded-circle shadow-sm" title="Modifier" data-bs-toggle="modal" data-bs-target="#modalEditSalle{{ $salle->id }}">
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
@@ -201,21 +207,20 @@
                         </td>
                     </tr>
 
-                    {{-- MODAL COMBINÉ : IDENTITÉ + STATUT --}}
+                    {{-- MODAL MODIFICATION --}}
                     <div class="modal fade" id="modalEditSalle{{ $salle->id }}" tabindex="-1" aria-hidden="true">
                         <div class="modal-dialog modal-dialog-centered modal-lg">
                             <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
                                 <div class="modal-header bg-fcpb py-3 border-0 text-white">
-                                    <h5 class="fw-bold mb-0"><i class="bi bi-pencil-fill me-2"></i>Modifier la Salle : {{ $salle->nom }}</h5>
+                                    <h5 class="fw-bold mb-0"><i class="bi bi-pencil-fill me-2"></i>Modifier : {{ $salle->nom }}</h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                 </div>
                                 <form action="{{ route('salles.update', $salle->id) }}" method="POST">
                                     @csrf @method('PUT')
                                     <div class="modal-body p-4 text-start">
                                         <div class="row g-4">
-                                            {{-- SECTION 1 : INFORMATIONS GÉNÉRALES --}}
                                             <div class="col-md-7 border-end">
-                                                <h6 class="fw-bold text-muted mb-3 small text-uppercase"><i class="bi bi-info-circle me-1"></i> Informations Générales</h6>
+                                                <h6 class="fw-bold text-muted mb-3 small text-uppercase"><i class="bi bi-info-circle me-1"></i> Informations</h6>
                                                 <div class="row g-3">
                                                     <div class="col-12">
                                                         <label class="form-label small fw-bold">Nom du Bureau / Salle</label>
@@ -252,8 +257,6 @@
                                                     </div>
                                                 </div>
                                             </div>
-
-                                            {{-- SECTION 2 : STATUT ET TECHNIQUE --}}
                                             <div class="col-md-5">
                                                 <h6 class="fw-bold text-muted mb-3 small text-uppercase"><i class="bi bi-gear-fill me-1"></i> État & Statut</h6>
                                                 <div class="row g-3">
@@ -262,13 +265,14 @@
                                                         <select name="statut" class="form-select border-primary shadow-none fw-bold">
                                                             <option value="Libre" {{ $salle->statut == 'Libre' ? 'selected' : '' }}>🟢 Libre (Auto)</option>
                                                             <option value="Occupée" {{ $salle->statut == 'Occupée' ? 'selected' : '' }}>🔴 Occupée (Forcé)</option>
+                                                            <option value="Partielle" {{ $salle->statut == 'Partielle' ? 'selected' : '' }}>🔵 Partielle</option>
                                                             <option value="Maintenance" {{ $salle->statut == 'Maintenance' ? 'selected' : '' }}>⚠️ Maintenance</option>
                                                             <option value="Sécurité" {{ $salle->statut == 'Sécurité' ? 'selected' : '' }}>🔒 Sécurité</option>
                                                         </select>
                                                     </div>
                                                     <div class="col-12">
-                                                        <label class="form-label small fw-bold">Note / Commentaire Technique</label>
-                                                        <textarea name="commentaire_technique" class="form-control shadow-none" rows="4" placeholder="Ex: Panne de clim...">{{ $salle->commentaire_technique }}</textarea>
+                                                        <label class="form-label small fw-bold">Note / Commentaire</label>
+                                                        <textarea name="commentaire_technique" class="form-control shadow-none" rows="4">{{ $salle->commentaire_technique }}</textarea>
                                                     </div>
                                                 </div>
                                             </div>
@@ -276,14 +280,16 @@
                                     </div>
                                     <div class="modal-footer border-0 bg-light" style="border-radius: 0 0 15px 15px;">
                                         <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
-                                        <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Mettre à jour la salle</button>
+                                        <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Mettre à jour</button>
                                     </div>
                                 </form>
                             </div>
                         </div>
                     </div>
                     @empty
-                    <tr><td colspan="7" class="text-center py-5 text-muted fw-bold">Aucune salle ne correspond à votre recherche.</td></tr>
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted fw-bold">Aucune salle ne correspond à votre recherche.</td>
+                    </tr>
                     @endforelse
                 </tbody>
             </table>
@@ -304,12 +310,11 @@
             </div>
             <form action="{{ route('salles.store') }}" method="POST">
                 @csrf
-                <div class="modal-body p-4 text-start">
+                <div class="modal-body p-4">
                     <div class="row g-3">
                         <div class="col-12">
                             <label class="form-label small fw-bold">Nom du Bureau / Salle</label>
-                            <input type="text" name="nom" class="form-control @error('nom') is-invalid @enderror shadow-none" 
-                                   placeholder="Ex: Bureau 101" value="{{ old('nom') }}" required>
+                            <input type="text" name="nom" class="form-control shadow-none" placeholder="Ex: Bureau 101" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Type</label>
@@ -351,7 +356,6 @@
     </div>
 </div>
 
-{{-- STYLE --}}
 <style>
     :root { --fcpb-green: #0a7e3d; --fcpb-green-dark: #086331; }
     .btn-fcpb { background-color: var(--fcpb-green) !important; color: white !important; }
@@ -365,5 +369,4 @@
     .animate-pulse { animation: pulse 2s infinite; }
     @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
 </style>
-
 @endsection

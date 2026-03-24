@@ -3,11 +3,26 @@
 @section('contenu')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="text-success mb-0"><i class="fa-solid fa-users-gear me-2"></i>Gestion des Utilisateurs</h4>
-    <a href="{{ route('utilisateurs.create') }}" class="btn btn-success rounded-pill px-4 shadow-sm">
-        <i class="fa-solid fa-plus-circle me-1"></i> Nouvel utilisateur
-    </a>
-</div>
+    
+    <div class="d-flex gap-3">
+        <form action="{{ route('utilisateurs.index') }}" method="GET" class="d-flex">
+            <div class="input-group shadow-sm">
+                <input type="text" name="search" class="form-control border-success rounded-start-pill ps-3" 
+                       placeholder="Nom ou email..." value="{{ request('search') }}">
+                <button class="btn btn-success rounded-end-pill px-3" type="submit">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+            </div>
+            @if(request('search'))
+                <a href="{{ route('utilisateurs.index') }}" class="btn btn-link text-muted align-self-center ms-1">Effacer</a>
+            @endif
+        </form>
 
+        <a href="{{ route('utilisateurs.create') }}" class="btn btn-success rounded-pill px-4 shadow-sm">
+            <i class="fa-solid fa-plus-circle me-1"></i> Nouvel utilisateur
+        </a>
+    </div>
+</div>
 
 <div class="card shadow-sm border-0">
     <div class="card-body p-0">
@@ -47,7 +62,8 @@
                             </span>
                         </td>
                         <td>
-                            @if($u->status == 'actif' || $u->status == 'Actif')
+                            {{-- Correction détection statut (insensible à la casse) --}}
+                            @if(strtolower($u->status) === 'actif')
                                 <span class="badge bg-success-subtle text-success border border-success px-3 rounded-pill">
                                     <i class="fa-solid fa-circle-check me-1"></i> Actif
                                 </span>
@@ -63,13 +79,6 @@
                                     <i class="fa-solid fa-eye"></i>
                                 </a>
 
-                                <form action="{{ route('utilisateurs.index') }}/{{ $u->id }}/reset-password" method="POST" class="d-inline">
-                                    @csrf @method('PATCH')
-                                    <button type="submit" class="btn btn-sm btn-outline-secondary shadow-sm" title="Reset" onclick="return confirm('Réinitialiser le mot de passe ?')">
-                                        <i class="fa-solid fa-key"></i>
-                                    </button>
-                                </form>
-
                                 <a href="{{ route('utilisateurs.edit', $u->id) }}" class="btn btn-sm btn-outline-warning shadow-sm" title="Modifier">
                                     <i class="fa-solid fa-user-pen"></i>
                                 </a>
@@ -77,7 +86,7 @@
                                 @if($u->id !== Auth::id())
                                 <form action="{{ route('utilisateurs.destroy', $u->id) }}" method="POST" class="d-inline">
                                     @csrf @method('DELETE')
-                                    <button type="submit" class="btn btn-sm btn-outline-danger shadow-sm" onclick="return confirm('Supprimer cet utilisateur ?')">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger shadow-sm" title="Supprimer" onclick="return confirm('Supprimer cet utilisateur ?')">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
                                 </form>
@@ -102,7 +111,7 @@
     <div class="card-footer bg-white border-top py-3">
         <div class="d-flex justify-content-between align-items-center">
             <small class="text-muted">Affichage de {{ $utilisateurs->firstItem() }} à {{ $utilisateurs->lastItem() }}</small>
-            {{ $utilisateurs->links() }}
+            {{ $utilisateurs->appends(request()->input())->links() }}
         </div>
     </div>
     @endif

@@ -4,26 +4,25 @@
 
 @section('contenu')
 <div class="container-fluid py-4">
-    {{-- 1. EN-TÊTE ET FILTRES --}}
+    {{-- 1. EN-TÊTE ET ACTIONS --}}
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold text-dark mb-1">🛡️ Journal d'Audit & Sécurité</h2>
             <p class="text-muted small mb-0">Traçabilité complète des actions effectuées sur la plateforme FCPB.</p>
         </div>
         <div class="d-flex gap-2">
-            {{-- Correction du nom de la route pour l'export --}}
-            <a href="{{ route('audit.export', request()->all()) }}" class="btn btn-danger btn-sm rounded-pill px-3 shadow-sm">
+            <a href="{{ route('admin.audit.export', request()->all()) }}" class="btn btn-danger btn-sm rounded-pill px-3 shadow-sm">
                 <i class="bi bi-file-earmark-pdf me-1"></i> Exporter PDF
             </a>
         </div>
     </div>
 
-    {{-- 2. BARRE DE FILTRAGE --}}
+    {{-- 2. BARRE DE FILTRAGE (ALIGNEMENT CORRIGÉ) --}}
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body py-3">
-            <form action="{{ route('audit.index') }}" method="GET" class="row g-3 align-items-center">
+            <form action="{{ route('admin.audit.index') }}" method="GET" class="row g-3 align-items-end">
                 <div class="col-md-4">
-                    <label class="small fw-bold text-dark">Filtrer par Utilisateur</label>
+                    <label class="small fw-bold text-dark mb-1">Filtrer par Utilisateur</label>
                     <select name="user_id" class="form-select form-select-sm rounded-pill bg-light border-0" onchange="this.form.submit()">
                         <option value="">Tous les utilisateurs</option>
                         @foreach($users as $user)
@@ -33,18 +32,19 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <label class="small fw-bold text-dark">Événement</label>
+                <div class="col-md-4">
+                    <label class="small fw-bold text-dark mb-1">Événement</label>
                     <select name="event" class="form-select form-select-sm rounded-pill bg-light border-0" onchange="this.form.submit()">
                         <option value="">Toutes les actions</option>
-                        {{-- Correction des valeurs pour correspondre aux standards (souvent en anglais ou minuscules selon votre package d'audit) --}}
                         <option value="created" {{ request('event') == 'created' ? 'selected' : '' }}>CRÉATION</option>
                         <option value="updated" {{ request('event') == 'updated' ? 'selected' : '' }}>MODIFICATION</option>
                         <option value="deleted" {{ request('event') == 'deleted' ? 'selected' : '' }}>SUPPRESSION</option>
                     </select>
                 </div>
-                <div class="col-md-2 d-flex align-items-end">
-                    <a href="{{ route('audit.index') }}" class="btn btn-light btn-sm rounded-pill w-100">Effacer</a>
+                <div class="col-md-2">
+                    <a href="{{ route('admin.audit.index') }}" class="btn btn-light btn-sm rounded-pill w-100 border">
+                        <i class="bi bi-arrow-counterclockwise"></i> Effacer
+                    </a>
                 </div>
             </form>
         </div>
@@ -56,12 +56,12 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="bg-dark text-white">
                     <tr class="small text-uppercase">
-                        <th class="ps-4 py-3">Date & Heure</th>
-                        <th>Utilisateur</th>
-                        <th>Action</th>
-                        <th>Module / ID</th>
-                        <th>Adresse IP</th>
-                        <th class="text-end pe-4">Détails</th>
+                        <th class="ps-4 py-3 text-white">Date & Heure</th>
+                        <th class="text-white">Utilisateur</th>
+                        <th class="text-white">Action</th>
+                        <th class="text-white">Module / ID</th>
+                        <th class="text-white">Adresse IP</th>
+                        <th class="text-end pe-4 text-white">Détails</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -114,9 +114,11 @@
                 </tbody>
             </table>
         </div>
+        @if($logs->hasPages())
         <div class="card-footer bg-white border-0 py-3">
-            {{ $logs->links() }}
+            {{ $logs->appends(request()->query())->links() }}
         </div>
+        @endif
     </div>
 </div>
 
@@ -144,14 +146,13 @@
                     <table class="table table-bordered align-middle small">
                         <thead class="bg-dark text-white">
                             <tr>
-                                <th>Champ</th>
+                                <th class="text-white">Champ</th>
                                 <th class="bg-danger text-white">Ancienne valeur</th>
                                 <th class="bg-success text-white">Nouvelle valeur</th>
                             </tr>
                         </thead>
                         <tbody>
                             @php
-                                // On s'assure que ce sont des tableaux (cas du format JSON en DB)
                                 $old = is_array($log->old_values) ? $log->old_values : json_decode($log->old_values, true) ?? [];
                                 $new = is_array($log->new_values) ? $log->new_values : json_decode($log->new_values, true) ?? [];
                                 $keys = array_unique(array_merge(array_keys($old), array_keys($new)));
@@ -159,17 +160,17 @@
                             @foreach($keys as $key)
                                 @if(!in_array($key, ['created_at', 'updated_at', 'id', 'password', 'remember_token']))
                                 @php
-                                    $oldVal = $old[$key] ?? 'N/A';
-                                    $newVal = $new[$key] ?? 'N/A';
-                                    $isChanged = $oldVal != $newVal;
+                                    $oldVal = $old[$key] ?? '—';
+                                    $newVal = $new[$key] ?? '—';
+                                    $isChanged = ($oldVal != $newVal);
                                 @endphp
                                 <tr class="{{ $isChanged ? 'table-warning' : '' }}">
                                     <td class="fw-bold text-dark">{{ strtoupper(str_replace('_', ' ', $key)) }}</td>
                                     <td class="text-muted {{ $isChanged ? 'text-decoration-line-through' : '' }}">
-                                        {{ is_array($oldVal) ? json_encode($oldVal) : $oldVal }}
+                                        {{ is_array($oldVal) ? json_encode($oldVal, JSON_PRETTY_PRINT) : $oldVal }}
                                     </td>
                                     <td class="fw-bold text-dark">
-                                        {{ is_array($newVal) ? json_encode($newVal) : $newVal }}
+                                        {{ is_array($newVal) ? json_encode($newVal, JSON_PRETTY_PRINT) : $newVal }}
                                     </td>
                                 </tr>
                                 @endif
@@ -189,7 +190,7 @@
     .bg-warning-subtle { background-color: #fff3cd !important; color: #664d03 !important; }
     .bg-danger-subtle { background-color: #f8d7da !important; color: #842029 !important; }
     .fw-bolder { font-weight: 800 !important; }
-    /* Correction pour éviter que le texte blanc sur fond sombre ne disparaisse */
-    .modal .table thead th { font-weight: 600; }
+    .modal .table thead th { font-weight: 600; vertical-align: middle; }
+    .text-decoration-line-through { color: #dc3545 !important; }
 </style>
 @endsection

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 use App\Models\{RendezVous, Service, Agent};
 
 // Import des Controllers
@@ -25,6 +26,15 @@ use App\Http\Controllers\Administration\{
     ParametreController
 };
 use App\Http\Controllers\Rapports\{RapportVisiteController, RapportRendezVousController};
+
+/*
+|--------------------------------------------------------------------------
+| CONFIGURATION NGROK / HTTPS
+|--------------------------------------------------------------------------
+*/
+if (env('APP_ENV') !== 'local' || str_contains(env('APP_URL'), 'ngrok')) {
+    URL::forceScheme('https');
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -58,15 +68,12 @@ Route::prefix('rendez-vous/decision')->group(function () {
     })->name('action.reussie');
 });
 
-// Authentification (Visiteurs non connectés)
+// Authentification (Guest)
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login']);
-    
-    // --- ROUTES DOUBLE AUTHENTIFICATION (2FA) ---
     Route::get('/login/verify', [LoginController::class, 'showVerifyForm'])->name('login.verify');
     Route::post('/login/verify', [LoginController::class, 'verifyCode'])->name('login.verify.post');
-
     Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
     Route::post('/register', [RegisterController::class, 'register']);
 });
@@ -108,19 +115,21 @@ Route::middleware(['auth'])->group(function () {
 
     Route::prefix('visites')->name('visites.')->group(function () {
         Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode'); 
-        Route::post('/process-scan', [VisiteController::class, 'processScan'])->name('scan.process'); 
+        Route::post('/process-scan', [VisiteController::class, 'processScan'])->name('process-scan');
+        Route::post('/scan-process', [VisiteController::class, 'processScan'])->name('scan.process'); 
         Route::get('/export-pdf', [VisiteController::class, 'export'])->name('export');
         Route::patch('/{visite}/terminer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('terminer');
+        
+        // AJOUT DE LA ROUTE POUR CORRIGER L'ERREUR 500
+        Route::post('/{id}/cloturer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('cloturer.manuelle');
     });
     Route::resource('visites', VisiteController::class);
 
-    /** 4. MODULE ÉVALUATION (Correction de la syntaxe IF) **/
+    /** 4. MODULE ÉVALUATION **/
     Route::prefix('evaluations')->name('evaluations.')->group(function () {
         Route::get('/', [EvaluationController::class, 'index'])->name('index');
         Route::get('/create', [EvaluationController::class, 'create'])->name('create');
         Route::post('/store', [EvaluationController::class, 'store'])->name('store');
-        
-        // Correction de l'erreur ParseError : Syntaxe PHP pure ici
         Route::get('/export-excel', [EvaluationController::class, 'export'])->name('export');
     });
 
@@ -164,17 +173,16 @@ Route::middleware(['auth'])->group(function () {
     /** 8. RAPPORTS **/
     Route::prefix('rapports')->name('rapports.')->group(function () {
         Route::get('/', [RapportVisiteController::class, 'index'])->name('index');
-
-        Route::get('/get-services/{direction_id}', function ($direction_id) {
+        
+        Route::get('/get-services/{direction_id}', function($direction_id) {
             return response()->json(Service::where('direction_id', $direction_id)->orderBy('nom')->get(['id', 'nom']));
         })->name('get-services');
-        
-        Route::get('/get-agents/{service_id}', function ($service_id) {
+
+        Route::get('/get-agents/{service_id}', function($service_id) {
             return response()->json(Agent::where('service_id', $service_id)->orderBy('nom_complet')->get(['id', 'nom_complet']));
         })->name('get-agents');
 
         Route::prefix('visites')->name('visites.')->group(function () {
-            Route::get('/', [RapportVisiteController::class, 'index'])->name('index');
             Route::get('/journalier', [RapportVisiteController::class, 'journalier'])->name('journalier');
             Route::get('/mensuel', [RapportVisiteController::class, 'mensuel'])->name('mensuel');
             Route::get('/periodique', [RapportVisiteController::class, 'periodique'])->name('periodique');
@@ -182,7 +190,6 @@ Route::middleware(['auth'])->group(function () {
         });
 
         Route::prefix('rendez-vous')->name('rendez_vous.')->group(function () {
-            Route::get('/', [RapportRendezVousController::class, 'index_rdv'])->name('index');
             Route::get('/journalier', [RapportRendezVousController::class, 'journalier'])->name('journalier');
             Route::get('/mensuel', [RapportRendezVousController::class, 'mensuel'])->name('mensuel');
             Route::get('/periodique', [RapportRendezVousController::class, 'periodique'])->name('periodique');
@@ -190,18 +197,20 @@ Route::middleware(['auth'])->group(function () {
         });
     });
 
-    /** 9. ADMINISTRATION (RÉSERVÉ ADMIN) **/
-    Route::middleware(['can:admin-only'])->group(function () {
-        Route::post('utilisateurs/{id}/reset-password', [UtilisateurController::class, 'resetPassword'])
-            ->name('utilisateurs.reset-password');
-            
+    /** 9. ADMINISTRATION **/
+    Route::middleware(['can:admin-only'])->prefix('administration')->name('admin.')->group(function () {
+        
+        Route::post('utilisateurs/{id}/reset-password', [UtilisateurController::class, 'resetPassword'])->name('utilisateurs.reset-password');
         Route::resource('utilisateurs', UtilisateurController::class);
 
         Route::prefix('audit')->name('audit.')->group(function () {
             Route::get('/', [AuditController::class, 'index'])->name('index');
             Route::get('/export', [AuditController::class, 'exportPDF'])->name('export');
         });
-        Route::get('/parametres', [ParametreController::class, 'index'])->name('parametres.index');
-        Route::patch('/parametres', [ParametreController::class, 'update'])->name('parametres.update');
+
+        Route::prefix('parametres')->name('parametres.')->group(function () {
+            Route::get('/', [ParametreController::class, 'index'])->name('index');
+            Route::patch('/update', [ParametreController::class, 'update'])->name('update');
+        });
     });
 });
