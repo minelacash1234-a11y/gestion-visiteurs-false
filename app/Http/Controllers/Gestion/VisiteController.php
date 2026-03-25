@@ -9,23 +9,30 @@ use Illuminate\Support\Facades\{DB, Auth, Log, Storage};
 use Carbon\Carbon;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\UploadedFile;
 
 class VisiteController extends Controller
 {
     const STATUT_EN_COURS = 'en_cours';
-    const STATUT_TERMINE  = 'termine'; 
+    const STATUT_TERMINE  = 'termine';
 
     /**
-     * Affiche les détails d'une visite (Correction Erreur 500)
+     * Affiche la page d'évaluation après la sortie
+     */
+    public function showEvaluation($id): View
+    {
+        $visite = Visite::with(['visiteur', 'agent'])->findOrFail($id);
+        return view('evaluations.create', compact('visite'));
+    }
+
+    /**
+     * Affiche les détails d'une visite
      */
     public function show($id): View
     {
         $visite = Visite::with(['visiteur', 'accompagnants', 'agent.service', 'salle', 'badge'])
                         ->findOrFail($id);
 
-        // Préparation du QR Code pour le badge (base64 pour inclusion directe dans le SVG/HTML)
-        $qrCodeBase64 = base64_encode($visite->code_visite); 
+        $qrCodeBase64 = base64_encode($visite->code_visite);
 
         return view('visites.show', compact('visite', 'qrCodeBase64'));
     }
@@ -92,10 +99,10 @@ class VisiteController extends Controller
                 ->with('error', "L'accueil est actuellement fermé (Horaires FCPB).");
         }
 
-        $agents = Agent::with(['salle', 'service'])->orderBy('nom_complet', 'asc')->get(); 
-        $services = Service::with(['agent.salle'])->orderBy('nom', 'asc')->get(); 
+        $agents = Agent::with(['salle', 'service'])->orderBy('nom_complet', 'asc')->get();
+        $services = Service::with(['agent.salle'])->orderBy('nom', 'asc')->get();
         $badgesDisponibles = Badge::where('statut', 'disponible')->orderBy('code_badge', 'asc')->get();
-        $sallesDisponibles = Salle::all(); 
+        $sallesDisponibles = Salle::all();
         
         $rendezVous = RendezVous::where('statut', 'confirme')
                                 ->whereDate('date_rdv', Carbon::today())
@@ -121,12 +128,11 @@ class VisiteController extends Controller
             'rendez_vous_id'   => 'nullable|exists:rendez_vous,id',
             'accompagnants'    => 'nullable|array',
             'accompagnants.*.nom_complet' => 'required_with:accompagnants|string|max:255',
-            'accompagnants.*.photo_cnib'  => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'accompagnants.*.photo_cnib'  => 'nullable|image|max:2048',
         ]);
 
         try {
             return DB::transaction(function () use ($request, $validated) {
-                // 1. Verrouiller le Badge et la Salle
                 $badge = Badge::lockForUpdate()->findOrFail($validated['badge_id']);
                 if ($badge->statut !== 'disponible') {
                     throw new \Exception("Le badge #{$badge->code_badge} vient d'être pris.");
@@ -135,11 +141,11 @@ class VisiteController extends Controller
                 $salle = Salle::lockForUpdate()->findOrFail($validated['salle_id']);
                 $nbPersonnes = 1 + ($request->has('accompagnants') ? count($request->accompagnants) : 0);
 
+                // --- MODIFICATION ICI : On logue mais on ne bloque plus ---
                 if (($salle->places_occupees + $nbPersonnes) > $salle->capacite) {
-                    throw new \Exception("Capacité insuffisante pour la salle {$salle->nom}.");
+                    Log::warning("Capacité dépassée pour la salle {$salle->nom} (Groupe de {$nbPersonnes}).");
                 }
 
-                // 2. Destination
                 if ($request->type_destination === 'agent') {
                     $agent = Agent::findOrFail($validated['agent_id']);
                     $nomAgent = $agent->nom_complet;
@@ -149,15 +155,14 @@ class VisiteController extends Controller
                     $service = Service::with('agent')->findOrFail($validated['service_id']);
                     $nomAgent = $service->agent ? $service->agent->nom_complet : "Responsable " . $service->nom;
                     $nomService = $service->nom;
-                    $finalAgentId = $service->agent_id; 
+                    $finalAgentId = $service->agent_id;
                 }
 
-                // 3. Création Visite
                 $visite = Visite::create([
                     'visiteur_id'    => $validated['visiteur_id'],
                     'agent_id'       => $finalAgentId,
-                    'agent_visite'   => $nomAgent, 
-                    'service_visite' => $nomService, 
+                    'agent_visite'   => $nomAgent,
+                    'service_visite' => $nomService,
                     'salle_id'       => $salle->id,
                     'user_id'        => Auth::id(),
                     'motif'          => $validated['motif'],
@@ -169,25 +174,23 @@ class VisiteController extends Controller
                     'code_visite'    => 'VST-' . strtoupper(substr(md5(uniqid()), 0, 6))
                 ]);
 
-                // 4. Accompagnants avec upload réel
                 if ($request->has('accompagnants')) {
-                    foreach ($request->file('accompagnants', []) as $key => $fileData) {
+                    foreach ($request->accompagnants as $key => $accData) {
                         $path = null;
-                        if (isset($fileData['photo_cnib']) && $fileData['photo_cnib'] instanceof UploadedFile) {
-                            $path = $fileData['photo_cnib']->store('delegations', 'public');
+                        if ($request->hasFile("accompagnants.$key.photo_cnib")) {
+                            $path = $request->file("accompagnants.$key.photo_cnib")->store('delegations', 'public');
                         }
 
                         Accompagnant::create([
                             'visite_id'    => $visite->id,
-                            'nom_complet'  => $request->accompagnants[$key]['nom_complet'],
-                            'type_piece'   => $request->accompagnants[$key]['type_piece'] ?? 'CNIB',
-                            'numero_piece' => $request->accompagnants[$key]['numero_piece'] ?? 'N/A',
+                            'nom_complet'  => $accData['nom_complet'],
+                            'type_piece'   => $accData['type_piece'] ?? 'CNIB',
+                            'numero_piece' => $accData['numero_piece'] ?? 'N/A',
                             'photo_cnib'   => $path
                         ]);
                     }
                 }
 
-                // 5. Maj Statuts
                 $badge->update(['statut' => 'occupe']);
                 $salle->increment('places_occupees', $nbPersonnes);
 
@@ -246,13 +249,15 @@ class VisiteController extends Controller
                 if ($visite->salle_id) {
                     $salle = Salle::lockForUpdate()->find($visite->salle_id);
                     if ($salle) {
-                        $salle->decrement('places_occupees', min($salle->places_occupees, $nbPersonnes));
+                        // Empêche les places_occupees de devenir négatives
+                        $decrement = min($salle->places_occupees, $nbPersonnes);
+                        $salle->decrement('places_occupees', $decrement);
                     }
                 }
             });
 
-            return redirect()->route('visites.show', $visite->id)
-                ->with('success', "Sortie enregistrée avec succès.");
+            return redirect()->route('visites.evaluation', $visite->id)
+                ->with('success', "Sortie enregistrée. Merci de laisser votre avis.");
 
         } catch (\Exception $e) {
             Log::error("Erreur Clôture: " . $e->getMessage());
@@ -271,7 +276,10 @@ class VisiteController extends Controller
                     Badge::where('id', $visite->badge_id)->update(['statut' => 'disponible']);
                     if ($visite->salle_id) {
                         $salle = Salle::find($visite->salle_id);
-                        if($salle) $salle->decrement('places_occupees', min($salle->places_occupees, $nbPersonnes));
+                        if($salle) {
+                            $decrement = min($salle->places_occupees, $nbPersonnes);
+                            $salle->decrement('places_occupees', $decrement);
+                        }
                     }
                 }
 

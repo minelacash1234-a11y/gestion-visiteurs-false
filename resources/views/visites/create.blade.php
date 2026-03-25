@@ -3,7 +3,6 @@
 @section('title', 'Enregistrer une Visite')
 
 @push('styles')
-{{-- Assets Select2 Locaux --}}
 <link rel="stylesheet" href="{{ asset('css/select2.min.css') }}" />
 <link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}" />
 <style>
@@ -64,6 +63,15 @@
         background-color: #f8f9fa !important;
         padding: 12px !important;
     }
+
+    /* Animation pour l'ajout des membres */
+    .animated.fadeIn {
+        animation: fadeIn 0.3s ease-in-out;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
 </style>
 @endpush
 
@@ -82,27 +90,18 @@
         </a>
     </div>
 
-    {{-- GESTION DES HORAIRES [2026-02-09] --}}
+    {{-- GESTION DES HORAIRES --}}
     @php
-        $heureActuelle = now()->format('H:i');
-        $estPause = ($heureActuelle >= '12:30' && $heureActuelle <= '13:30');
-        $estFerme = ($heureActuelle >= '16:00' || $heureActuelle < '08:00' || now()->isWeekend());
+        $maintenant = now();
+        $heureActuelle = $maintenant->format('H:i');
+        $estPause = ($heureActuelle >= '12:30' && $heureActuelle < '13:30');
+        $estFerme = ($heureActuelle >= '16:00' || $heureActuelle < '08:00' || $maintenant->isWeekend());
     @endphp
 
-    @if ($errors->any())
-        <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-3">
-            <ul class="mb-0">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
     @if($estPause || $estFerme)
-        <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4">
+        <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4 text-center">
             <i class="bi bi-clock-fill me-2"></i>
-            <strong>Accès restreint :</strong> Pas d'enregistrement possible (Pause: 12h30-13h30, Fermeture: 16h00 ou Weekend).
+            <strong>Accès restreint :</strong> Les enregistrements sont suspendus (Pause: 12h30-13h30, Fermeture: 16h00 ou Weekend).
         </div>
     @endif
 
@@ -123,21 +122,35 @@
                 <select name="visiteur_id" id="visiteur_select" class="form-select" required>
                     <option value=""></option>
                 </select>
+                @error('visiteur_id') <span class="text-danger small">{{ $message }}</span> @enderror
             </div>
         </div>
 
-        {{-- 2. DÉLÉGATION --}}
+        {{-- 2. DÉLÉGATION (OPTIMISÉE) --}}
         <div class="card border-0 shadow-sm rounded-4 mb-4 card-step" style="border-left-color: var(--fcpb-purple);">
             <div class="card-body p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                     <h6 class="fw-bold m-0 text-dark text-uppercase small">
                         <span class="badge rounded-circle me-2" style="background-color: var(--fcpb-purple);">2</span> Accompagnants / Délégation
                     </h6>
-                    <button type="button" id="add-accompagnant" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                        <i class="bi bi-person-plus me-1"></i> Ajouter un membre
-                    </button>
+                    <div class="d-flex align-items-center gap-2">
+                        {{-- Bouton Nettoyer --}}
+                        <button type="button" id="btn-cleanup" class="btn btn-sm btn-outline-warning rounded-pill px-3 d-none">
+                            <i class="bi bi-eraser-fill me-1"></i> Nettoyer vides
+                        </button>
+                        {{-- Générateur --}}
+                        <div class="d-flex align-items-center bg-light p-1 rounded-pill border">
+                            <input type="number" id="nb_multi" class="form-control form-control-sm border-0 bg-transparent text-center" value="1" min="1" max="100" style="width: 50px; font-weight: bold;">
+                            <button type="button" id="btn-generate-multi" class="btn btn-sm btn-primary rounded-pill px-3">
+                                <i class="bi bi-plus-circle-fill me-1"></i> Ajouter
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div id="accompagnants-container"></div>
+                <div id="empty-msg" class="text-center py-3 text-muted small border border-dashed rounded-3">
+                    <i class="bi bi-people me-1"></i> Aucun accompagnant pour cette visite.
+                </div>
             </div>
         </div>
 
@@ -148,7 +161,7 @@
                     <h6 class="fw-bold m-0 text-primary text-uppercase small">
                         <span class="badge bg-primary rounded-circle me-2">3</span> Destination & Attribution
                     </h6>
-                    <div class="dest-toggle shadow-sm">
+                    <div class="dest-toggle shadow-sm border">
                         <input type="radio" class="btn-check" name="type_destination" id="type_agent" value="agent" checked autocomplete="off">
                         <label class="btn btn-sm btn-rounded rounded-pill px-3" for="type_agent">👤 Agent</label>
 
@@ -164,7 +177,7 @@
                             <option value="">-- Rechercher un collaborateur --</option>
                             @foreach($agents as $agent)
                                 <option value="{{ $agent->id }}" data-salle="{{ $agent->salle_id }}">
-                                    {{ $agent->nom_complet }} ({{ $agent->service->nom ?? 'Direction' }})
+                                    {{ $agent->nom_complet }} ({{ $agent->service->nom ?? 'Standard' }})
                                 </option>
                             @endforeach
                         </select>
@@ -224,7 +237,6 @@
                         </div>
                     </div>
 
-                    {{-- BLOC BOUTONS CORRIGÉ : AJOUT DU BOUTON ANNULER --}}
                     <div class="col-md-6">
                         <div class="d-flex gap-2 h-100 align-items-end">
                             <a href="{{ route('visites.index') }}" class="btn btn-light border btn-lg flex-grow-1 rounded-pill py-3 fw-bold shadow-sm">
@@ -242,7 +254,7 @@
     </form>
 </div>
 
-{{-- TEMPLATE CORRIGÉ --}}
+{{-- TEMPLATE RÉPARÉ --}}
 <template id="template-accompagnant">
     <div class="accompagnant-item animated fadeIn">
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -256,23 +268,23 @@
         <div class="row g-3">
             <div class="col-md-3">
                 <label class="small fw-bold text-muted">Nom Complet *</label>
-                <input type="text" name="accompagnants[{idx}][nom_complet]" class="form-control form-control-sm" placeholder="Nom et Prénom" required>
+                <input type="text" name="accompagnants[{idx}][nom_complet]" class="form-control form-control-sm acc-name" placeholder="Nom et Prénom" required>
             </div>
             <div class="col-md-2">
                 <label class="small fw-bold text-muted">Type Pièce</label>
                 <select name="accompagnants[{idx}][type_piece]" class="form-select form-select-sm">
                     <option value="CNIB">CNIB</option>
                     <option value="PASSEPORT">PASSEPORT</option>
-                    <option value="CARTE_PRO">CARTE PROFESSIONNELLE</option>
+                    <option value="CARTE_PRO">CARTE PRO</option>
                     <option value="AUTRES">AUTRES</option>
                 </select>
             </div>
             <div class="col-md-3">
                 <label class="small fw-bold text-muted">N° Pièce</label>
-                <input type="text" name="accompagnants[{idx}][numero_piece]" class="form-control form-control-sm" placeholder="Numéro de pièce">
+                <input type="text" name="accompagnants[{idx}][numero_piece]" class="form-control form-control-sm" placeholder="Numéro">
             </div>
             <div class="col-md-4">
-                <label class="small fw-bold text-muted">Scan/Photo Pièce *</label>
+                <label class="small fw-bold text-muted">Photo Pièce *</label>
                 <input type="file" name="accompagnants[{idx}][photo_cnib]" class="form-control form-control-sm" accept="image/*" required>
             </div>
         </div>
@@ -281,15 +293,13 @@
 @endsection
 
 @push('scripts')
-{{-- Scripts Locaux --}}
 <script src="{{ asset('js/jquery.min.js') }}"></script>
 <script src="{{ asset('js/select2.min.js') }}"></script>
 <script>
     $(document).ready(function() {
-        let accCount = 0;
-
         $('.select2-search').select2({ theme: 'bootstrap-5', width: '100%' });
 
+        // AJAX RECHERCHE VISITEUR
         $('#visiteur_select').select2({
             theme: 'bootstrap-5',
             placeholder: '🔍 Rechercher un visiteur...',
@@ -299,32 +309,67 @@
                 dataType: 'json',
                 delay: 250,
                 processResults: function (data) {
-                    return {
-                        results: $.map(data, function (item) {
-                            return {
-                                id: item.id,
-                                text: `${item.nom.toUpperCase()} ${item.prenom} | 📱 ${item.telephone}`
-                            }
-                        })
-                    };
+                    return { results: $.map(data, function (item) {
+                        return { id: item.id, text: `${item.nom.toUpperCase()} ${item.prenom} | 📱 ${item.telephone}` }
+                    })};
                 }
             },
             minimumInputLength: 2
         });
 
-        $('#add-accompagnant').click(function() {
+        // GÉNÉRATION MASSIF
+        $('#btn-generate-multi').click(function() {
+            let nb = parseInt($('#nb_multi').val());
+            if(nb < 1 || nb > 100) return alert("Veuillez choisir entre 1 et 100");
+
+            $('#empty-msg').addClass('d-none');
+            $('#btn-cleanup').removeClass('d-none'); // Affiche le bouton de nettoyage
             let template = $('#template-accompagnant').html();
-            let technicalIndex = $('.accompagnant-item').length; 
-            let html = template.replace(/{idx}/g, technicalIndex);
-            let $node = $(html);
-            $node.find('.member-index').text(technicalIndex + 1);
-            $('#accompagnants-container').append($node);
+            
+            for(let i = 0; i < nb; i++) {
+                let currentIndex = $('.accompagnant-item').length;
+                let html = template.replace(/{idx}/g, currentIndex);
+                let $node = $(html);
+                $node.find('.member-index').text(currentIndex + 1);
+                $('#accompagnants-container').append($node);
+            }
+            $('#nb_multi').val(1); 
         });
 
+        // NETTOYAGE DES CHAMPS VIDES
+        $('#btn-cleanup').click(function() {
+            let count = 0;
+            $('.accompagnant-item').each(function() {
+                let nameVal = $(this).find('.acc-name').val().trim();
+                // Si le nom est vide, on supprime la ligne
+                if (nameVal === "") {
+                    $(this).remove();
+                    count++;
+                }
+            });
+
+            if (count > 0) {
+                renumberMembers();
+                checkEmptyState();
+                alert(count + " champs vides ont été retirés.");
+            } else {
+                alert("Tous les champs sont remplis.");
+            }
+        });
+
+        // SUPPRESSION INDIVIDUELLE
         $(document).on('click', '.remove-acc', function() {
             $(this).closest('.accompagnant-item').remove();
             renumberMembers();
+            checkEmptyState();
         });
+
+        function checkEmptyState() {
+            if($('.accompagnant-item').length === 0) {
+                $('#empty-msg').removeClass('d-none');
+                $('#btn-cleanup').addClass('d-none');
+            }
+        }
 
         function renumberMembers() {
             $('.accompagnant-item').each(function(index) {
@@ -339,12 +384,10 @@
             });
         }
 
+        // TOGGLE DESTINATION
         $('input[name="type_destination"]').change(function() {
-            const type = this.value;
             $('#bloc_agent, #bloc_service').addClass('d-none');
-            $('#salle_select').val('').trigger('change');
-
-            if (type === 'agent') {
+            if (this.value === 'agent') {
                 $('#bloc_agent').removeClass('d-none');
                 $('#service_select').val(null).trigger('change');
             } else {
@@ -353,11 +396,10 @@
             }
         });
 
+        // LIAISON AUTO SALLE
         $('#agent_select, #service_select').on('change', function() {
             let selected = $(this).find(':selected');
-            if(this.id === 'service_select') {
-                $('#chef_service_display').val(selected.data('chef') || 'Non défini');
-            }
+            if(this.id === 'service_select') $('#chef_service_display').val(selected.data('chef') || 'Non défini');
             let salleId = selected.data('salle');
             if (salleId) {
                 $('#salle_select').val(salleId).trigger('change').addClass('highlight-input');
@@ -365,10 +407,13 @@
             }
         });
 
+        // VERIFICATION DISPO SALLE
         $('#salle_select').on('change', function() {
             let selected = $(this).find(':selected');
-            if (!selected.val()) return;
-
+            if (!selected.val()) {
+                $('#salle_status_msg').html('');
+                return;
+            }
             let dispo = parseInt(selected.data('dispo'));
             let etage = selected.data('etage');
 
@@ -376,10 +421,8 @@
                 $('#salle_status_msg').html(`<span class="text-danger">⚠️ Salle complète (${etage})</span>`);
                 $('#btnSubmit').prop('disabled', true);
             } else {
-                $('#salle_status_msg').html(`<span class="text-success">✅ Localisation : ${etage} (${dispo} places libres)</span>`);
-                @if(!$estPause && !$estFerme) 
-                    $('#btnSubmit').prop('disabled', false);
-                @endif
+                $('#salle_status_msg').html(`<span class="text-success">✅ ${etage} (${dispo} places libres)</span>`);
+                @if(!$estPause && !$estFerme) $('#btnSubmit').prop('disabled', false); @endif
             }
         });
     });

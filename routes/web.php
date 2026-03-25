@@ -115,13 +115,14 @@ Route::middleware(['auth'])->group(function () {
 
     Route::prefix('visites')->name('visites.')->group(function () {
         Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode'); 
-        Route::post('/process-scan', [VisiteController::class, 'processScan'])->name('process-scan');
         Route::post('/scan-process', [VisiteController::class, 'processScan'])->name('scan.process'); 
         Route::get('/export-pdf', [VisiteController::class, 'export'])->name('export');
-        Route::patch('/{visite}/terminer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('terminer');
         
-        // AJOUT DE LA ROUTE POUR CORRIGER L'ERREUR 500
-        Route::post('/{id}/cloturer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('cloturer.manuelle');
+        // ROUTE POUR L'ÉVALUATION APRÈS SORTIE
+        Route::get('/{id}/evaluation', [VisiteController::class, 'showEvaluation'])->name('evaluation');
+        
+        // ROUTE CLÔTURE MANUELLE (UNIFIÉE)
+        Route::match(['POST', 'PATCH'], '/{id}/cloturer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('cloturer.manuelle');
     });
     Route::resource('visites', VisiteController::class);
 
@@ -131,6 +132,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/create', [EvaluationController::class, 'create'])->name('create');
         Route::post('/store', [EvaluationController::class, 'store'])->name('store');
         Route::get('/export-excel', [EvaluationController::class, 'export'])->name('export');
+        
+        // CORRECTION : Ajout de la route destroy pour corriger l'erreur 500
+        Route::delete('/{id}', [EvaluationController::class, 'destroy'])->name('destroy');
     });
 
     /** 5. RENDEZ-VOUS **/
@@ -199,8 +203,8 @@ Route::middleware(['auth'])->group(function () {
 
     /** 9. ADMINISTRATION **/
     Route::middleware(['can:admin-only'])->prefix('administration')->name('admin.')->group(function () {
-        
         Route::post('utilisateurs/{id}/reset-password', [UtilisateurController::class, 'resetPassword'])->name('utilisateurs.reset-password');
+        Route::patch('utilisateurs/{utilisateur}/toggle', [UtilisateurController::class, 'toggle'])->name('utilisateurs.toggle');
         Route::resource('utilisateurs', UtilisateurController::class);
 
         Route::prefix('audit')->name('audit.')->group(function () {

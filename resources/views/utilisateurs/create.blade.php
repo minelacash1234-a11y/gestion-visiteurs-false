@@ -6,7 +6,8 @@
         <div class="col-md-8">
             <div class="card shadow-sm border-0">
                 <div class="card-header bg-white py-3 d-flex align-items-center">
-                    <a href="{{ route('utilisateurs.index') }}" class="btn btn-sm btn-light me-3 border rounded-circle">
+                    {{-- Correction 1 : Ajout du préfixe admin. --}}
+                    <a href="{{ route('admin.utilisateurs.index') }}" class="btn btn-sm btn-light me-3 border rounded-circle">
                         <i class="fas fa-arrow-left text-muted"></i>
                     </a>
                     <h5 class="mb-0 text-success fw-bold">
@@ -15,22 +16,21 @@
                 </div>
 
                 <div class="card-body p-4">
-                    {{-- Le bloc d'erreurs général est conservé pour les erreurs globales --}}
                     @if ($errors->any())
                         <div class="alert alert-danger shadow-sm border-0 mb-4">
                             <div class="d-flex">
                                 <i class="fas fa-exclamation-circle me-2 mt-1"></i>
                                 <ul class="mb-0">
                                     @foreach ($errors->all() as $error)
-                                        {{-- On traduit les codes d'erreurs techniques --}}
-                                        <li>{{ $error == 'validation.confirmed' ? 'La confirmation du mot de passe ne correspond pas.' : $error }}</li>
+                                        <li>{{ $error }}</li>
                                     @endforeach
                                 </ul>
                             </div>
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('utilisateurs.store') }}">
+                    {{-- Correction 2 : Ajout du préfixe admin. --}}
+                    <form method="POST" action="{{ route('admin.utilisateurs.store') }}">
                         @csrf
 
                         <div class="row">
@@ -91,7 +91,7 @@
                                            required autocomplete="new-password">
                                     @error('password')
                                         <div class="invalid-feedback">
-                                            {{ $message == 'validation.confirmed' ? 'Les deux mots de passe ne sont pas identiques.' : $message }}
+                                            {{ $message }}
                                         </div>
                                     @enderror
                                 </div>
@@ -109,7 +109,8 @@
                         </div>
 
                         <div class="d-flex justify-content-end mt-4">
-                            <a href="{{ route('utilisateurs.index') }}" class="btn btn-light border me-2 rounded-pill px-4">Annuler</a>
+                            {{-- Correction 3 : Ajout du préfixe admin. --}}
+                            <a href="{{ route('admin.utilisateurs.index') }}" class="btn btn-light border me-2 rounded-pill px-4">Annuler</a>
                             <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm">
                                 <i class="fas fa-save me-1"></i> Enregistrer l'utilisateur
                             </button>

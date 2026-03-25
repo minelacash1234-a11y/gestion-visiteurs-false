@@ -187,7 +187,10 @@
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="badge bg-light text-dark border fw-medium"><i class="bi bi-credit-card-2-front me-1 text-success"></i>{{ $visite->badge->code ?? 'N/A' }}</span>
+                                    {{-- MODIFICATION ICI : numero_badge au lieu de badge->code --}}
+                                    <span class="badge bg-light text-dark border fw-medium">
+                                        <i class="bi bi-credit-card-2-front me-1 text-success"></i># {{ $visite->numero_badge ?? 'N/A' }}
+                                    </span>
                                 </td>
                                 <td>
                                     <div class="d-flex flex-column">
