@@ -58,7 +58,13 @@
                         </div>
                         
                         <h4 class="fw-black mb-1 text-black text-uppercase" style="font-weight: 900;">{{ $visite->visiteur->nom ?? 'NOM INCONNU' }}</h4>
-                        <p class="text-dark fw-bold mb-4 fs-5">{{ $visite->visiteur->prenom ?? '' }}</p>
+                        <p class="text-dark fw-bold mb-3 fs-5">{{ $visite->visiteur->prenom ?? '' }}</p>
+
+                        {{-- AJOUT DU QR CODE DANS L'APERÇU ECRAN --}}
+                        <div class="mb-4">
+                            {!! QrCode::size(100)->margin(1)->generate($visite->code_visite) !!}
+                            <div class="small fw-bold text-muted mt-1">{{ $visite->code_visite }}</div>
+                        </div>
 
                         <div class="text-start p-3 rounded-4 border-2" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
                             <h6 class="small mb-3 text-black fw-black text-uppercase border-bottom border-2 pb-2">Coordonnées & ID</h6>
@@ -145,7 +151,7 @@
 
                                 <div class="col-12"><hr class="border-dark opacity-25 my-2 border-2"></div>
                                 
-                                {{-- Motif (MODIFIÉ : Retrait des guillemets) --}}
+                                {{-- Motif --}}
                                 <div class="col-md-12">
                                     <label class="small text-black fw-black text-uppercase d-block mb-2">Motif de la visite</label>
                                     <div class="p-3 bg-light border-start border-5 rounded shadow-sm" style="border-color: #248a3d !important;">
@@ -243,6 +249,12 @@
                 <div class="v-lastname">{{ strtoupper($visite->visiteur->nom ?? 'N/A') }}</div>
                 <div class="v-firstname">{{ $visite->visiteur->prenom ?? '' }}</div>
             </div>
+            
+            {{-- QR CODE INTÉGRÉ SUR LE BADGE IMPRIMABLE --}}
+            <div class="v-qrcode-badge" style="margin: 5px 0;">
+                {!! QrCode::size(45)->margin(0)->generate($visite->code_visite) !!}
+            </div>
+
             <div class="v-info-box">
                 <div class="v-info-row"><span>HÔTE:</span> <strong style="color: #000;">{{ Str::limit($visite->agent_visite ?? ($visite->agent->nom_complet ?? 'N/A'), 18) }}</strong></div>
                 <div class="v-info-row"><span>SALLE:</span> <strong style="color: #000;">{{ $visite->salle->nom ?? 'ACCUEIL' }}</strong></div>
@@ -251,8 +263,8 @@
         <div class="badge-v-footer">
             <div class="v-footer-content">
                 <div class="v-footer-text text-start">
-                    <span class="v-badge-num">BADGE N° {{ $visite->numero_badge ?? '---' }}</span>
-                    <span class="v-date">{{ now()->format('d/m/Y H:i') }}</span>
+                    <div class="v-badge-num">BADGE N° {{ $visite->numero_badge ?? '---' }}</div>
+                    <div class="v-date">{{ now()->format('d/m/Y H:i') }}</div>
                 </div>
             </div>
         </div>
@@ -300,20 +312,20 @@
     }
 
     /* BADGE PHYSIQUE */
-    .badge-v-container { display: flex; flex-direction: column; height: 100%; border: 0.2px solid #000; overflow: hidden; font-family: 'Arial Black', sans-serif; }
-    .badge-v-header { background-color: #248a3d !important; height: 18%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; padding: 5px; }
-    .v-logo { width: 32px; height: auto; }
-    .v-brand { font-size: 8px; font-weight: 900; margin-top: 2px; }
-    .badge-v-body { flex: 1; padding: 8px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
-    .v-pass-title { color: #248a3d; font-weight: 900; font-size: 11px; margin-bottom: 6px; border-bottom: 2px solid #248a3d; display: inline-block; padding-bottom: 2px; }
-    .v-photo-img { width: 70px; height: 70px; border-radius: 8px; border: 2.5px solid #248a3d; object-fit: cover; margin: 0 auto; }
-    .v-photo-placeholder { width: 70px; height: 70px; border: 2px dashed #000; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
-    .v-lastname { font-size: 12px; font-weight: 900; color: #000; margin-top: 5px; }
-    .v-firstname { font-size: 10px; color: #000; font-weight: 700; }
-    .v-info-box { text-align: left; background: #ecfdf5; padding: 6px; border-radius: 4px; font-size: 8px; border: 1px solid #248a3d; margin-top: 6px; }
-    .v-info-row { display: flex; justify-content: space-between; border-bottom: 0.5px solid #248a3d; padding: 2px 0; color: #000; }
-    .badge-v-footer { height: 14%; background: #000 !important; color: white !important; padding: 4px 8px; }
-    .v-badge-num { font-size: 9px; font-weight: 900; color: #4ade80; }
-    .v-date { font-size: 7px; font-weight: bold; }
+    .badge-v-container { display: flex; flex-direction: column; height: 100%; border: 0.1px solid #000; overflow: hidden; font-family: 'Arial Black', sans-serif; }
+    .badge-v-header { background-color: #248a3d !important; height: 16%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; padding: 3px; }
+    .v-logo { width: 28px; height: auto; }
+    .v-brand { font-size: 7px; font-weight: 900; margin-top: 2px; }
+    .badge-v-body { flex: 1; padding: 5px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+    .v-pass-title { color: #248a3d; font-weight: 900; font-size: 10px; margin-bottom: 4px; border-bottom: 1.5px solid #248a3d; display: inline-block; padding-bottom: 1px; }
+    .v-photo-img { width: 65px; height: 65px; border-radius: 6px; border: 2px solid #248a3d; object-fit: cover; }
+    .v-photo-placeholder { width: 65px; height: 65px; border: 1.5px dashed #000; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+    .v-lastname { font-size: 11px; font-weight: 900; color: #000; margin-top: 3px; }
+    .v-firstname { font-size: 9px; color: #000; font-weight: 700; }
+    .v-info-box { text-align: left; background: #ecfdf5; padding: 4px; border-radius: 3px; font-size: 7.5px; border: 0.5px solid #248a3d; width: 100%; }
+    .v-info-row { display: flex; justify-content: space-between; border-bottom: 0.3px solid #248a3d; padding: 1px 0; color: #000; }
+    .badge-v-footer { height: 12%; background: #000 !important; color: white !important; padding: 3px 6px; display: flex; align-items: center; }
+    .v-badge-num { font-size: 8.5px; font-weight: 900; color: #4ade80; }
+    .v-date { font-size: 6.5px; font-weight: bold; }
 </style>
 @endsection

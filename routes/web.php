@@ -115,13 +115,16 @@ Route::middleware(['auth'])->group(function () {
 
     Route::prefix('visites')->name('visites.')->group(function () {
         Route::get('/scan-mode', [VisiteController::class, 'scanMode'])->name('scan-mode'); 
-        Route::post('/scan-process', [VisiteController::class, 'processScan'])->name('scan.process'); 
+        
+        // --- AJOUT CRITIQUE POUR LE SCAN ET L'ÉVALUATION ---
+        Route::post('/scan-cloture', [VisiteController::class, 'cloturerParScan'])->name('scan.cloture');
+        
+        // Routes de secours (legacy)
+        Route::post('/scan-process', [VisiteController::class, 'processScan'])->name('process-scan'); 
+        Route::post('/scan-process-legacy', [VisiteController::class, 'processScan'])->name('scan.process'); 
+        
         Route::get('/export-pdf', [VisiteController::class, 'export'])->name('export');
-        
-        // ROUTE POUR L'ÉVALUATION APRÈS SORTIE
         Route::get('/{id}/evaluation', [VisiteController::class, 'showEvaluation'])->name('evaluation');
-        
-        // ROUTE CLÔTURE MANUELLE (UNIFIÉE)
         Route::match(['POST', 'PATCH'], '/{id}/cloturer', [VisiteController::class, 'cloturerVisiteManuelle'])->name('cloturer.manuelle');
     });
     Route::resource('visites', VisiteController::class);
@@ -132,8 +135,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/create', [EvaluationController::class, 'create'])->name('create');
         Route::post('/store', [EvaluationController::class, 'store'])->name('store');
         Route::get('/export-excel', [EvaluationController::class, 'export'])->name('export');
-        
-        // CORRECTION : Ajout de la route destroy pour corriger l'erreur 500
         Route::delete('/{id}', [EvaluationController::class, 'destroy'])->name('destroy');
     });
 

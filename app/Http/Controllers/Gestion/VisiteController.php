@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\{DB, Auth, Log, Storage};
 use Carbon\Carbon;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 
 class VisiteController extends Controller
 {
@@ -141,7 +142,6 @@ class VisiteController extends Controller
                 $salle = Salle::lockForUpdate()->findOrFail($validated['salle_id']);
                 $nbPersonnes = 1 + ($request->has('accompagnants') ? count($request->accompagnants) : 0);
 
-                // --- MODIFICATION ICI : On logue mais on ne bloque plus ---
                 if (($salle->places_occupees + $nbPersonnes) > $salle->capacite) {
                     Log::warning("Capacité dépassée pour la salle {$salle->nom} (Groupe de {$nbPersonnes}).");
                 }
@@ -207,6 +207,64 @@ class VisiteController extends Controller
         }
     }
 
+    /**
+     * NOUVELLE MÉTHODE : Gestion du scan via AJAX (Fetch)
+     */
+    public function cloturerParScan(Request $request): JsonResponse
+    {
+        $request->validate(['code_visite' => 'required|string']);
+        $code = trim($request->code_visite);
+
+        $visite = Visite::where('statut', self::STATUT_EN_COURS)
+                        ->where(function($q) use ($code) {
+                            $q->where('code_visite', $code)
+                              ->orWhere('numero_badge', $code);
+                        })->first();
+
+        if (!$visite) {
+            return response()->json([
+                'success' => false,
+                'message' => "Aucune visite active trouvée pour ce code."
+            ], 404);
+        }
+
+        try {
+            DB::transaction(function () use ($visite) {
+                $nbPersonnes = 1 + $visite->accompagnants()->count();
+
+                $visite->update([
+                    'heure_sortie' => now(), 
+                    'statut' => self::STATUT_TERMINE
+                ]);
+
+                Badge::where('id', $visite->badge_id)->update(['statut' => 'disponible']);
+
+                if ($visite->salle_id) {
+                    $salle = Salle::lockForUpdate()->find($visite->salle_id);
+                    if ($salle) {
+                        $decrement = min($salle->places_occupees, $nbPersonnes);
+                        $salle->decrement('places_occupees', $decrement);
+                    }
+                }
+            });
+
+            return response()->json([
+                'success' => true,
+                'redirect_url' => route('visites.evaluation', $visite->id)
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error("Erreur AJAX Clôture: " . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => "Erreur technique lors du traitement."
+            ], 500);
+        }
+    }
+
+    /**
+     * Méthode héritée pour le mode scan classique (non-AJAX)
+     */
     public function processScan(Request $request): RedirectResponse
     {
         $request->validate(['code_visite' => 'required|string']);
@@ -249,7 +307,6 @@ class VisiteController extends Controller
                 if ($visite->salle_id) {
                     $salle = Salle::lockForUpdate()->find($visite->salle_id);
                     if ($salle) {
-                        // Empêche les places_occupees de devenir négatives
                         $decrement = min($salle->places_occupees, $nbPersonnes);
                         $salle->decrement('places_occupees', $decrement);
                     }
