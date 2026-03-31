@@ -4,6 +4,16 @@
 
 @section('contenu')
 <div class="container-fluid py-4">
+    @if($errors->any())
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            @foreach($errors->all() as $error)
+                <span>{{ $error }}</span>
+            @endforeach
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
     {{-- 1️⃣ En-tête & Barre de Recherche --}}
     <div class="row align-items-center mb-4 g-3">
         <div class="col-md-4">
@@ -49,7 +59,7 @@
     </div>
 
     {{-- 3️⃣ Table des badges --}}
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card border-0 shadow-sm rounded-4" style="overflow: visible !important;">
         <div class="table-responsive" style="overflow: visible !important;">
             <table class="table table-hover align-middle mb-0" id="badgeTable">
                 <thead class="bg-light">
@@ -89,14 +99,14 @@
                         </td>
                         <td class="text-end pe-4">
                             <div class="dropdown">
-                                <button class="btn btn-link text-muted p-0 shadow-none" type="button" data-bs-toggle="dropdown">
+                                {{-- Ajout de data-bs-boundary="viewport" pour éviter que le menu soit coupé --}}
+                                <button class="btn btn-link text-muted p-0 shadow-none" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
                                     <i class="bi bi-three-dots-vertical fs-5"></i>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 animate-slide-in">
-                                    <li><h6 class="dropdown-header small fw-bold text-uppercase">Changer le statut</h6></li>
+                                    <li><h6 class="dropdown-header small fw-bold text-uppercase">Options du badge</h6></li>
                                     
-                                    {{-- OPTION 1 : Remettre en service (Si pas déjà disponible) --}}
-                                    @if($badge->statut !== 'disponible')
+                                    @if($badge->statut !== 'disponible' && $badge->statut !== 'occupe')
                                     <li>
                                         <form action="{{ route('badges.updateStatut', $badge->id) }}" method="POST">
                                             @csrf @method('PATCH')
@@ -108,7 +118,6 @@
                                     </li>
                                     @endif
 
-                                    {{-- OPTION 2 : Marquer Défectueux (Si disponible) --}}
                                     @if($badge->statut === 'disponible')
                                     <li>
                                         <form action="{{ route('badges.updateStatut', $badge->id) }}" method="POST">
@@ -119,7 +128,6 @@
                                             </button>
                                         </form>
                                     </li>
-                                    {{-- OPTION 3 : Déclarer Perdu (Via Modale) --}}
                                     <li>
                                         <button type="button" class="dropdown-item d-flex align-items-center text-danger" 
                                                 data-bs-toggle="modal" data-bs-target="#modalPerteBadge"
@@ -131,7 +139,6 @@
 
                                     <li><hr class="dropdown-divider opacity-50"></li>
                                     
-                                    {{-- OPTION 4 : Supprimer --}}
                                     <li>
                                         <form action="{{ route('badges.destroy', $badge->id) }}" method="POST" onsubmit="return confirm('Retirer ce badge du stock définitivement ?')">
                                             @csrf @method('DELETE')
@@ -157,9 +164,7 @@
     </div>
 </div>
 
-{{-- Inclusion des Modales --}}
-@include('badges.partials.modal_perte')
-
+{{-- Modal Nouveau Badge --}}
 <div class="modal fade" id="modalAddBadge" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <form action="{{ route('badges.store') }}" method="POST" class="modal-content border-0 shadow-lg rounded-4">
@@ -171,19 +176,20 @@
             <div class="modal-body p-4">
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-uppercase">Code du Badge *</label>
-                    <input type="text" name="code_badge" class="form-control rounded-3 border-secondary-subtle py-2" placeholder="Ex: B-101" required>
+                    <input type="text" name="code_badge" class="form-control rounded-3 border-secondary-subtle py-2 @error('code_badge') is-invalid @enderror" 
+                           placeholder="Ex: B-101" value="{{ old('code_badge') }}" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-uppercase">Catégorie</label>
                     <select name="type" class="form-select rounded-3 border-secondary-subtle py-2">
                         <option value="visiteur">Visiteur Standard</option>
                         <option value="prestataire">Prestataire</option>
-                        <option value="vip">VIP / Direction</option>
+                        <option value="personnel">Personnel</option>
                     </select>
                 </div>
                 <div class="mb-1">
                     <label class="form-label small fw-bold text-uppercase text-muted">Note (optionnel)</label>
-                    <textarea name="description" class="form-control rounded-3 border-secondary-subtle" rows="2"></textarea>
+                    <textarea name="description" class="form-control rounded-3 border-secondary-subtle" rows="2">{{ old('description') }}</textarea>
                 </div>
             </div>
             <div class="modal-footer border-0 p-4">
@@ -194,21 +200,37 @@
     </div>
 </div>
 
+@include('badges.partials.modal_perte')
+
 <style>
+    /* CRITIQUE : Permet au dropdown de déborder de la table sans scrollbars */
     .table-responsive { overflow: visible !important; }
+    .card { overflow: visible !important; }
+    
     .animate-slide-in { animation: slideIn 0.2s ease-out forwards; }
     @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    .dropdown-menu { border-radius: 12px; padding: 8px; min-width: 210px; z-index: 1060; }
+    
+    .dropdown-menu { 
+        border-radius: 12px; 
+        padding: 8px; 
+        min-width: 210px; 
+        z-index: 2000 !important; /* Force l'affichage au premier plan */
+    }
+    
     .dropdown-item { border-radius: 8px; padding: 8px 12px; font-size: 0.85rem; font-weight: 500; }
+    .alert { border-radius: 15px; }
 </style>
 
 <script>
     document.getElementById('searchInput').addEventListener('keyup', function() {
-        let searchTerm = this.value.toLowerCase();
+        let searchTerm = this.value.toLowerCase().trim();
         let rows = document.querySelectorAll('.badge-row');
         rows.forEach(row => {
-            let code = row.querySelector('.badge-code').textContent.toLowerCase();
-            row.style.display = code.includes(searchTerm) ? "" : "none";
+            let codeCell = row.querySelector('.badge-code');
+            if (codeCell) {
+                let code = codeCell.textContent.toLowerCase();
+                row.style.display = code.includes(searchTerm) ? "" : "none";
+            }
         });
     });
 </script>

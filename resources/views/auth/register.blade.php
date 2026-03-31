@@ -19,11 +19,11 @@
                             <label class="form-label fw-bold">Nom complet</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light"><i class="fas fa-user"></i></span>
-                                <input type="text" name="name" value="{{ old('name') }}" 
-                                    class="form-control @error('name') is-invalid @enderror" 
+                                <input type="text" name="nom_complet" value="{{ old('nom_complet') }}" 
+                                    class="form-control @error('nom_complet') is-invalid @enderror" 
                                     placeholder="Ex: SONDE Mohamed" required autofocus>
                             </div>
-                            @error('name')
+                            @error('nom_complet')
                                 <div class="text-danger small">{{ $message }}</div>
                             @enderror
                         </div>
@@ -57,16 +57,15 @@
                             </div>
                         </div>
 
+                        {{-- Section Rôle : Forcé sur 'agent' uniquement --}}
                         <div class="mb-4">
                             <label class="form-label fw-bold">Rôle assigné</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light"><i class="fas fa-shield-alt"></i></span>
-                                <select name="role" class="form-select @error('role') is-invalid @enderror" required>
-                                    <option value="" selected disabled>Choisir un rôle...</option>
-                                    <option value="admin">Administrateur</option>
-                                    <option value="agent">Agent d'accueil</option>
-                                    <option value="responsable">Responsable de service</option>
-                                </select>
+                                {{-- Affiche le libellé pour l'utilisateur --}}
+                                <input type="text" class="form-control bg-white" value="Agent d'accueil" readonly>
+                                {{-- Envoie la valeur 'agent' au contrôleur --}}
+                                <input type="hidden" name="role" value="agent">
                             </div>
                             @error('role')
                                 <div class="text-danger small">{{ $message }}</div>

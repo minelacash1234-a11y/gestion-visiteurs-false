@@ -125,12 +125,24 @@
                             </div>
                         </div>
                         
+                        {{-- BLOC CORRIGÉ : Entreprise et Fonction --}}
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-muted">Entreprise / Organisation</label>
-                            <input type="text" name="entreprise" class="form-control border-0 bg-light rounded-pill shadow-sm" value="{{ old('entreprise', $visiteur->entreprise) }}">
+                            <div class="input-group">
+                                <span class="input-group-text border-0 bg-light rounded-start-pill"><i class="bi bi-building text-primary"></i></span>
+                                <input type="text" name="entreprise" class="form-control border-0 bg-light rounded-end-pill shadow-sm" value="{{ old('entreprise', $visiteur->entreprise) }}">
+                            </div>
                         </div>
 
                         <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Fonction</label>
+                            <div class="input-group">
+                                <span class="input-group-text border-0 bg-light rounded-start-pill"><i class="bi bi-briefcase text-primary"></i></span>
+                                <input type="text" name="fonction" class="form-control border-0 bg-light rounded-end-pill shadow-sm" value="{{ old('fonction', $visiteur->fonction) }}" placeholder="Ex: Développeur">
+                            </div>
+                        </div>
+
+                        <div class="col-md-12">
                             <label class="form-label small fw-bold text-muted">Adresse Email</label>
                             <div class="input-group">
                                 <span class="input-group-text border-0 bg-light rounded-start-pill"><i class="bi bi-envelope text-primary"></i></span>
@@ -150,7 +162,8 @@
     </form>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/webcamjs/1.0.26/webcam.min.js"></script>
+{{-- Utilisation du fichier local au lieu du CDN --}}
+<script src="{{ asset('js/webcam.min.js') }}"></script>
 
 <script>
     Webcam.set({
@@ -183,7 +196,6 @@
         reader.onload = function(){
             try { Webcam.reset(); } catch(e) {}
             document.getElementById('my_camera').innerHTML = '<img src="'+reader.result+'" class="img-fluid w-100 h-100" style="object-fit: cover;"/>';
-            // On vide le champ base64 si on utilise un fichier classique pour éviter les conflits
             document.getElementById('photo_base64').value = ""; 
             document.getElementById('btn-snap').style.display = 'none';
             document.getElementById('cam-indicator').style.display = 'none';

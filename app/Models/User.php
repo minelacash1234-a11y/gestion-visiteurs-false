@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 
 class User extends Authenticatable
 {
@@ -13,18 +14,18 @@ class User extends Authenticatable
 
     /**
      * Les attributs assignables en masse.
-     * Ajout des champs status et 2FA pour la sécurité FCPB.
+     * Synchronisé avec votre migration FCPB-Gestion-Visiteurs.
      */
     protected $fillable = [
-        'name',
+        'nom_complet',           
         'email',
         'password',
-        'role',                  // admin, superviseur, agent
-        'status',                // actif, inactif
+        'role',                  // admin, agent, responsable
+        'status',                // active, inactive
         'photo',                 
         'last_login_at',
-        'login_code',            // Code 2FA
-        'login_code_expires_at'  // Expiration 2FA
+        'login_code',            // Code 2FA généré lors du login
+        'login_code_expires_at'  // Indispensable pour corriger l'erreur SQL Column Not Found
     ];
 
     /**
@@ -33,7 +34,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
-        'login_code',            // SÉCURITÉ : Masquer le code dans les exports API/Logs
+        'login_code',            
     ];
 
     /**
@@ -43,33 +44,66 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'last_login_at' => 'datetime',
-        'login_code_expires_at' => 'datetime', // Pour manipuler comme un objet Carbon
+        'login_code_expires_at' => 'datetime', // Transforme automatiquement la colonne SQL en objet Carbon
     ];
 
-    // --- RELATIONS ---
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONS
+    |--------------------------------------------------------------------------
+    */
 
     /**
-     * Récupérer les actions d'audit effectuées par cet utilisateur.
+     * Les visites gérées par cet agent.
+     */
+    public function visitesAsAgent(): HasMany
+    {
+        // Assurez-vous que la table 'visites' possède bien une colonne 'agent_id'
+        return $this->hasMany(Visite::class, 'agent_id');
+    }
+
+    /**
+     * Les évaluations reçues par cet agent d'accueil.
+     */
+    public function evaluations(): HasMany
+    {
+        return $this->hasMany(Evaluation::class, 'agent_id');
+    }
+
+    /**
+     * Historique des actions (audit) de l'utilisateur.
      */
     public function auditLogs(): HasMany
     {
-        // Assurez-vous que la classe AuditLog existe dans App\Models
         return $this->hasMany(AuditLog::class, 'user_id');
     }
 
     /**
-     * Récupérer les visites enregistrées par cet utilisateur (agent).
+     * Les visites enregistrées par cet utilisateur (créateur du dossier).
      */
     public function visitesEnregistrees(): HasMany
     {
-        // Assurez-vous que la classe Visite existe dans App\Models
         return $this->hasMany(Visite::class, 'user_id');
     }
 
-    // --- LOGIQUE DE SÉCURITÉ & RÔLES ---
+    /*
+    |--------------------------------------------------------------------------
+    | ACCESSEURS & LOGIQUE MÉTIER
+    |--------------------------------------------------------------------------
+    */
 
     /**
-     * Vérifier si le code 2FA est toujours valide.
+     * Retourne le nom complet (Accesser Laravel 9+ style).
+     */
+    protected function nomAffichage(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->nom_complet,
+        );
+    }
+
+    /**
+     * Vérifie si le code de connexion est encore valide (utilisé dans LoginController).
      */
     public function isLoginCodeValid(): bool
     {
@@ -81,10 +115,9 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
-    public function isSuperviseur(): bool
+    public function isResponsable(): bool
     {
-        // Un admin a par défaut les droits de superviseur
-        return in_array($this->role, ['superviseur', 'admin']);
+        return $this->role === 'responsable';
     }
 
     public function isAgent(): bool
@@ -92,22 +125,22 @@ class User extends Authenticatable
         return $this->role === 'agent';
     }
 
-    /**
-     * Vérifier si l'utilisateur est actif
-     */
     public function isActive(): bool
     {
-        return $this->status === 'actif';
+        return $this->status === 'active';
     }
 
-    // --- SCOPES (Filtres de recherche) ---
+    /*
+    |--------------------------------------------------------------------------
+    | SCOPES (Filtres de requête)
+    |--------------------------------------------------------------------------
+    */
 
     /**
-     * Filtrer uniquement les utilisateurs actifs.
-     * Utilisation : User::active()->get();
+     * Scope pour ne récupérer que les utilisateurs actifs.
      */
     public function scopeActive($query)
     {
-        return $query->where('status', 'actif');
+        return $query->where('status', 'active');
     }
 }

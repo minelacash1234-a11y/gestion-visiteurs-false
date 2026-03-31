@@ -15,22 +15,25 @@ return new class extends Migration
             $table->id();
 
             // Relation avec la table visites (Indispensable)
-            // onDelete('cascade') : si une visite est supprimée, l'évaluation l'est aussi.
+            // Si la visite est supprimée, l'avis disparaît aussi.
             $table->foreignId('visite_id')
                   ->constrained('visites')
                   ->onDelete('cascade');
 
-            // La colonne qui manquait lors de votre test Tinker
-            // On la lie à la table des agents (ou users selon votre structure)
+            /**
+             * CORRECTION CRUCIALE : agent_id doit être nullable.
+             * Cela permet d'enregistrer l'avis même si l'agent (ex: Malo, Mohamed)
+             * n'est pas encore créé dans la table 'users'.
+             */
             $table->foreignId('agent_id')
-                  ->nullable()
-                  ->constrained('users') // ou 'agents' si votre table s'appelle ainsi
+                  ->nullable() 
+                  ->constrained('users')
                   ->onDelete('set null');
 
-            // Notes de satisfaction (utilisons tinyInteger pour économiser de l'espace)
-            $table->tinyInteger('accueil')->comment('Note de 1 à 5');
-            $table->tinyInteger('rapidite')->comment('Note de 1 à 5');
-            $table->tinyInteger('satisfaction_globale')->comment('Note de 1 à 5');
+            // Notes de satisfaction (tinyInteger est parfait pour des notes de 1 à 5)
+            $table->tinyInteger('accueil')->default(0)->comment('Note de 1 à 5');
+            $table->tinyInteger('rapidite')->default(0)->comment('Note de 1 à 5');
+            $table->tinyInteger('satisfaction_globale')->default(0)->comment('Note de 1 à 5');
 
             // Commentaire libre
             $table->text('commentaire')->nullable();

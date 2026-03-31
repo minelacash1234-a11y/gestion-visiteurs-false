@@ -5,16 +5,18 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. AFFICHAGE DES RESTRICTIONS --}}
+    {{-- 1. ANALYSE DES RESTRICTIONS --}}
     @php
         $maintenant = now();
         $heure = $maintenant->format('H:i');
         $jour = $maintenant->dayOfWeek; // 6 = Samedi, 0 = Dimanche
+        
+        // Configuration selon vos règles métier
         $estEnPause = ($heure >= '12:30' && $heure < '13:30');
         $estFerme = ($heure >= '16:00' || $heure < '08:00');
         $estWeekend = ($jour == 6 || $jour == 0);
+        $accesRestreint = ($estEnPause || $estFerme || $estWeekend);
     @endphp
-
 
     {{-- 2. CARTES DE STATISTIQUES --}}
     <div class="row g-3 mb-4 text-white">
@@ -82,8 +84,12 @@
                         <a href="{{ route('visites.index') }}" class="btn btn-outline-secondary rounded-pill px-3 shadow-sm fw-bold">
                             <i class="bi bi-arrow-clockwise me-1"></i> Actualiser
                         </a>
-                        {{-- CORRECTION ICI : Utilisation d'un lien <a> direct --}}
-                        <a href="{{ route('visites.create') }}" class="btn btn-primary rounded-pill px-3 shadow-sm fw-bold">
+                        
+                        {{-- Bouton sécurisé avec alerte --}}
+                        <a href="{{ $accesRestreint ? '#' : route('visites.create') }}" 
+                           id="btnNouvelleVisite"
+                           class="btn btn-primary rounded-pill px-3 shadow-sm fw-bold {{ $accesRestreint ? 'opacity-75' : '' }}"
+                           onclick="return verifierAcces(event, {{ $estEnPause ? 'true' : 'false' }}, {{ $estFerme ? 'true' : 'false' }}, {{ $estWeekend ? 'true' : 'false' }})">
                             <i class="bi bi-plus-lg me-1"></i> Nouvelle Visite
                         </a>
                     </div>
@@ -194,7 +200,8 @@
                 </tbody>
             </table>
         </div>
-        @if($visites->hasPages())
+        
+        @if(method_exists($visites, 'hasPages') && $visites->hasPages())
         <div class="card-footer bg-white border-0 p-3">
             {{ $visites->links() }}
         </div>
@@ -210,9 +217,33 @@
     @keyframes pulse-opacity { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
     .visite-row:hover { background-color: #f8f9fa !important; }
     .timer-display { font-variant-numeric: tabular-nums; }
+    
+    /* Curseur interdit pour le bouton bloqué */
+    #btnNouvelleVisite[href="#"] { cursor: not-allowed !important; }
 </style>
 
 <script>
+/**
+ * Fonction de vérification d'accès interactive
+ */
+function verifierAcces(event, pause, ferme, weekend) {
+    if (pause || ferme || weekend) {
+        event.preventDefault();
+        
+        let message = "";
+        if (pause) message = "Le système est en pause déjeuner (12h30 - 13h30).";
+        else if (ferme) message = "L'établissement est fermé (Fermeture à 16h00).";
+        else if (weekend) message = "Le service est fermé durant le week-end.";
+
+        alert("⚠️ ACCÈS RESTREINT\n\n" + message + "\n\nL'application fonctionne normalement, mais l'enregistrement de nouvelles visites est suspendu.");
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Filtre instantané des lignes du tableau
+ */
 function filterVisites() {
     let input = document.getElementById("searchInput").value.toLowerCase();
     let rows = document.querySelectorAll(".visite-row");
@@ -221,22 +252,31 @@ function filterVisites() {
     });
 }
 
+/**
+ * Mise à jour en temps réel des compteurs de durée
+ */
 function updateTimers() {
     document.querySelectorAll('.live-counter').forEach(counter => {
-        let start = new Date(counter.dataset.start).getTime();
+        let startTime = counter.dataset.start;
+        if (!startTime) return;
+
+        let start = new Date(startTime.replace(/-/g, "/")).getTime();
         let now = new Date().getTime();
         let diff = Math.floor((now - start) / 1000);
+
+        if (diff < 0) diff = 0;
 
         let h = Math.floor(diff / 3600);
         let m = Math.floor((diff % 3600) / 60);
         let s = diff % 60;
 
         let display = (h > 0 ? h + "h " : "") + (m > 0 ? m + "m " : "") + s + "s";
-        counter.querySelector('.timer-display').innerText = display;
+        let displayElement = counter.querySelector('.timer-display');
+        if (displayElement) displayElement.innerText = display;
     });
 }
 
 setInterval(updateTimers, 1000);
-updateTimers();
+document.addEventListener('DOMContentLoaded', updateTimers);
 </script>
 @endsection

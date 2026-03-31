@@ -36,7 +36,6 @@
     }
     .x-small { font-size: 0.75rem; }
 
-    /* Correction Lisibilité Email */
     .email-display {
         display: block;
         word-break: break-all;
@@ -189,7 +188,7 @@
                             </td>
                         </tr>
                         @empty
-                        <tr><td colspan="6" class="text-center py-5 text-muted">Aucun agent trouvé pour votre recherche.</td></tr>
+                        <tr><td colspan="6" class="text-center py-5 text-muted">Aucun agent trouvé.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -209,17 +208,21 @@
                 <h5 class="fw-bold mb-0" id="modalTitle">Nouvel Agent</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="formAgent" method="POST" enctype="multipart/form-data">
+            <form id="formAgent" enctype="multipart/form-data">
                 @csrf
                 <div id="methodField"></div>
                 <div class="modal-body p-4">
-                    @if($errors->any())
-                        <div class="alert alert-danger border-0 shadow-sm rounded-3 mb-4 py-2 notification-auto-close">
-                            <ul class="mb-0 x-small">
-                                @foreach($errors->all() as $error) <li>{{ $error }}</li> @endforeach
-                            </ul>
+                    
+                    {{-- ZONE ERREURS AJAX --}}
+                    <div id="error-container" class="alert alert-danger border-0 shadow-sm rounded-4 mb-4 p-3 d-none">
+                        <div class="d-flex align-items-center">
+                            <i class="bi bi-exclamation-octagon-fill fs-4 me-3"></i>
+                            <div>
+                                <h6 class="mb-1 fw-bold">Erreurs détectées</h6>
+                                <ul id="error-list" class="mb-0 small ps-3"></ul>
+                            </div>
                         </div>
-                    @endif
+                    </div>
 
                     <div class="row g-3">
                         <div class="col-md-7">
@@ -274,7 +277,7 @@
                 </div>
                 <div class="modal-footer border-0 p-4 pt-0">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow">ENREGISTRER</button>
+                    <button type="submit" id="btnSubmitAgent" class="btn btn-primary rounded-pill px-4 fw-bold shadow">ENREGISTRER</button>
                 </div>
             </form>
         </div>
@@ -287,12 +290,19 @@
 <script src="{{ asset('js/sweetalert2.all.min.js') }}"></script>
 
 <script>
+    // Initialisation des éléments globaux
+    const modalAgentElement = document.getElementById('modalAgent');
+    const bModalAgent = new bootstrap.Modal(modalAgentElement);
+    const agentForm = document.getElementById('formAgent');
+
     $(document).ready(function() {
         const Toast = Swal.mixin({
-            toast: true, position: 'bottom-end', showConfirmButton: false, timer: 3000, timerProgressBar: true
+            toast: true, position: 'bottom-end', showConfirmButton: false, timer: 4000, timerProgressBar: true
         });
 
-        @if(session('success')) Toast.fire({ icon: 'success', title: "{{ session('success') }}" }); @endif
+        @if(session('success')) 
+            Toast.fire({ icon: 'success', title: "{{ session('success') }}" }); 
+        @endif
 
         $('.select2-search').select2({
             theme: 'bootstrap-5',
@@ -301,37 +311,74 @@
             placeholder: "-- Sélectionner --",
             allowClear: true
         });
-    });
 
-    const modalAgent = new bootstrap.Modal(document.getElementById('modalAgent'));
-    const form = document.getElementById('formAgent');
+        // --- GESTION SOUMISSION AJAX (CORRECTION PRINCIPALE) ---
+        $('#formAgent').on('submit', function(e) {
+            e.preventDefault();
+            
+            let formData = new FormData(this);
+            let submitBtn = $('#btnSubmitAgent');
+            
+            // UI : On désactive le bouton et on cache les erreurs précédentes
+            submitBtn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement...');
+            $('#error-container').addClass('d-none');
+            $('#error-list').empty();
+
+            $.ajax({
+                url: this.action,
+                type: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
+                success: function(response) {
+                    // Si succès : rechargement propre pour afficher les données
+                    window.location.reload();
+                },
+                error: function(xhr) {
+                    submitBtn.prop('disabled', false).html('ENREGISTRER');
+                    
+                    if (xhr.status === 422) { // Erreurs de validation Laravel
+                        let errors = xhr.responseJSON.errors;
+                        $('#error-container').removeClass('d-none');
+                        $.each(errors, function(key, value) {
+                            $('#error-list').append('<li>' + value[0] + '</li>');
+                        });
+                    } else {
+                        Swal.fire('Erreur', 'Une erreur système est survenue.', 'error');
+                    }
+                }
+            });
+        });
+    });
 
     function ouvrirModalAjout() {
         document.getElementById('modalTitle').innerHTML = '<i class="bi bi-person-plus-fill me-2 text-primary"></i>Ajouter un agent';
-        form.action = "{{ route('agents.store') }}";
-        form.reset();
+        agentForm.action = "{{ route('agents.store') }}";
+        agentForm.reset();
         document.getElementById('methodField').innerHTML = '';
+        $('#error-container').addClass('d-none');
         $('.select2-search').val(null).trigger('change');
-        modalAgent.show();
+        bModalAgent.show();
     }
 
     $(document).on('click', '.btn-edit', function() {
         const agent = $(this).data('agent');
         document.getElementById('modalTitle').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Modifier l\'agent';
-        form.action = $(this).data('url');
+        agentForm.action = $(this).data('url');
         document.getElementById('methodField').innerHTML = '@method("PUT")';
+        $('#error-container').addClass('d-none');
         
-        form.querySelector('[name="nom_complet"]').value = agent.nom_complet;
-        form.querySelector('[name="email"]').value = agent.email || '';
-        form.querySelector('[name="telephone"]').value = agent.telephone;
-        form.querySelector('[name="fonction"]').value = agent.fonction;
+        agentForm.querySelector('[name="nom_complet"]').value = agent.nom_complet;
+        agentForm.querySelector('[name="email"]').value = agent.email || '';
+        agentForm.querySelector('[name="telephone"]').value = agent.telephone;
+        agentForm.querySelector('[name="fonction"]').value = agent.fonction;
         
         $('#service_id').val(agent.service_id).trigger('change');
         $('#salle_id').val(agent.salle_id).trigger('change');
         
         document.getElementById('statutActif').checked = (agent.statut === 'Actif');
         document.getElementById('statutInactif').checked = (agent.statut === 'Inactif');
-        modalAgent.show();
+        bModalAgent.show();
     });
 
     function voirAgent(agent) {
@@ -345,9 +392,9 @@
                     <div class="mb-2"><b>Bureau:</b> ${agent.salle ? agent.salle.nom : 'N/A'}</div>
                     <hr>
                     <div class="alert alert-warning py-2 mb-0 x-small border-0 shadow-sm">
-                        <i class="bi bi-clock-fill me-1"></i> <b>Horaires FCPB :</b><br>
-                        Pause Déjeuner : 12h30 - 13h30<br>
-                        Fermeture : Dès 16h00 (jusqu'à 08h00)<br>
+                        <i class="bi bi-clock-fill me-1"></i> <b>Disponibilité FCPB :</b><br>
+                        Pause : 12h30 - 13h30<br>
+                        Fermeture : 16h00 (Lundi au Vendredi)<br>
                         <b>Fermé Samedi et Dimanche.</b>
                     </div>
                 </div>`,
@@ -359,6 +406,7 @@
     function confirmerSuppression(id, nom) {
         Swal.fire({
             title: 'Supprimer ' + nom + ' ?',
+            text: "Cette action est irréversible !",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',

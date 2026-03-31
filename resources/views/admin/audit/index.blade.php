@@ -17,7 +17,7 @@
         </div>
     </div>
 
-    {{-- 2. BARRE DE FILTRAGE (ALIGNEMENT CORRIGÉ) --}}
+    {{-- 2. BARRE DE FILTRAGE --}}
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body py-3">
             <form action="{{ route('admin.audit.index') }}" method="GET" class="row g-3 align-items-end">
@@ -26,8 +26,10 @@
                     <select name="user_id" class="form-select form-select-sm rounded-pill bg-light border-0" onchange="this.form.submit()">
                         <option value="">Tous les utilisateurs</option>
                         @foreach($users as $user)
+                            {{-- Utilisation d'une logique de secours pour le nom de l'utilisateur --}}
+                            @php $displayName = $user->nom ?? $user->name ?? $user->username ?? 'Utilisateur #'.$user->id; @endphp
                             <option value="{{ $user->id }}" {{ request('user_id') == $user->id ? 'selected' : '' }}>
-                                {{ $user->name }}
+                                {{ $displayName }}
                             </option>
                         @endforeach
                     </select>
@@ -66,6 +68,9 @@
                 </thead>
                 <tbody>
                     @forelse($logs as $log)
+                    @php 
+                        $logUser = $log->user->nom ?? $log->user->name ?? $log->user->username ?? 'Système'; 
+                    @endphp
                     <tr>
                         <td class="ps-4">
                             <div class="fw-bold text-dark">{{ $log->created_at->format('d/m/Y') }}</div>
@@ -74,9 +79,9 @@
                         <td>
                             <div class="d-flex align-items-center">
                                 <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 30px; height: 30px; font-size: 0.75rem;">
-                                    {{ substr($log->user->name ?? 'S', 0, 1) }}
+                                    {{ substr($logUser, 0, 1) }}
                                 </div>
-                                <span class="fw-bold text-dark">{{ $log->user->name ?? 'Système' }}</span>
+                                <span class="fw-bold text-dark">{{ $logUser }}</span>
                             </div>
                         </td>
                         <td>
@@ -133,9 +138,10 @@
             </div>
             <div class="modal-body p-4">
                 <div class="p-3 bg-light rounded-3 mb-4 small">
+                    @php $modalUser = $log->user->nom ?? $log->user->name ?? $log->user->username ?? 'Système'; @endphp
                     <div class="row">
                         <div class="col-6 mb-2"><strong>Action :</strong> {{ strtoupper($log->event) }}</div>
-                        <div class="col-6 mb-2"><strong>Utilisateur :</strong> {{ $log->user->name ?? 'Système' }}</div>
+                        <div class="col-6 mb-2"><strong>Utilisateur :</strong> {{ $modalUser }}</div>
                         <div class="col-6"><strong>Module :</strong> {{ class_basename($log->auditable_type) }}</div>
                         <div class="col-6"><strong>IP :</strong> {{ $log->ip_address }}</div>
                     </div>
@@ -167,10 +173,10 @@
                                 <tr class="{{ $isChanged ? 'table-warning' : '' }}">
                                     <td class="fw-bold text-dark">{{ strtoupper(str_replace('_', ' ', $key)) }}</td>
                                     <td class="text-muted {{ $isChanged ? 'text-decoration-line-through' : '' }}">
-                                        {{ is_array($oldVal) ? json_encode($oldVal, JSON_PRETTY_PRINT) : $oldVal }}
+                                        {{ is_array($oldVal) ? json_encode($oldVal, JSON_UNESCAPED_UNICODE) : $oldVal }}
                                     </td>
                                     <td class="fw-bold text-dark">
-                                        {{ is_array($newVal) ? json_encode($newVal, JSON_PRETTY_PRINT) : $newVal }}
+                                        {{ is_array($newVal) ? json_encode($newVal, JSON_UNESCAPED_UNICODE) : $newVal }}
                                     </td>
                                 </tr>
                                 @endif
@@ -185,12 +191,13 @@
 @endforeach
 
 <style>
+    /* Correction pour s'assurer que le texte est lisible (noir) */
     .table td { color: #000000 !important; font-size: 0.9rem !important; }
     .bg-success-subtle { background-color: #d1e7dd !important; color: #0f5132 !important; }
     .bg-warning-subtle { background-color: #fff3cd !important; color: #664d03 !important; }
     .bg-danger-subtle { background-color: #f8d7da !important; color: #842029 !important; }
     .fw-bolder { font-weight: 800 !important; }
     .modal .table thead th { font-weight: 600; vertical-align: middle; }
-    .text-decoration-line-through { color: #dc3545 !important; }
+    .text-decoration-line-through { color: #dc3545 !important; text-decoration: line-through !important; }
 </style>
 @endsection

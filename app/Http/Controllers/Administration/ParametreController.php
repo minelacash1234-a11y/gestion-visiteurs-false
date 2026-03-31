@@ -3,112 +3,114 @@
 namespace App\Http\Controllers\Administration;
 
 use App\Http\Controllers\Controller;
-use App\Models\Setting;
-use App\Models\AuditLog; 
+use App\Models\{Setting, AuditLog}; 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\{Storage, Cache, DB, Auth, Artisan, Log};
+use Carbon\Carbon;
 
 class ParametreController extends Controller
 {
-    /**
-     * Affiche l'interface de configuration.
-     */
     public function index()
     {
-        // Récupère les paramètres groupés par leur catégorie
         $settingsGrouped = Setting::orderBy('group')->get()->groupBy('group');
-
-        // Tableau simple clé => valeur
         $settings = Setting::pluck('value', 'key')->toArray();
 
         return view('admin.parametres.index', compact('settingsGrouped', 'settings'));
     }
 
-    /**
-     * Met à jour les paramètres de manière dynamique.
-     */
     public function update(Request $request)
     {
-        // 1. Pré-validation pour les fichiers
+        // 1. Validation ultra-souple pour éviter les blocages invisibles
         $request->validate([
-            'logo'     => 'nullable|image|mimes:jpg,jpeg,png,svg,webp|max:2048',
-            'favicon'  => 'nullable|image|mimes:png,ico,x-icon|max:512',
-            'app_logo' => 'nullable|image|mimes:jpg,jpeg,png,svg|max:2048',
+            'logo'               => 'nullable|image|mimes:jpg,jpeg,png,svg,webp|max:2048',
+            'favicon'            => 'nullable|image|mimes:png,ico,x-icon|max:512',
+            'primary_color'      => ['nullable', 'regex:/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/'],
+            'session_lifetime'   => 'nullable|integer',
+            'max_login_attempts' => 'nullable|integer',
         ]);
 
         $allSettings = Setting::all();
+        $changesCount = 0;
 
         DB::beginTransaction();
         try {
             foreach ($allSettings as $setting) {
                 $key = $setting->key;
-                $oldValue = $setting->value;
+                $oldValue = (string)$setting->value;
                 $newValue = $oldValue;
 
-                // 2. Gestion spécifique pour les IMAGES
-                if ($setting->type === 'image' || in_array($key, ['logo', 'favicon', 'app_logo'])) {
-                    if ($request->hasFile($key)) {
-                        if ($oldValue && !str_contains($oldValue, 'default') && Storage::disk('public')->exists($oldValue)) {
-                            Storage::disk('public')->delete($oldValue);
-                        }
-                        $path = $request->file($key)->store('branding', 'public');
-                        $newValue = $path; 
+                // 2. Gestion des IMAGES
+                if ($setting->type === 'image' && $request->hasFile($key)) {
+                    if ($oldValue && Storage::disk('public')->exists($oldValue)) {
+                        Storage::disk('public')->delete($oldValue);
                     }
+                    $newValue = $request->file($key)->store('branding', 'public');
                 }
 
                 // 3. Gestion des BOOLEANS
-                elseif ($setting->type === 'boolean' || $setting->type === 'bool') {
-                    $newValue = $request->has($key) ? '1' : '0';
-                }
-
-                // 4. Gestion des TEXTES / HEURES
-                else {
-                    if ($request->has($key)) {
-                        $newValue = $request->get($key);
-                        
-                        // SÉCURITÉ : Si c'est un champ d'heure, on s'assure qu'il est au format HH:mm
-                        // pour éviter les bugs de comparaison dans les autres contrôleurs (Visite/RDV)
-                        if (str_contains($key, 'time') || str_contains($key, 'hour')) {
-                             $newValue = date('H:i', strtotime($newValue));
-                        }
+                elseif (in_array($setting->type, ['boolean', 'bool'])) {
+                    if ($request->has('group_submitted_' . $setting->group)) {
+                        $newValue = $request->has($key) ? '1' : '0';
                     }
                 }
 
-                // 5. Mise à jour uniquement si changement détecté
+                // 4. Gestion des HEURES et TEXTES
+                elseif ($request->has($key)) {
+                    $inputVal = $request->get($key);
+                    
+                    if (in_array($setting->type, ['time', 'hour']) || str_contains($key, 'hour') || str_contains($key, 'pause')) {
+                        // Normalisation via Carbon pour ignorer les différences de format (ex: 07:30:00 vs 07:30)
+                        $newValue = !empty($inputVal) ? Carbon::parse($inputVal)->format('H:i') : null;
+                        $oldValueNormalisee = !empty($oldValue) ? Carbon::parse($oldValue)->format('H:i') : null;
+                        
+                        if ((string)$newValue === (string)$oldValueNormalisee) {
+                             continue; 
+                        }
+                    } else {
+                        $newValue = (string)$inputVal;
+                    }
+                }
+
+                // 5. Sauvegarde DIRECTE (Outrepasser le Mass Assignment)
                 if ((string)$oldValue !== (string)$newValue) {
-                    $setting->update(['value' => $newValue]);
+                    $setting->value = $newValue; // Assignation directe
+                    $setting->save();            // Enregistrement unitaire
+                    
+                    $changesCount++;
 
-                    // 6. Journalisation d'audit
-                    AuditLog::create([
-                        'user_id'    => Auth::id(),
-                        'action'     => 'UPDATE_SETTING',
-                        'table_name' => 'settings',
-                        'record_id'  => $setting->id,
-                        'old_values' => json_encode(['key' => $key, 'value' => $oldValue]),
-                        'new_values' => json_encode(['key' => $key, 'value' => $newValue]),
-                        'ip_address' => $request->ip(),
-                        'user_agent' => $request->userAgent(),
-                    ]);
+                    // Log d'audit (si activé)
+                    if (class_exists(AuditLog::class)) {
+                        AuditLog::create([
+                            'user_id'    => Auth::id() ?? 0,
+                            'action'     => 'UPDATE_SETTING',
+                            'table_name' => 'settings',
+                            'record_id'  => $setting->id,
+                            'old_values' => json_encode(['key' => $key, 'val' => $oldValue]),
+                            'new_values' => json_encode(['key' => $key, 'val' => $newValue]),
+                            'ip_address' => $request->ip(),
+                            'user_agent' => $request->userAgent(),
+                        ]);
+                    }
 
-                    // Nettoyage du cache individuel
                     Cache::forget("setting.{$key}");
                 }
             }
 
             DB::commit();
-            
-            // 7. NETTOYAGE CRITIQUE : On vide TOUT le cache de l'application
-            // Cela force le contrôleur des Visites à relire les heures en base de données.
-            Cache::flush(); 
 
-            return back()->with('success', 'Configurations mises à jour. Les nouveaux horaires sont désormais actifs sur tout le système.');
+            if ($changesCount > 0) {
+                // Nettoyage radical du cache pour Windows
+                Artisan::call('view:clear');
+                Cache::flush(); 
+                return back()->with('success', "FCPB : $changesCount paramètres mis à jour avec succès.");
+            }
+
+            return back()->with('info', "Aucune modification n'a été détectée.");
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Erreur lors de la mise à jour : ' . $e->getMessage());
+            Log::error("Erreur Paramètres : " . $e->getMessage());
+            return back()->with('error', 'Erreur lors de la sauvegarde : ' . $e->getMessage());
         }
     }
 }

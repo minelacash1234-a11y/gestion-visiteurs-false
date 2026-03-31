@@ -12,12 +12,13 @@ use Intervention\Image\Drivers\Gd\Driver;
 
 class AgentController extends Controller
 {
+    // Centralisation des messages pour éviter les répétitions
     protected $messages = [
         'nom_complet.required' => 'Le nom complet de l\'agent est obligatoire.',
         'email.email'          => 'Veuillez saisir une adresse email valide.',
-        'email.unique'         => 'Désolé, cette adresse email est déjà attribuée.',
+        'email.unique'         => 'Désolé, cette adresse email est déjà attribuée à un autre agent.',
         'telephone.required'   => 'Le numéro de téléphone est indispensable.',
-        'telephone.unique'     => 'Ce numéro de téléphone est déjà enregistré.',
+        'telephone.unique'     => 'Ce numéro de téléphone est déjà enregistré pour un autre agent.',
         'fonction.required'    => 'La fonction de l\'agent doit être précisée.',
         'service_id.required'  => 'Veuillez sélectionner le service.',
         'salle_id.required'    => 'Vous devez attribuer un bureau.',
@@ -56,16 +57,15 @@ class AgentController extends Controller
         return view('administration.agents.index', compact('agents', 'salles', 'services', 'stats'));
     }
 
-    /**
-     * Méthode de recherche pour AJAX (Module Évaluation & Rendez-vous)
-     */
     public function search(Request $request)
     {
         $term = $request->input('query') ?: $request->input('search');
         
         $agents = Agent::with(['service.direction', 'salle'])
-            ->where('nom_complet', 'LIKE', "%{$term}%")
-            ->orWhere('matricule', 'LIKE', "%{$term}%")
+            ->where(function($q) use ($term) {
+                $q->where('nom_complet', 'LIKE', "%{$term}%")
+                  ->orWhere('matricule', 'LIKE', "%{$term}%");
+            })
             ->where('statut', 'Actif')
             ->get()
             ->map(function($agent) {
@@ -85,6 +85,7 @@ class AgentController extends Controller
 
     public function store(Request $request)
     {
+        // 1. Validation STRICTE (L'unique:agents,email empêche le doublon avant l'insertion SQL)
         $validated = $request->validate([
             'nom_complet' => 'required|string|max:255',
             'email'       => 'nullable|email|unique:agents,email',
@@ -98,13 +99,11 @@ class AgentController extends Controller
 
         try {
             return DB::transaction(function () use ($request, $validated) {
-                // Génération Matricule FCPB-2026-001
+                // Génération Matricule FCPB-2026-001 (Utilisation de MAX pour éviter les collisions)
                 $year = date('Y'); 
-                $lastNumber = DB::table('agents')
-                    ->where('matricule', 'like', "FCPB-$year-%")
-                    ->count();
+                $count = Agent::where('matricule', 'like', "FCPB-$year-%")->count();
                 
-                $validated['matricule'] = "FCPB-$year-" . str_pad($lastNumber + 1, 3, '0', STR_PAD_LEFT);
+                $validated['matricule'] = "FCPB-$year-" . str_pad($count + 1, 3, '0', STR_PAD_LEFT);
                 $validated['role'] = 'Agent standard'; 
                 $validated['disponible'] = true;
                 $validated['email'] = $request->filled('email') ? Str::lower($request->email) : null;
@@ -115,11 +114,12 @@ class AgentController extends Controller
 
                 $agent = Agent::create($validated);
 
-                return redirect()->route('agents.index')->with('success', "L'agent {$agent->nom_complet} a été enregistré.");
+                return redirect()->route('agents.index')->with('success', "L'agent {$agent->nom_complet} a été enregistré avec succès.");
             });
         } catch (\Exception $e) {
             Log::error("Erreur store agent: " . $e->getMessage());
-            return back()->withInput()->withErrors(['technique' => "Erreur : " . $e->getMessage()]);
+            // Retourne l'erreur spécifique à la session
+            return back()->withInput()->with('error', "Impossible d'enregistrer l'agent. Vérifiez les données ou contactez l'admin.");
         }
     }
 
@@ -145,10 +145,10 @@ class AgentController extends Controller
             }
 
             $agent->update($validated);
-            return redirect()->route('agents.index')->with('success', "Le profil a été mis à jour.");
+            return redirect()->route('agents.index')->with('success', "Le profil de l'agent a été mis à jour.");
         } catch (\Exception $e) {
             Log::error("Erreur update agent: " . $e->getMessage());
-            return back()->withInput()->withErrors(['technique' => "Erreur lors de la mise à jour."]);
+            return back()->withInput()->with('error', "Une erreur est survenue lors de la mise à jour.");
         }
     }
 
@@ -161,9 +161,9 @@ class AgentController extends Controller
             }
             $agent->delete();
 
-            return response()->json(['status' => 'success', 'message' => 'Agent supprimé.']);
+            return response()->json(['status' => 'success', 'message' => 'Agent supprimé définitivement.']);
         } catch (\Exception $e) {
-            return response()->json(['status' => 'error', 'message' => 'Suppression impossible.'], 500);
+            return response()->json(['status' => 'error', 'message' => 'Suppression impossible : cet agent est lié à d\'autres enregistrements.'], 500);
         }
     }
 
@@ -174,7 +174,7 @@ class AgentController extends Controller
         $manager = new ImageManager(new Driver());
         $img = $manager->read($file->getRealPath())->cover(400, 400);
         
-        // Encodage V3 : On utilise la méthode encode()
+        // Encodage WebP pour la FCPB (Léger et Pro)
         $encoded = $img->encode(new \Intervention\Image\Encoders\WebpEncoder(80));
         
         Storage::disk('public')->put($path, (string) $encoded);

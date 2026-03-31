@@ -13,62 +13,76 @@ class AlerteSatisfactionBasse extends Notification
 {
     use Queueable;
 
-    protected $visite;
-    protected $evaluation;
+    public $visite;
+    public $evaluation;
 
     /**
      * Create a new notification instance.
      */
     public function __construct(Visite $visite, Evaluation $evaluation)
     {
-        $this->visite = $visite;
+        // On charge les relations nécessaires pour éviter les requêtes SQL répétitives
+        $this->visite = $visite->load(['visiteur', 'agent']);
         $this->evaluation = $evaluation;
     }
 
     /**
-     * Get the notification's delivery channels.
-     *
-     * @return array<int, string>
+     * Canaux d'envoi.
      */
     public function via(object $notifiable): array
     {
-        // Envoi par Email et stockage en Base de données (pour la cloche de notification)
-        return ['mail', 'database'];
+        // 1. Si on envoie à un email pur (agent sans compte), canal 'mail' uniquement.
+        // 2. Si on envoie à un User (Admin), canal 'mail' et 'database'.
+        $estUnEmailPur = is_string($notifiable->routes['mail'] ?? null);
+        
+        return $estUnEmailPur ? ['mail'] : ['mail', 'database'];
     }
 
     /**
-     * Get the mail representation of the notification.
+     * Représentation de l'e-mail.
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $url = route('evaluations.index');
+        $note = $this->evaluation->satisfaction_globale;
+        $estCritique = $note <= 2;
+        
+        $sujet = $estCritique 
+            ? "⚠️ ALERTE QUALITÉ FCPB : Note de $note/5 reçue" 
+            : "⭐ FCPB : Nouvelle évaluation de satisfaction ($note/5)";
 
         return (new MailMessage)
-            ->subject('⚠️ ALERTE : Satisfaction Visiteur Insuffisante')
-            ->greeting('Bonjour ' . $notifiable->name . ',')
-            ->line('Une nouvelle évaluation vient d\'être enregistrée avec une note très basse.')
-            ->line('**Détails de l\'alerte :**')
-            ->line('• Visiteur : ' . ($this->visite->visiteur->nom_complet ?? 'Inconnu'))
-            ->line('• Agent visité : ' . ($this->visite->agent_visite ?? 'N/A'))
-            ->line('• Note globale : ' . $this->evaluation->satisfaction_globale . '/5')
-            ->line('• Commentaire : ' . ($this->evaluation->commentaire ?: 'Aucun commentaire laissé.'))
-            ->action('Consulter toutes les évaluations', $url)
-            ->line('Nous vous recommandons d\'analyser ce retour pour améliorer la qualité de l\'accueil.')
-            ->error(); // Colore le bouton en rouge pour marquer l'urgence
+            ->subject($sujet)
+            ->view('Gestion.notifications.evaluation', [
+                'visite'       => $this->visite,
+                'evaluation'   => $this->evaluation,
+                'notifiable'   => $notifiable,
+                'estCritique'  => $estCritique,
+                'couleur_fcpb' => '#2d8a42', // Vert FCPB
+                'logo_path'    => public_path('img/logo-fcpb.png') // Chemin direct vers le logo
+            ]);
     }
 
     /**
-     * Get the array representation of the notification (Stocké en base de données).
+     * Stockage en base de données (pour la cloche de notification des Admins).
      */
     public function toArray(object $notifiable): array
     {
+        // Sécurisation du nom de l'agent (priorité au répertoire, puis au texte saisi)
+        $agentNom = $this->visite->agent->nom_complet 
+                    ?? $this->visite->agent_visite 
+                    ?? 'Agent FCPB';
+
+        $visiteurNom = $this->visite->visiteur->nom ?? 'Un visiteur';
+        $note = $this->evaluation->satisfaction_globale;
+
         return [
-            'titre' => 'Satisfaction Basse (' . $this->evaluation->satisfaction_globale . '/5)',
-            'visiteur' => $this->visite->visiteur->nom_complet ?? 'Inconnu',
-            'agent' => $this->visite->agent_visite ?? 'N/A',
-            'note' => $this->evaluation->satisfaction_globale,
+            'titre'         => $note <= 2 ? '⚠️ Alerte Performance' : '✅ Nouvel Avis Client',
+            'message'       => "L'agent " . $agentNom . " a reçu une note de " . $note . "/5.",
+            'visiteur'      => $visiteurNom,
+            'note'          => $note,
             'evaluation_id' => $this->evaluation->id,
-            'message' => 'Le visiteur a exprimé une insatisfaction.'
+            'url'           => route('evaluations.index'),
+            'type'          => $note <= 2 ? 'danger' : 'success'
         ];
     }
 }

@@ -9,11 +9,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Notifications\Notifiable; // <--- CRUCIAL pour les mails
 use Carbon\Carbon;
 
 class Agent extends Model
 {
-    use HasFactory;
+    use HasFactory, Notifiable; // <--- AJOUTÉ : Permet l'envoi de $agent->notify()
 
     protected $fillable = [
         'matricule',
@@ -38,7 +39,7 @@ class Agent extends Model
     ];
 
     /**
-     * Boot : Gestion automatique du matricule FCPB
+     * Boot : Gestion automatique du matricule FCPB (FCPB-YY-XXX)
      */
     protected static function boot()
     {
@@ -98,6 +99,12 @@ class Agent extends Model
         return $this->hasMany(Visite::class, 'agent_id');
     }
 
+    // AJOUT : Pour lier les évaluations directement à l'agent
+    public function evaluations(): HasMany
+    {
+        return $this->hasMany(Evaluation::class, 'agent_id');
+    }
+
     public function rendezVous(): HasMany
     {
         return $this->hasMany(RendezVous::class, 'agent_id');
@@ -125,7 +132,7 @@ class Agent extends Model
     }
 
     /**
-     * Génération de l'URL de la photo (Stockage ou Avatar par défaut)
+     * Génération de l'URL de la photo (Vert FCPB par défaut)
      */
     protected function photoUrl(): Attribute
     {
@@ -134,6 +141,7 @@ class Agent extends Model
                 if ($this->photo && Storage::disk('public')->exists($this->photo)) {
                     return asset('storage/' . $this->photo);
                 }
+                // Utilisation du vert #2d8a42 pour l'avatar par défaut
                 return "https://ui-avatars.com/api/?name=" . urlencode($this->nom_complet) . "&background=2d8a42&color=fff";
             }
         );
@@ -141,7 +149,7 @@ class Agent extends Model
 
     /*
     |--------------------------------------------------------------------------
-    | LOGIQUE MÉTIER FCPB (Horaires : 08h-16h / Pause : 12h30-13h30)
+    | LOGIQUE MÉTIER FCPB (08h-16h / Pause : 12h30-13h30 / Week-end fermé)
     |--------------------------------------------------------------------------
     */
 
@@ -150,14 +158,17 @@ class Agent extends Model
         $maintenant = Carbon::now();
         $heure = $maintenant->format('H:i');
 
+        // Samedi et Dimanche : Personne n'est au travail
         if ($maintenant->isWeekend()) {
             return false;
         }
 
+        // Matin avant 08:00 ou Soir après 16:00 : Fermé
         if ($heure < '08:00' || $heure >= '16:00') {
             return false;
         }
 
+        // Pause déjeuner : 12:30 à 13:30 : Fermé
         if ($heure >= '12:30' && $heure <= '13:30') {
             return false;
         }

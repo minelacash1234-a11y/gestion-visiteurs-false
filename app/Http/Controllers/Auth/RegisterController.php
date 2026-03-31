@@ -28,44 +28,49 @@ class RegisterController extends Controller
      */
     public function register(Request $request)
     {
-        // 1. Validation stricte des données
+        // 1. Validation des données
+        // Restriction : Seul le rôle 'agent' est désormais valide
         $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'nom_complet' => ['required', 'string', 'max:255'], 
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
-            'role' => ['required', 'in:admin,agent,responsable'],
+            'role' => ['required', 'in:agent'], // Sécurité : n'accepte que 'agent'
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [
+            'nom_complet.required' => 'Le nom complet est obligatoire.',
             'email.unique' => 'Cette adresse email est déjà utilisée.',
             'password.confirmed' => 'Les deux mots de passe ne correspondent pas.',
             'password.min' => 'Le mot de passe doit contenir au moins 8 caractères.',
-            'role.in' => 'Le rôle sélectionné n\'est pas valide.'
+            'role.in' => 'Seule la création d\'un compte agent est autorisée.'
         ]);
 
         try {
             // 2. Création de l'utilisateur
-            // Correction : Utilisation de 'status' => 'actif' pour correspondre à votre base de données
+            // On force 'agent' et 'active' conformément à vos fichiers de migration
             $user = User::create([
-                'name' => $request->name,
+                'nom_complet' => $request->nom_complet,
                 'email' => $request->email,
-                'role' => $request->role,
+                'role' => 'agent', 
                 'password' => Hash::make($request->password),
-                'status' => 'actif', 
+                'status' => 'active', 
             ]);
 
             // 3. Connexion automatique
             Auth::login($user);
 
-            // 4. Régénération de la session (Sécurité anti-fixation)
+            // 4. Régénération de la session
             $request->session()->regenerate();
 
             // 5. Redirection
             return redirect()->route('tableau_de_bord.index')
-                ->with('success', 'Votre compte a été créé avec succès. Bienvenue à la FCPB !');
+                ->with('success', 'Votre compte agent a été créé avec succès. Bienvenue à la FCPB !');
 
         } catch (\Exception $e) {
-            // En cas d'erreur imprévue
-            Log::error("Erreur lors de l'inscription : " . $e->getMessage());
-            return back()->withInput()->withErrors(['email' => 'Une erreur est survenue lors de la création du compte.']);
+            // Log de l'erreur pour le débogage
+            Log::error("Erreur lors de l'inscription agent : " . $e->getMessage());
+            
+            return back()->withInput()->withErrors([
+                'email' => 'Une erreur est survenue lors de la création du compte.'
+            ]);
         }
     }
 }

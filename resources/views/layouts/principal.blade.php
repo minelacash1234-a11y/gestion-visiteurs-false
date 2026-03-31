@@ -18,7 +18,7 @@
         :root { 
             --sidebar-width: 260px; 
             --fcpb-green: {{ \App\Models\Setting::get('primary_color', '#2d8a42') }}; 
-            --fcpb-green-dark: #1e5e2d; 
+            --fcpb-green-dark: {{ \App\Models\Setting::get('secondary_color', '#1e5e2d') }}; 
             --fcpb-light: #f4f7fe; 
             --fcpb-white: #ffffff;
         }
@@ -33,7 +33,6 @@
             background-attachment: fixed;
         }
 
-        /* Correction Z-index pour Select2 */
         .select2-container { z-index: 2051 !important; }
         .select2-search__field { outline: none !important; }
 
@@ -112,7 +111,7 @@
     <nav class="sidebar shadow" id="sidebar">
         <div class="sidebar-header">
             @php $logo = \App\Models\Setting::get('logo', 'img/logo-fcpb.png'); @endphp
-            <img src="{{ asset($logo) }}" alt="Logo" class="bg-white rounded-circle p-1 mb-2 shadow-sm" width="60" height="60" style="object-fit: contain;">
+            <img src="{{ asset('storage/' . $logo) }}" onerror="this.src='{{ asset('img/logo-fcpb.png') }}'" alt="Logo" class="bg-white rounded-circle p-1 mb-2 shadow-sm" width="60" height="60" style="object-fit: contain;">
             <h5 class="fw-bold mb-0 text-white">{{ \App\Models\Setting::get('app_name', 'FCPB') }}</h5>
             <small class="opacity-75 text-white">{{ \App\Models\Setting::get('app_slogan', 'Coopérative au service de ses membres') }}</small>
         </div>
@@ -161,7 +160,6 @@
 
             @if(auth()->user()->role === 'admin')
                 <div class="sidebar-label">4. Administration</div>
-                {{-- CORRECTION ICI : admin. préfixé --}}
                 <a href="{{ route('admin.utilisateurs.index') }}" class="nav-link {{ request()->routeIs('admin.utilisateurs.*') ? 'active' : '' }}">
                     <i class="bi bi-person-gear"></i> <span>Utilisateurs</span>
                 </a>
@@ -226,31 +224,33 @@
             </div>
         </header>
 
+        {{-- CALCULS DYNAMIQUES HORS SERVICE --}}
         @php
             $tz = 'Africa/Ouagadougou';
             $now = now($tz);
-            $openTime   = \App\Models\Setting::get('opening_time', '07:30');
-            $closeTime  = \App\Models\Setting::get('closing_time', '16:30');
+            
+            $openTime   = \App\Models\Setting::get('start_hour', '08:00');
+            $closeTime  = \App\Models\Setting::get('end_hour', '16:00');
             $pauseStart = \App\Models\Setting::get('pause_start', '12:30');
             $pauseEnd   = \App\Models\Setting::get('pause_end', '13:30');
-
-            $nowMinutes = ($now->hour * 60) + $now->minute;
-            $jourSemaine = $now->dayOfWeek; 
+            $blockWeekend = \App\Models\Setting::get('block_weekend', '1');
 
             $toMin = function($timeStr) {
                 if(!$timeStr) return 0;
                 $parts = explode(':', $timeStr);
-                return ($parts[0] * 60) + ($parts[1] ?? 0);
+                return (intval($parts[0]) * 60) + intval($parts[1] ?? 0);
             };
 
+            $nowMinutes = ($now->hour * 60) + $now->minute;
             $minOpen  = $toMin($openTime);
             $minClose = $toMin($closeTime);
             $minPs    = $toMin($pauseStart);
             $minPe    = $toMin($pauseEnd);
+            $jourSemaine = $now->dayOfWeek; 
 
             $isFermeture = ($nowMinutes < $minOpen || $nowMinutes >= $minClose);
             $isPause     = ($nowMinutes >= $minPs && $nowMinutes < $minPe);
-            $isWeekend   = ($jourSemaine == 0 || $jourSemaine == 6);
+            $isWeekend   = ($blockWeekend == '1' && ($jourSemaine == 0 || $jourSemaine == 6));
         @endphp
 
         @if($isPause || $isFermeture || $isWeekend)
@@ -258,9 +258,9 @@
                 <i class="bi bi-clock-history me-3 fs-4"></i>
                 <div>
                     <strong>Accès Restreint :</strong> 
-                    @if($isWeekend) Nous sommes en week-end.
+                    @if($isWeekend) Fermé aujourd'hui (Week-end).
                     @elseif($isPause) Pause déjeuner ({{ $pauseStart }} - {{ $pauseEnd }}).
-                    @else L'établissement est fermé (Ouverture à {{ $openTime }}).
+                    @else Bureau fermé (Heures : {{ $openTime }} à {{ $closeTime }}).
                     @endif
                 </div>
             </div>

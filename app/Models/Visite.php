@@ -87,7 +87,7 @@ class Visite extends Model
             // Normalisation des textes en Majuscules
             $visite->service_visite = Str::upper(trim($visite->service_visite ?? 'DIRECTION'));
             $visite->agent_visite   = Str::upper(trim($visite->agent_visite ?? 'INCONNU'));
-            $visite->motif           = Str::upper(trim($visite->motif ?? 'VISITE'));
+            $visite->motif          = Str::upper(trim($visite->motif ?? 'VISITE'));
         });
     }
 
@@ -101,7 +101,7 @@ class Visite extends Model
     }
 
     /* -------------------------------------------------------------------------- */
-    /* RELATIONS                                 */
+    /* RELATIONS                                                                  */
     /* -------------------------------------------------------------------------- */
 
     public function accompagnants(): HasMany
@@ -140,12 +140,11 @@ class Visite extends Model
     }
 
     /* -------------------------------------------------------------------------- */
-    /* ACCESSEURS                                 */
+    /* ACCESSEURS                                                                 */
     /* -------------------------------------------------------------------------- */
 
     /**
      * Retourne la durée exacte HH:MM:SS
-     * Idéal pour les calculs ou affichages stricts
      */
     protected function dureeHms(): Attribute
     {
@@ -170,7 +169,7 @@ class Visite extends Model
     }
 
     /**
-     * Version textuelle (ex: 1h 20m 05s) - Correspond à votre demande visuelle
+     * Version textuelle (ex: 1h 20m 05s)
      */
     protected function dureeFormatee(): Attribute
     {

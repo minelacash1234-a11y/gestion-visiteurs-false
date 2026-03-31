@@ -3,15 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\{Cache, Schema, Log};
+use Carbon\Carbon;
 
 class Setting extends Model
 {
-    /**
-     * Les attributs assignables en masse.
-     */
     protected $fillable = [
         'key', 
         'value', 
@@ -22,51 +18,60 @@ class Setting extends Model
     ];
 
     /**
-     * MÉTHODE DE MISE À JOUR OU CRÉATION (INDISPENSABLE POUR TINKER)
-     * Cette méthode permet d'enregistrer une valeur simplement.
+     * MÉTHODE DE MISE À JOUR OU CRÉATION (SETTER)
      */
-    public static function set(string $key, $value, string $type = 'string')
+    public static function set(string $key, $value, ?string $type = null, string $group = 'general')
     {
-        // On nettoie la valeur si c'est une chaîne pour éviter les bugs d'espaces
-        $valueToSave = is_string($value) ? trim($value) : $value;
+        $existing = self::where('key', $key)->first();
+        $type = strtolower($type ?? ($existing->type ?? 'string'));
+        $group = ($group === 'general' && $existing) ? $existing->group : $group;
 
-        return self::updateOrCreate(
+        $valueToSave = $value;
+
+        // 1. Conversion Booléenne stricte
+        if (in_array($type, ['boolean', 'bool'])) {
+            $valueToSave = in_array($value, [1, '1', true, 'true', 'on', 'yes'], true) ? '1' : '0';
+        }
+
+        // 2. Gestion JSON automatique
+        if (is_array($value) || is_object($value)) {
+            $valueToSave = json_encode($value);
+            $type = 'json';
+        }
+
+        // 3. Sauvegarde
+        $setting = self::updateOrCreate(
             ['key' => $key],
             [
-                'value' => $valueToSave,
-                'type'  => $type
+                'value' => (string) $valueToSave,
+                'type'  => $type,
+                'group' => $group
             ]
         );
+
+        return $setting;
     }
 
     /**
-     * RÉCUPÉRATION DYNAMIQUE AVEC CACHE
+     * RÉCUPÉRATION DYNAMIQUE AVEC CACHE (GETTER)
      */
     public static function get(string $key, $default = null)
     {
-        // Sécurité : évite les erreurs si la table n'existe pas encore (ex: migration)
-        try {
-            if (!Schema::hasTable('settings')) {
-                return $default;
-            }
-        } catch (\Exception $e) {
-            return $default;
+        // Vérification de l'existence de la table (Cache 24h)
+        if (!Cache::has("table_exists_settings")) {
+            if (!Schema::hasTable('settings')) return $default;
+            Cache::put("table_exists_settings", true, 86400);
         }
 
-        // Utilisation du cache permanent (nettoyé par booted() ci-dessous)
+        // Récupération via Cache Forever
         return Cache::rememberForever("setting.{$key}", function () use ($key, $default) {
             try {
                 $setting = self::where('key', $key)->first();
-                
-                if (!$setting) {
-                    return $default;
-                }
+                if (!$setting) return $default;
 
-                // Conversion dynamique selon le type
                 return self::castValue($setting->value, $setting->type ?? 'string');
-                
             } catch (\Exception $e) {
-                Log::error("Erreur récupération paramètre {$key} : " . $e->getMessage());
+                Log::error("Erreur paramètre {$key} : " . $e->getMessage());
                 return $default;
             }
         });
@@ -79,42 +84,36 @@ class Setting extends Model
     {
         if ($value === null) return null;
 
-        return match ($type) {
-            'boolean', 'bool' => filter_var($value, FILTER_VALIDATE_BOOLEAN),
+        return match (strtolower($type)) {
+            'boolean', 'bool' => in_array($value, [1, '1', true, 'true', 'on', 'yes']),
             'integer', 'int'  => (int) $value,
-            'json'            => is_string($value) ? json_decode($value, true) : $value,
             'float', 'double' => (float) $value,
+            'json'            => $this->isJson($value) ? json_decode($value, true) : $value,
+            'time', 'hour'    => !empty($value) ? Carbon::parse($value)->format('H:i') : $value,
             default           => $value, 
         };
     }
 
     /**
-     * ÉVÉNEMENTS DU MODÈLE (AUTO-CLEAN)
+     * ÉVÉNEMENTS : Nettoyage automatique du cache
      */
     protected static function booted()
     {
-        // Lorsqu'on enregistre une modification (Update ou Create)
-        static::saved(function ($setting) {
-            self::clearSettingCache($setting->key);
-        });
-
-        // Lorsqu'on supprime un paramètre
-        static::deleted(function ($setting) {
-            self::clearSettingCache($setting->key);
-        });
+        static::saved(fn($setting) => static::clearSettingCache($setting->key));
+        static::deleted(fn($setting) => static::clearSettingCache($setting->key));
     }
 
-    /**
-     * NETTOYAGE DU CACHE
-     */
-    protected static function clearSettingCache(string $key)
+    public static function clearSettingCache(string $key)
     {
-        // 1. Supprime la valeur précise
         Cache::forget("setting.{$key}");
         
-        // 2. Supprime le cache groupé utilisé par le Middleware
-        Cache::forget('app_opening_hours'); 
+        // Au lieu de flush(), on peut invalider un tag de cache si configuré
+        // Ou vider les caches de vues uniquement si nécessaire
+    }
 
-        Log::info("Action effectuée : Paramètre '{$key}' mis à jour et caches vidés.");
+    private static function isJson($string) {
+        if (!is_string($string)) return false;
+        json_decode($string);
+        return (json_last_error() == JSON_ERROR_NONE);
     }
 }

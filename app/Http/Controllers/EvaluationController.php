@@ -11,36 +11,30 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\View\View;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 
 class EvaluationController extends Controller
 {
     /**
-     * Liste des évaluations avec statistiques filtrables.
+     * 1. Liste des évaluations avec statistiques filtrables.
      */
     public function index(Request $request): View
     {
-        $agentId = $request->filled('agent_id') ? $request->get('agent_id') : null;
+        $agentSearch = $request->get('agent_id'); 
 
-        // Chargement optimisé des relations pour éviter le N/A dans la vue
-        $query = Evaluation::with(['visite.visiteur', 'agent'])
-            ->when($agentId, function ($q) use ($agentId) {
-                return $q->where('agent_id', $agentId);
-            });
+        $query = Evaluation::with(['visite.visiteur', 'agent']);
+
+        if ($agentSearch) {
+            $query->where('agent_id', $agentSearch);
+        }
 
         $evaluations = $query->orderBy('created_at', 'desc')->paginate(15);
 
-        // Statistiques calculées
-        $statsData = Evaluation::when($agentId, function ($q) use ($agentId) {
-                return $q->where('agent_id', $agentId);
+        $statsData = Evaluation::when($agentSearch, function ($q) use ($agentSearch) {
+                return $q->where('agent_id', $agentSearch);
             })
-            ->selectRaw('
-                AVG(accueil) as avg_accueil, 
-                AVG(rapidite) as avg_rapidite, 
-                AVG(satisfaction_globale) as avg_satisfaction,
-                COUNT(*) as total_avis
-            ')->first();
+            ->selectRaw('AVG(accueil) as avg_accueil, AVG(rapidite) as avg_rapidite, AVG(satisfaction_globale) as avg_satisfaction, COUNT(*) as total_avis')
+            ->first();
 
         $stats = [
             'avg_accueil'      => round($statsData->avg_accueil ?? 0, 1),
@@ -49,14 +43,14 @@ class EvaluationController extends Controller
             'total_avis'       => $statsData->total_avis ?? 0
         ];
 
-        // Liste des agents pour le filtre (Uniquement ceux qui ont le rôle agent/employé)
-        $agents = User::orderBy('name', 'asc')->get();
+        // On récupère les agents via User ou via ton modèle Agent selon ta structure
+        $agents = User::whereHas('visitesAsAgent')->orderBy('nom_complet', 'asc')->get();
 
         return view('evaluations.index', compact('evaluations', 'stats', 'agents'));
     }
 
     /**
-     * Formulaire d'évaluation.
+     * 2. Formulaire d'évaluation (Interface Visiteur).
      */
     public function create(Request $request)
     {
@@ -66,14 +60,7 @@ class EvaluationController extends Controller
             return redirect()->route('visites.index')->with('error', 'Référence de visite manquante.');
         }
 
-        $visite = Visite::with(['visiteur', 'service.chefService'])->findOrFail($visiteId);
-
-        // Validation du statut (insensible à la casse)
-        $statutValide = ['termine', 'terminee', 'sorti', 'cloture'];
-        if (!in_array(strtolower($visite->statut), $statutValide)) {
-            return redirect()->route('visites.index')
-                ->with('warning', 'La visite doit être terminée avant l\'évaluation.');
-        }
+        $visite = Visite::with(['visiteur', 'agent'])->findOrFail($visiteId);
 
         if (Evaluation::where('visite_id', $visiteId)->exists()) {
             return redirect()->route('evaluations.index')->with('info', 'Cette visite a déjà été évaluée.');
@@ -83,9 +70,9 @@ class EvaluationController extends Controller
     }
 
     /**
-     * Enregistrement sécurisé de l'évaluation.
+     * 3. Enregistrement et déclenchement des Notifications FCPB.
      */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'visite_id'            => 'required|exists:visites,id',
@@ -96,75 +83,79 @@ class EvaluationController extends Controller
         ]);
 
         try {
-            return DB::transaction(function () use ($validated, $request) {
-                $visite = Visite::findOrFail($validated['visite_id']);
-                
-                // PRIORITÉ : Récupérer l'agent réellement évalué
-                // 1. user_id (celui qui a reçu) 
-                // 2. agent_id (si défini autrement)
-                // 3. chef de service (si personne d'autre n'est lié)
-                $agentId = $visite->user_id ?? $visite->agent_id ?? ($visite->service ? $visite->service->user_id : null);
+            $visite = Visite::findOrFail($validated['visite_id']);
+            
+            $evaluation = null;
 
-                if (!$agentId) {
-                    throw new \Exception("Impossible d'attribuer cette évaluation : aucun agent n'est lié à cette visite.");
-                }
-
+            DB::transaction(function () use ($validated, $visite, &$evaluation) {
                 $evaluation = Evaluation::create([
                     'visite_id'            => $validated['visite_id'],
-                    'agent_id'             => $agentId, // Correction du N/A
+                    'agent_id'             => $visite->agent_id, 
                     'accueil'              => $validated['accueil'],
                     'rapidite'             => $validated['rapidite'],
                     'satisfaction_globale' => $validated['satisfaction_globale'],
                     'commentaire'          => $validated['commentaire'] ?? 'RAS',
                 ]);
-
-                if ($validated['satisfaction_globale'] <= 2) {
-                    $this->notifierAlerteSatisfaction($visite, $evaluation);
-                }
-
-                $message = 'Merci ! Votre évaluation a été enregistrée avec succès.';
-
-                return $request->ajax() || $request->wantsJson()
-                    ? response()->json(['status' => 'success', 'message' => $message, 'redirect' => route('evaluations.index')])
-                    : redirect()->route('evaluations.index')->with('success', $message);
             });
 
+            if ($evaluation) {
+                $this->gererEnvoiNotifications($visite, $evaluation);
+            }
+
+            return redirect()->route('evaluations.index')->with('success', 'Merci ! Votre avis a été enregistré.');
+
         } catch (\Exception $e) {
-            Log::error("Erreur Store Évaluation : " . $e->getMessage());
-            return back()->withInput()->with('error', $e->getMessage());
+            Log::error("Erreur critique FCPB - Store Évaluation : " . $e->getMessage());
+            return back()->withInput()->with('error', "Une erreur technique est survenue.");
         }
     }
 
     /**
-     * Suppression (Correction Erreur 500).
+     * Gère l'envoi des notifications (Agent systématique + Admin si note <= 2).
+     */
+    private function gererEnvoiNotifications($visite, $evaluation)
+    {
+        try {
+            // 1. RÉCUPÉRATION DE L'EMAIL DE L'AGENT
+            // On récupère l'email directement depuis l'agent lié à la visite
+            // Peu importe qu'il soit un User ou juste un Agent du répertoire
+            $emailAgent = $visite->agent->email ?? null;
+
+            // 2. ENVOI SYSTÉMATIQUE À L'AGENT (Peu importe la note)
+            if ($emailAgent) {
+                Notification::route('mail', $emailAgent)
+                    ->notify(new AlerteSatisfactionBasse($visite, $evaluation));
+                
+                Log::info("Notification envoyée à l'agent : " . $emailAgent);
+            }
+
+            // 3. ENVOI À L'ADMINISTRATEUR (Seulement si note <= 2)
+            if ($evaluation->satisfaction_globale <= 2) {
+                $admins = User::where('role', 'admin')
+                              ->where(DB::raw('LOWER(status)'), 'actif')
+                              ->get();
+                
+                if ($admins->isNotEmpty()) {
+                    Notification::send($admins, new AlerteSatisfactionBasse($visite, $evaluation));
+                    Log::info("Alerte satisfaction basse envoyée aux administrateurs.");
+                }
+            }
+        } catch (\Exception $e) {
+            Log::warning("Avis enregistré mais échec des notifications : " . $e->getMessage());
+        }
+    }
+
+    /**
+     * 4. Suppression sécurisée.
      */
     public function destroy($id): RedirectResponse
     {
         try {
             $evaluation = Evaluation::findOrFail($id);
             $evaluation->delete();
-
-            return redirect()->route('evaluations.index')->with('success', "L'évaluation a été supprimée.");
+            return redirect()->route('evaluations.index')->with('success', "L'évaluation a été retirée.");
         } catch (\Exception $e) {
-            Log::error("Erreur suppression évaluation : " . $e->getMessage());
-            return back()->with('error', "Erreur lors de la suppression.");
+            return back()->with('error', "Impossible de supprimer cette donnée.");
         }
-    }
-
-    private function notifierAlerteSatisfaction($visite, $evaluation)
-    {
-        try {
-            $admins = User::where('role', 'admin')->get();
-            if ($admins->isNotEmpty()) {
-                Notification::send($admins, new AlerteSatisfactionBasse($visite, $evaluation));
-            }
-        } catch (\Exception $e) {
-            Log::error("Échec notification : " . $e->getMessage());
-        }
-    }
-
-    public function export()
-    {
-        return back()->with('info', 'L\'exportation sera disponible prochainement.');
     }
 }

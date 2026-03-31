@@ -13,10 +13,22 @@ return new class extends Migration
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
+            // On remplace 'name' par 'nom_complet'
+            $table->string('nom_complet'); 
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            
+            // Champs personnalisés du projet FCPB-Gestion-Visiteurs
+            $table->string('role')->default('agent'); // admin, agent, responsable
+            $table->string('status')->default('active'); 
+            
+            // --- Système de double authentification (2FA) ---
+            $table->string('login_code')->nullable(); 
+            // Correction : Ajout de la colonne manquante pour l'expiration du code
+            $table->timestamp('login_code_expires_at')->nullable(); 
+            
+            $table->timestamp('last_login_at')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });

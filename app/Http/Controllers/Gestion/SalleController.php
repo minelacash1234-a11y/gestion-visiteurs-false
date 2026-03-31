@@ -77,7 +77,7 @@ class SalleController extends Controller
                 'type'            => $validated['type'],
                 'capacite'        => $validated['capacite'],
                 'capacite_max'    => $validated['capacite_max'] ?? $validated['capacite'],
-                'statut'          => 'Auto',
+                'statut'          => 'Libre', // CORRECTION : Changé de 'Auto' à 'Libre' pour éviter l'affichage "INCONNU"
                 'places_occupees' => 0,
             ]);
 
@@ -89,7 +89,7 @@ class SalleController extends Controller
     }
 
     /**
-     * 3. MISE À JOUR (Celle qui manquait et causait l'Erreur 500)
+     * 3. MISE À JOUR
      */
     public function update(Request $request, $id)
     {

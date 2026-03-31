@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Carbon\Carbon;
 
 class Evaluation extends Model
 {
@@ -34,9 +35,14 @@ class Evaluation extends Model
     ];
 
     /**
-     * Attributs virtuels ajoutés automatiquement au modèle (Accessors).
+     * Attributs virtuels ajoutés automatiquement lors de la conversion en JSON/Array.
      */
-    protected $appends = ['moyenne_score', 'performance_label', 'date_evaluee'];
+    protected $appends = [
+        'moyenne_score', 
+        'performance_label', 
+        'performance_badge_color', 
+        'date_evaluee'
+    ];
 
     /*
     |--------------------------------------------------------------------------
@@ -53,42 +59,43 @@ class Evaluation extends Model
     }
 
     /**
-     * L'évaluation est liée à un agent (modèle User).
-     * Le withDefault() évite le "N/A" ou les erreurs sur les données orphelines.
+     * L'évaluation est liée à l'agent (User).
+     * withDefault assure que l'affichage ne plante pas si l'user est supprimé.
      */
     public function agent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'agent_id')->withDefault([
-            'name' => 'Agent non assigné'
+            'name' => 'Agent inconnu',
+            'nom_complet' => 'Agent inconnu'
         ]);
     }
 
     /*
     |--------------------------------------------------------------------------
-    | ACCESSEURS (LOGIQUE MÉTIER)
+    | ACCESSEURS (LOGIQUE MÉTIER FCPB)
     |--------------------------------------------------------------------------
     */
 
     /**
      * Calcule la moyenne des scores.
-     * Utilisation : $evaluation->moyenne_score
      */
     public function getMoyenneScoreAttribute(): float
     {
-        $scores = array_filter([
-            $this->accueil, 
-            $this->rapidite, 
-            $this->satisfaction_globale
-        ]);
+        $scores = [
+            (int) ($this->accueil ?? 0), 
+            (int) ($this->rapidite ?? 0), 
+            (int) ($this->satisfaction_globale ?? 0)
+        ];
         
-        if (empty($scores)) return 0.0;
+        $filtered = array_filter($scores, fn($val) => $val > 0);
         
-        return round(array_sum($scores) / count($scores), 1);
+        if (count($filtered) === 0) return 0.0;
+        
+        return round(array_sum($filtered) / count($filtered), 1);
     }
 
     /**
      * Retourne un label textuel basé sur la moyenne.
-     * Utilisation : $evaluation->performance_label
      */
     public function getPerformanceLabelAttribute(): string
     {
@@ -103,26 +110,27 @@ class Evaluation extends Model
     }
 
     /**
-     * Retourne la couleur CSS associée à la performance.
+     * Retourne la couleur associée (Identité visuelle FCPB).
      */
     public function getPerformanceBadgeColorAttribute(): string
     {
         $moyenne = $this->moyenne_score;
 
         return match (true) {
-            $moyenne >= 4.5 => 'success',
-            $moyenne >= 3.5 => 'info',
-            $moyenne >= 2.5 => 'warning',
-            default         => 'danger',
+            $moyenne >= 3.5 => '#2d8a42', // Vert FCPB
+            $moyenne >= 2.5 => '#ffc107', // Warning (Jaune)
+            default         => '#dc3545', // Danger (Rouge)
         };
     }
 
     /**
-     * Date formatée pour l'affichage humain.
-     * Utilisation : $evaluation->date_evaluee
+     * Date formatée en français.
      */
     public function getDateEvalueeAttribute(): string
     {
-        return $this->created_at ? $this->created_at->translatedFormat('d F Y à H:i') : 'Date inconnue';
+        if (!$this->created_at) return 'Date inconnue';
+        
+        // On force la localisation en français pour Carbon
+        return ucfirst($this->created_at->locale('fr')->translatedFormat('d F Y à H:i'));
     }
 }

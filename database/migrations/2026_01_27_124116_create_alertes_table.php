@@ -14,51 +14,47 @@ return new class extends Migration
         Schema::create('alertes', function (Blueprint $table) {
             $table->id();
             
-            // Relation avec l'utilisateur (Traçabilité)
+            // Relation avec l'utilisateur (Auteur de l'alerte)
             $table->foreignId('user_id')
                   ->nullable()
                   ->constrained('users')
                   ->onDelete('set null');
 
-            // Relation avec la visite (Celle qui causait l'erreur "Column not found")
-            // On la met en nullable() dès le départ pour satisfaire la migration de février
+            // Relation avec la visite (Si l'alerte concerne un visiteur précis)
             $table->foreignId('visite_id')
                   ->nullable() 
                   ->constrained('visites')
                   ->onDelete('cascade');
 
-            // Relation avec la salle (Localisation)
+            // Relation avec la salle (Périmètre concerné)
             $table->foreignId('salle_id')
                   ->nullable()
                   ->constrained('salles')
                   ->onDelete('set null');
 
             // Contenu de l'alerte
-            $table->string('titre', 150);
-            
-            /** * On garde 'message' comme colonne principale car les migrations 
-             * de suivi de sécurité l'exigent.
-             */
-            $table->text('message'); 
+            $table->string('titre', 150); // Objet du message
+            $table->text('message');      // Contenu détaillé
             $table->text('description')->nullable();
 
             // Catégorisation
+            // AJOUT : 'danger_modere' et 'travaux' pour correspondre au formulaire
             $table->enum('type', ['travaux', 'maintenance', 'danger_modere', 'exercice', 'securite'])
                   ->default('maintenance');
             
-            $table->enum('priorite', ['basse', 'moyenne', 'haute'])
-                  ->default('moyenne');
+            // CORRECTION : Utilisation de 'normale' et 'haute' pour stopper l'erreur SQL "Data truncated"
+            $table->enum('priorite', ['normale', 'haute'])
+                  ->default('normale');
             
             $table->enum('statut', ['actif', 'resolu', 'ignore'])
                   ->default('actif');
 
-            /**
-             * AJOUT ANTICIPÉ : Demandé par la migration de suivi de sécurité
-             */
+            // Suivi de l'état
             $table->boolean('est_resolue')->default(false);
 
-            // Indexation pour les performances (Recherche rapide par statut/priorité)
+            // Indexation pour les performances
             $table->index(['statut', 'priorite']);
+            $table->index('created_at'); // Utile pour le journal chronologique
             
             $table->timestamps();
         });

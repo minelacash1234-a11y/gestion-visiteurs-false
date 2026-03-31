@@ -10,17 +10,19 @@
             </h4>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb small mb-0">
-                    <li class="breadcrumb-item"><a href="{{ route('utilisateurs.index') }}" class="text-decoration-none text-muted">Utilisateurs</a></li>
-                    <li class="breadcrumb-item active text-success fw-medium">{{ $utilisateur->name }}</li>
+                    {{-- Correction : Ajout du préfixe 'admin.' --}}
+                    <li class="breadcrumb-item"><a href="{{ route('admin.utilisateurs.index') }}" class="text-decoration-none text-muted">Utilisateurs</a></li>
+                    <li class="breadcrumb-item active text-success fw-medium">{{ $utilisateur->nom_complet }}</li>
                 </ol>
             </nav>
         </div>
-        <a href="{{ route('utilisateurs.index') }}" class="btn btn-outline-secondary rounded-pill px-3 shadow-sm bg-white">
+        {{-- Correction : Ajout du préfixe 'admin.' --}}
+        <a href="{{ route('admin.utilisateurs.index') }}" class="btn btn-outline-secondary rounded-pill px-3 shadow-sm bg-white">
             <i class="fas fa-arrow-left me-1"></i> Retour à la liste
         </a>
     </div>
 
-    {{-- Messages d'alerte personnalisés RCPB --}}
+    {{-- Messages d'alerte --}}
     @if(session('success'))
         <div class="alert alert-success border-0 shadow-sm mb-4 d-flex align-items-center" role="alert">
             <i class="fas fa-check-circle me-3 fa-lg"></i>
@@ -37,16 +39,16 @@
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-body text-center pt-5">
                     <div class="position-relative d-inline-block mb-3">
-                        {{-- Avatar Vert RCPB --}}
                         <div class="avatar-xl bg-success text-white rounded-circle d-flex align-items-center justify-content-center mx-auto shadow" style="width: 100px; height: 100px; font-size: 2.5rem; font-weight: bold; border: 4px solid #fff;">
-                            {{ strtoupper(substr($utilisateur->name, 0, 1)) }}
+                            {{ strtoupper(substr($utilisateur->nom_complet, 0, 1)) }}
                         </div>
-                        <span class="position-absolute bottom-0 end-0 badge rounded-pill {{ $utilisateur->status === 'actif' ? 'bg-success' : 'bg-danger' }} border border-3 border-white p-2" title="Statut : {{ ucfirst($utilisateur->status) }}">
+                        {{-- Correction : Vérification du statut 'active' --}}
+                        <span class="position-absolute bottom-0 end-0 badge rounded-pill {{ strtolower($utilisateur->status) === 'active' ? 'bg-success' : 'bg-danger' }} border border-3 border-white p-2" title="Statut : {{ ucfirst($utilisateur->status) }}">
                             <span class="visually-hidden">Statut</span>
                         </span>
                     </div>
                     
-                    <h5 class="fw-bold mb-1 text-dark">{{ $utilisateur->name }}</h5>
+                    <h5 class="fw-bold mb-1 text-dark">{{ $utilisateur->nom_complet }}</h5>
                     <p class="text-muted small mb-3">{{ $utilisateur->email }}</p>
                     
                     <div class="d-flex justify-content-center gap-2 mb-4">
@@ -73,12 +75,11 @@
                     </div>
 
                     <div class="d-grid gap-2 mt-4 px-3">
-                        <a href="{{ route('utilisateurs.edit', $utilisateur->id) }}" class="btn btn-success shadow-sm rounded-pill py-2">
+                        <a href="{{ route('admin.utilisateurs.edit', $utilisateur->id) }}" class="btn btn-success shadow-sm rounded-pill py-2">
                             <i class="fas fa-user-edit me-1"></i> Modifier le profil
                         </a>
                         
-                        {{-- Formulaire Reset Password avec style RCPB --}}
-                        <form action="{{ route('utilisateurs.reset-password', $utilisateur->id) }}" method="POST" onsubmit="return confirm('Générer un nouveau mot de passe pour cet utilisateur ?')">
+                        <form action="{{ route('admin.utilisateurs.reset-password', $utilisateur->id) }}" method="POST" onsubmit="return confirm('Générer un nouveau mot de passe pour cet utilisateur ?')">
                             @csrf
                             <button type="submit" class="btn btn-outline-success w-100 rounded-pill shadow-sm mt-2 py-2 fw-medium">
                                 <i class="fas fa-key me-1"></i> Réinitialiser le mot de passe
@@ -149,16 +150,13 @@
                                         <div class="opacity-25 mb-3">
                                             <i class="fas fa-clipboard-list fa-3x text-success"></i>
                                         </div>
-                                        <p class="text-muted mb-0">Aucun historique d'activité pour cet utilisateur.</p>
+                                        <p class="text-muted mb-0">Aucun historique d'activité.</p>
                                     </td>
                                 </tr>
                                 @endforelse
                             </tbody>
                         </table>
                     </div>
-                </div>
-                <div class="card-footer bg-light border-0 text-center py-2">
-                    <small class="text-muted" style="font-size: 0.7rem;">Système de Traçabilité Sécurisé - RCPB © 2026</small>
                 </div>
             </div>
         </div>
@@ -167,7 +165,6 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        // Initialisation des tooltips Bootstrap 5
         var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
         var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
             return new bootstrap.Tooltip(tooltipTriggerEl)

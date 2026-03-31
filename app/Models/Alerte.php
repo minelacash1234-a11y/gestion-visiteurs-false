@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Auth;
 
 class Alerte extends Model
 {
@@ -12,23 +13,32 @@ class Alerte extends Model
 
     /**
      * Les attributs qui peuvent être assignés massivement.
-     * Inclus les colonnes détectées en base de données pour éviter l'erreur 1364.
      */
     protected $fillable = [
-        'titre',          // Optionnel selon votre migration
-        'description',    // Optionnel selon votre migration
-        'message',        // CHAMP CRITIQUE : requis par votre base de données
-        'type',           // travaux, maintenance, danger_modere, exercice
-        'priorite',       // normale, haute
-        'statut',         // actif, resolu
-        'est_resolue',    // CHAMP CRITIQUE : requis par votre base de données
-        'visite_id',      // CHAMP CRITIQUE : requis par votre base de données (nullable)
-        'salle_id',       // Zone concernée
-        'user_id',        // Auteur de l'alerte
+        'titre',          // Requis par la migration (Objet)
+        'description',    
+        'message',        // Détails de l'intervention
+        'type',           // Enum: travaux, maintenance, danger_modere, exercice, securite
+        'priorite',       // Enum: normale, haute
+        'statut',         // Enum: actif, resolu, ignore
+        'est_resolue',    
+        'visite_id',      
+        'salle_id',       
+        'user_id',        
     ];
 
     /**
-     * Les attributs qui doivent être castés.
+     * Valeurs par défaut pour éviter les erreurs SQL 1364.
+     */
+    protected $attributes = [
+        'type' => 'maintenance',
+        'priorite' => 'normale',
+        'statut' => 'actif',
+        'est_resolue' => false,
+    ];
+
+    /**
+     * Casts des types de données.
      */
     protected $casts = [
         'est_resolue' => 'boolean',
@@ -36,69 +46,84 @@ class Alerte extends Model
         'updated_at'  => 'datetime',
     ];
 
+    /**
+     * Auto-remplissage de l'auteur lors de la création via l'interface.
+     */
+    protected static function booted()
+    {
+        static::creating(function ($alerte) {
+            if (Auth::check() && !$alerte->user_id) {
+                $alerte->user_id = Auth::id();
+            }
+        });
+    }
+
     // =========================================================================
-    // RELATIONS
+    // RELATIONS (Sécurisées avec withDefault)
     // =========================================================================
 
-    /**
-     * Obtenir la salle ou zone concernée par l'alerte.
-     */
     public function salle(): BelongsTo
     {
-        return $this->belongsTo(Salle::class);
+        return $this->belongsTo(Salle::class, 'salle_id')->withDefault([
+            'nom' => 'Ensemble du bâtiment'
+        ]);
     }
 
-    /**
-     * Obtenir l'utilisateur (agent/admin) qui a créé l'alerte.
-     */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withDefault([
+            'name' => 'Système / Automate'
+        ]);
     }
 
-    /**
-     * Obtenir la visite liée (si applicable).
-     */
     public function visite(): BelongsTo
     {
-        return $this->belongsTo(Visite::class);
+        return $this->belongsTo(Visite::class, 'visite_id');
     }
 
     // =========================================================================
-    // SCOPES (Filtres réutilisables)
+    // SCOPES (Pour les statistiques du Dashboard)
     // =========================================================================
 
-    /**
-     * Scope pour récupérer uniquement les alertes non résolues.
-     */
     public function scopeActif($query)
     {
         return $query->where('est_resolue', false);
     }
 
-    /**
-     * Scope pour récupérer les alertes par priorité haute.
-     */
     public function scopeCritique($query)
     {
         return $query->where('priorite', 'haute');
     }
 
     // =========================================================================
-    // ACCESSEURS
+    // ACCESSEURS (Formatting Blade)
     // =========================================================================
 
     /**
-     * Récupérer une version formatée du type pour l'affichage.
+     * Badge HTML pour le type (Design Bootstrap).
      */
-    public function getTypeLabelAttribute(): string
+    public function getTypeBadgeAttribute(): string
     {
-        return match($this->type) {
-            'travaux' => '🚧 Travaux',
-            'maintenance' => '🛠️ Maintenance',
-            'danger_modere' => '⚠️ Vigilance',
-            'exercice' => '🔔 Exercice',
-            default => '🔔 Information',
+        $config = match($this->type) {
+            'travaux'       => ['class' => 'bg-info', 'label' => '🚧 Travaux'],
+            'maintenance'   => ['class' => 'bg-secondary', 'label' => '🛠️ Maintenance'],
+            'danger_modere' => ['class' => 'bg-warning text-dark', 'label' => '⚠️ Vigilance'],
+            'exercice'      => ['class' => 'bg-dark', 'label' => '🔔 Exercice'],
+            'securite'      => ['class' => 'bg-danger', 'label' => '🛡️ Sécurité'],
+            default         => ['class' => 'bg-primary', 'label' => '🔔 Info'],
         };
+
+        return sprintf('<span class="badge %s rounded-pill">%s</span>', $config['class'], $config['label']);
+    }
+
+    /**
+     * Badge HTML pour la priorité.
+     */
+    public function getPrioriteBadgeAttribute(): string
+    {
+        if ($this->priorite === 'haute') {
+            return '<span class="badge bg-danger border border-light shadow-sm"><i class="bi bi-lightning-fill"></i> HAUTE</span>';
+        }
+        return '<span class="badge bg-success-subtle text-success border border-success">NORMALE</span>';
     }
 }

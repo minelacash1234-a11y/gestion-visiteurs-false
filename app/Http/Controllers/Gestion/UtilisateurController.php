@@ -19,11 +19,10 @@ class UtilisateurController extends Controller
     {
         $search = $request->query('search');
 
-        // Correction : Tri par date de création décroissante (latest) 
-        // pour que le nouveau compte s'affiche en haut de la liste.
         $utilisateurs = User::when($search, function ($query, $search) {
             return $query->where(function($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
+                // Utilisation de nom_complet pour la recherche
+                $q->where('nom_complet', 'LIKE', "%{$search}%")
                   ->orWhere('email', 'LIKE', "%{$search}%");
             });
         })
@@ -31,11 +30,10 @@ class UtilisateurController extends Controller
         ->paginate(10)
         ->withQueryString();
 
-        // Optimisation des statistiques en une seule requête si possible, 
-        // ou restons simple pour la lisibilité :
         $stats = [
-            'actifs'   => User::where('status', 'actif')->count(),
-            'inactifs' => User::where('status', 'inactif')->count(),
+            // Synchronisation avec les valeurs 'active' et 'inactive'
+            'actifs'   => User::where('status', 'active')->count(),
+            'inactifs' => User::where('status', 'inactive')->count(),
             'admins'   => User::where('role', 'admin')->count(),
         ];
 
@@ -56,25 +54,24 @@ class UtilisateurController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name'     => 'required|string|max:255',
-            'email'    => 'required|email|unique:users,email',
-            'role'     => 'required|in:admin,agent,responsable,superviseur',
-            'password' => 'required|min:8|confirmed'
+            'nom_complet' => 'required|string|max:255',
+            'email'       => 'required|email|unique:users,email',
+            'role'        => 'required|in:admin,agent,responsable,superviseur',
+            'password'    => 'required|min:8|confirmed'
         ]);
 
         $utilisateur = User::create([
-            'name'     => $request->name,
-            'email'    => $request->email,
-            'role'     => $request->role,
-            'password' => Hash::make($request->password),
-            'status'   => 'actif',
+            'nom_complet' => $request->nom_complet,
+            'email'       => $request->email,
+            'role'        => $request->role,
+            'password'    => Hash::make($request->password),
+            'status'      => 'active', // Par défaut 'active' à la création
         ]);
 
-        $this->logAction($request, 'CREATE_USER', $utilisateur->id, null, $utilisateur->only(['name', 'email', 'role', 'status']));
+        $this->logAction($request, 'CREATE_USER', $utilisateur->id, null, $utilisateur->only(['nom_complet', 'email', 'role', 'status']));
 
-        // Utilisation du nom de route correct selon votre structure
         return redirect()->route('admin.utilisateurs.index')
-            ->with('success', "L'utilisateur {$utilisateur->name} a été créé avec succès.");
+            ->with('success', "L'utilisateur {$utilisateur->nom_complet} a été créé avec succès.");
     }
 
     /**
@@ -86,7 +83,7 @@ class UtilisateurController extends Controller
         
         $logs = AuditLog::where('record_id', $id)
                         ->where('table_name', 'users')
-                        ->latest() // Utilisation de latest() pour les logs aussi
+                        ->latest()
                         ->take(50)
                         ->get();
 
@@ -110,22 +107,32 @@ class UtilisateurController extends Controller
         $utilisateur = User::findOrFail($id);
 
         $request->validate([
-            'name'  => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $utilisateur->id,
-            'role'  => 'required|in:admin,agent,responsable,superviseur',
+            'nom_complet' => 'required|string|max:255',
+            'email'       => 'required|email|unique:users,email,' . $utilisateur->id,
+            'role'        => 'required|in:admin,agent,responsable,superviseur',
+            'status'      => 'required|in:active,inactive', // Validation du statut ajoutée
+            'password'    => 'nullable|min:8|confirmed' 
         ]);
 
-        $oldValues = $utilisateur->only(['name', 'email', 'role', 'status']);
-        $utilisateur->update($request->only(['name', 'email', 'role']));
+        $oldValues = $utilisateur->only(['nom_complet', 'email', 'role', 'status']);
+        
+        // On récupère explicitement le statut depuis la requête
+        $data = $request->only(['nom_complet', 'email', 'role', 'status']);
+        
+        if ($request->filled('password')) {
+            $data['password'] = Hash::make($request->password);
+        }
 
-        $this->logAction($request, 'UPDATE_USER', $utilisateur->id, $oldValues, $utilisateur->only(['name', 'email', 'role', 'status']));
+        $utilisateur->update($data);
+
+        $this->logAction($request, 'UPDATE_USER', $utilisateur->id, $oldValues, $utilisateur->only(['nom_complet', 'email', 'role', 'status']));
 
         return redirect()->route('admin.utilisateurs.index')
-            ->with('success', "L'utilisateur {$utilisateur->name} a été mis à jour.");
+            ->with('success', "L'utilisateur {$utilisateur->nom_complet} a été mis à jour.");
     }
 
     /**
-     * ACTIVATION / DÉSACTIVATION
+     * ACTIVATION / DÉSACTIVATION RAPIDE
      */
     public function toggle(Request $request, $id)
     {
@@ -136,24 +143,22 @@ class UtilisateurController extends Controller
         }
 
         $oldStatus = $utilisateur->status;
-        // Gestion de la casse pour éviter les erreurs de comparaison
-        $nouveauStatut = (strtolower($oldStatus) === 'actif') ? 'inactif' : 'actif';
+        $nouveauStatut = (strtolower($oldStatus) === 'active') ? 'inactive' : 'active';
 
         $utilisateur->update(['status' => $nouveauStatut]);
 
         $this->logAction($request, 'TOGGLE_USER_STATUS', $utilisateur->id, ['status' => $oldStatus], ['status' => $nouveauStatut]);
 
-        $message = $nouveauStatut === 'actif' ? 'activé' : 'désactivé';
-        return back()->with('success', "Le compte de {$utilisateur->name} a été $message.");
+        $message = $nouveauStatut === 'active' ? 'activé' : 'désactivé';
+        return back()->with('success', "Le compte de {$utilisateur->nom_complet} a été $message.");
     }
 
     /**
-     * RÉINITIALISATION DU MOT DE PASSE
+     * RÉINITIALISATION DU MOT DE PASSE (Format FCPB)
      */
     public function resetPassword(Request $request, $id)
     {
         $utilisateur = User::findOrFail($id);
-        // Format personnalisé FCPB
         $nouveauMdp = "FCPB-" . Str::upper(Str::random(6));
 
         $utilisateur->update([
@@ -162,7 +167,7 @@ class UtilisateurController extends Controller
 
         $this->logAction($request, 'RESET_PASSWORD', $utilisateur->id);
 
-        return back()->with('success', "Nouveau mot de passe pour {$utilisateur->name} : {$nouveauMdp}");
+        return back()->with('success', "Nouveau mot de passe pour {$utilisateur->nom_complet} : {$nouveauMdp}");
     }
 
     /**
@@ -176,7 +181,7 @@ class UtilisateurController extends Controller
             return back()->with('error', 'Action impossible : Vous ne pouvez pas supprimer votre propre compte.');
         }
 
-        $this->logAction(request(), 'DELETE_USER', $utilisateur->id, $utilisateur->only(['name', 'email', 'role']));
+        $this->logAction(request(), 'DELETE_USER', $utilisateur->id, $utilisateur->only(['nom_complet', 'email', 'role']));
 
         $utilisateur->delete();
 

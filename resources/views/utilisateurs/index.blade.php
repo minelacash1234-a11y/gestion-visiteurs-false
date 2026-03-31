@@ -39,9 +39,8 @@
         </div>
     </div>
 
-    {{-- STATISTIQUES AVEC TEXTES EXACTS ET COULEURS DOUCES --}}
+    {{-- STATISTIQUES --}}
     <div class="row g-3 mb-4 text-center">
-        {{-- TOTAL : BLEU --}}
         <div class="col-md-3">
             <div class="card border-0 shadow-sm p-3 h-100 card-stat" style="background-color: #e7f1ff; border-bottom: 4px solid #0d6efd !important;">
                 <div class="text-uppercase fw-bold text-muted small mb-1" style="letter-spacing: 0.5px;">TOTAL</div>
@@ -52,7 +51,6 @@
             </div>
         </div>
 
-        {{-- ADMINISTRATEURS : ROUGE --}}
         <div class="col-md-3">
             <div class="card border-0 shadow-sm p-3 h-100 card-stat" style="background-color: #f8d7da; border-bottom: 4px solid #dc3545 !important;">
                 <div class="text-uppercase fw-bold text-muted small mb-1" style="letter-spacing: 0.5px;">ADMINISTRATEURS</div>
@@ -63,7 +61,6 @@
             </div>
         </div>
 
-        {{-- ACTIFS : VERT --}}
         <div class="col-md-3">
             <div class="card border-0 shadow-sm p-3 h-100 card-stat" style="background-color: #d1e7dd; border-bottom: 4px solid #198754 !important;">
                 <div class="text-uppercase fw-bold text-muted small mb-1" style="letter-spacing: 0.5px;">ACTIFS</div>
@@ -74,7 +71,6 @@
             </div>
         </div>
 
-        {{-- INACTIFS : JAUNE --}}
         <div class="col-md-3">
             <div class="card border-0 shadow-sm p-3 h-100 card-stat" style="background-color: #fff3cd; border-bottom: 4px solid #ffc107 !important;">
                 <div class="text-uppercase fw-bold text-muted small mb-1" style="letter-spacing: 0.5px;">INACTIFS</div>
@@ -86,7 +82,7 @@
         </div>
     </div>
 
-    {{-- TABLEAU DES ACTIONS --}}
+    {{-- TABLEAU --}}
     <div class="card shadow-sm border-0 overflow-hidden">
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -110,11 +106,12 @@
                             <td>
                                 <div class="d-flex align-items-center">
                                     <div class="avatar-sm me-3 bg-success-subtle text-success rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 40px; height: 40px; min-width: 40px;">
-                                        {{ strtoupper(substr($u->name, 0, 1)) }}
+                                        {{ strtoupper(substr($u->nom_complet, 0, 1)) }}
                                     </div>
                                     <div>
-                                        <span class="fw-bold d-block text-dark">{{ $u->name }}</span>
+                                        <span class="fw-bold d-block text-dark">{{ $u->nom_complet }}</span>
                                         <small class="text-muted text-nowrap">
+                                            {{-- Correction : Ajout de l'heure d'inscription --}}
                                             Inscrit le {{ $u->created_at->format('d/m/Y') }} à {{ $u->created_at->format('H:i') }}
                                         </small>
                                     </div>
@@ -128,7 +125,8 @@
                                 </span>
                             </td>
                             <td>
-                                @if(strtolower($u->status) === 'actif')
+                                {{-- Correction : Alignement sur le statut 'active' --}}
+                                @if(strtolower($u->status) === 'active')
                                     <span class="badge bg-success-subtle text-success border border-success px-3 rounded-pill fw-normal">
                                         <i class="bi bi-check-circle-fill me-1"></i> Actif
                                     </span>
@@ -140,27 +138,27 @@
                             </td>
                             <td class="text-center px-3">
                                 <div class="d-flex justify-content-center gap-1">
-                                    <a href="{{ route('admin.utilisateurs.show', $u->id) }}" class="btn btn-light btn-sm border border-info-subtle text-info shadow-none action-btn" title="Détails">
+                                    <a href="{{ route('admin.utilisateurs.show', $u->id) }}" class="btn btn-light btn-sm border border-info-subtle text-info action-btn" title="Détails">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    <a href="{{ route('admin.utilisateurs.edit', $u->id) }}" class="btn btn-light btn-sm border border-warning-subtle text-warning shadow-none action-btn" title="Modifier">
+                                    <a href="{{ route('admin.utilisateurs.edit', $u->id) }}" class="btn btn-light btn-sm border border-warning-subtle text-warning action-btn" title="Modifier">
                                         <i class="bi bi-pencil-square"></i>
                                     </a>
                                     @if($u->id !== Auth::id())
                                     <form action="{{ route('admin.utilisateurs.toggle', $u->id) }}" method="POST" class="d-inline">
                                         @csrf @method('PATCH')
-                                        <button type="submit" class="btn btn-light btn-sm border {{ strtolower($u->status) === 'actif' ? 'border-success-subtle text-success' : 'border-secondary-subtle text-secondary' }} shadow-none action-btn" title="{{ strtolower($u->status) === 'actif' ? 'Désactiver' : 'Activer' }}">
-                                            <i class="bi {{ strtolower($u->status) === 'actif' ? 'bi-toggle-on' : 'bi-toggle-off' }}"></i>
+                                        <button type="submit" class="btn btn-light btn-sm border {{ strtolower($u->status) === 'active' ? 'border-success-subtle text-success' : 'border-secondary-subtle text-secondary' }} action-btn" title="{{ strtolower($u->status) === 'active' ? 'Désactiver' : 'Activer' }}">
+                                            <i class="bi {{ strtolower($u->status) === 'active' ? 'bi-toggle-on' : 'bi-toggle-off' }}"></i>
                                         </button>
                                     </form>
                                     <form action="{{ route('admin.utilisateurs.destroy', $u->id) }}" method="POST" class="d-inline">
                                         @csrf @method('DELETE')
-                                        <button type="submit" class="btn btn-light btn-sm border border-danger-subtle text-danger shadow-none action-btn" title="Supprimer" onclick="return confirm('Supprimer {{ $u->name }} ?')">
+                                        <button type="submit" class="btn btn-light btn-sm border border-danger-subtle text-danger action-btn" title="Supprimer" onclick="return confirm('Supprimer {{ $u->nom_complet }} ?')">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
                                     @else
-                                    <div class="btn btn-sm btn-light border-0 disabled text-muted action-btn" title="Action impossible sur vous-même">
+                                    <div class="btn btn-sm btn-light border-0 disabled text-muted action-btn">
                                         <i class="bi bi-lock"></i>
                                     </div>
                                     @endif
@@ -169,10 +167,7 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="6" class="text-center py-5">
-                                <i class="bi bi-people text-muted opacity-25" style="font-size: 3rem;"></i><br>
-                                <span class="text-muted">Aucun utilisateur ne correspond à votre recherche.</span>
-                            </td>
+                            <td colspan="6" class="text-center py-5 text-muted">Aucun résultat.</td>
                         </tr>
                         @endforelse
                     </tbody>
@@ -182,26 +177,16 @@
         
         @if($utilisateurs->hasPages())
         <div class="card-footer bg-white border-top py-3">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
-                <small class="text-muted fw-medium">
-                    Affichage de <b>{{ $utilisateurs->firstItem() }}</b> à <b>{{ $utilisateurs->lastItem() }}</b> sur <b>{{ $utilisateurs->total() }}</b>
-                </small>
-                <div class="pagination-sm">
-                    {{ $utilisateurs->appends(request()->input())->links() }}
-                </div>
-            </div>
+            {{ $utilisateurs->appends(request()->input())->links() }}
         </div>
         @endif
     </div>
 </div>
 
 <style>
-    .card-stat { transition: transform 0.2s ease; cursor: default; }
+    .card-stat { transition: transform 0.2s ease; }
     .card-stat:hover { transform: translateY(-3px); }
-    .display-6 { font-size: 2.2rem; line-height: 1.2; }
     .action-btn { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; }
     .text-warning-emphasis { color: #856404 !important; }
-    .table thead th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 700; color: #555; }
-    .table-hover tbody tr:hover { background-color: rgba(25, 135, 84, 0.03); }
 </style>
 @endsection
