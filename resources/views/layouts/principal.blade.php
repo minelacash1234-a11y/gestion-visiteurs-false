@@ -5,36 +5,88 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     
-    <title>{{ \App\Models\Setting::get('app_name', 'FCPB') }} - @yield('title', 'Système de Gestion')</title>
+    <title>{{ $appSettings['app_name'] ?? 'FCPB' }} - @yield('title', 'Système de Gestion')</title>
 
-    {{-- CSS Local --}}
     <link rel="stylesheet" href="{{ asset('css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/bootstrap-icons.css') }}">
     
+    <link rel="stylesheet" href="{{ asset('css/custom_fcpb.css') }}">
+    
     <style>
         :root { 
             --sidebar-width: 260px; 
-            --fcpb-green: {{ \App\Models\Setting::get('primary_color', '#2d8a42') }}; 
-            --fcpb-green-dark: {{ \App\Models\Setting::get('secondary_color', '#1e5e2d') }}; 
+            /* Couleurs FCPB strictes */
+            --fcpb-green: {{ $appSettings['primary_color'] ?? '#008751' }}; 
+            --fcpb-green-dark: {{ $appSettings['secondary_color'] ?? '#006837' }}; 
             --fcpb-light: #f4f7fe; 
             --fcpb-white: #ffffff;
+            --fcpb-warning: #ffc107;
+            --fcpb-shadow: rgba(0, 135, 81, 0.25);
         }
         
         body { 
             margin: 0; padding: 0; min-height: 100vh;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
             background-color: var(--fcpb-light);
-            background-image: linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.92)), url('{{ asset("img/batiment_fcpb.jpg") }}');
+            background-image: linear-gradient(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.94)), url('{{ asset("img/batiment_fcpb.jpg") }}');
             background-size: cover;
             background-position: center;
             background-attachment: fixed;
         }
 
+        /* --- SUPPRESSION TOTALE DU BLEU (SELECT2 & BOOTSTRAP) --- */
+
+        /* 1. Select2 : Bordures et Focus */
+        .select2-container--bootstrap-5.select2-container--focus .select2-selection,
+        .select2-container--bootstrap-5.select2-container--open .select2-selection {
+            border-color: var(--fcpb-green) !important;
+            box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;
+        }
+
+        /* 2. Select2 : Éléments survolés dans la liste (Correction spécifique pour le bleu) */
+        .select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option--highlighted,
+        .select2-container--bootstrap-5 .select2-results__option--highlighted.select2-results__option--selectable {
+            background-color: var(--fcpb-green) !important;
+            color: white !important;
+        }
+
+        /* Correction pour l'élément sélectionné qui reste bleu parfois */
+        .select2-container--bootstrap-5 .select2-results__option[aria-selected=true] {
+            background-color: var(--fcpb-shadow) !important;
+            color: var(--fcpb-green-dark) !important;
+        }
+
+        /* 3. Select2 : Champ de recherche interne */
+        .select2-container--bootstrap-5 .select2-search__field:focus {
+            border-color: var(--fcpb-green) !important;
+            box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;
+            outline: none !important;
+        }
+
+        /* 4. Boutons Primaires & Success (Surcharge Bootstrap) */
+        .btn-primary, .btn-success {
+            background-color: var(--fcpb-green) !important;
+            border-color: var(--fcpb-green) !important;
+            color: white !important;
+        }
+        .btn-primary:hover, .btn-primary:active, .btn-primary:focus,
+        .btn-success:hover, .btn-success:active, .btn-success:focus {
+            background-color: var(--fcpb-green-dark) !important;
+            border-color: var(--fcpb-green-dark) !important;
+            box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;
+        }
+
+        /* 5. Inputs standards (Focus hors Select2) */
+        .form-control:focus, .form-select:focus {
+            border-color: var(--fcpb-green) !important;
+            box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;
+        }
+
+        /* --- STRUCTURE & NAVIGATION --- */
         .select2-container { z-index: 2051 !important; }
-        .select2-search__field { outline: none !important; }
 
         .sidebar { 
             width: var(--sidebar-width); height: 100vh; position: fixed; 
@@ -65,6 +117,7 @@
         .main-content { 
             margin-left: var(--sidebar-width); padding: 2rem; 
             transition: margin 0.3s ease; min-height: 100vh;
+            display: flex; flex-direction: column;
         }
         
         .top-header { 
@@ -82,6 +135,8 @@
             border: 2px solid var(--fcpb-green-dark); overflow: hidden; 
         }
 
+        .text-success { color: var(--fcpb-green) !important; }
+
         .alert-hors-service {
             background: #fff3cd; color: #856404; border: 1px solid #ffeeba;
             border-radius: 12px; padding: 15px 20px; margin-bottom: 25px;
@@ -89,12 +144,9 @@
             box-shadow: 0 4px 12px rgba(0,0,0,0.05);
         }
 
-        .select2-container--bootstrap-5 .select2-selection {
-            border-radius: 8px;
-            border: 1px solid var(--fcpb-green) !important;
-        }
-        .select2-container--bootstrap-5 .select2-results__option--highlighted {
-            background-color: var(--fcpb-green) !important;
+        .footer-dynamic {
+            margin-top: auto; padding: 2rem 0; text-align: center;
+            font-size: 0.85rem; color: #6c757d;
         }
 
         @media (max-width: 992px) { 
@@ -110,10 +162,13 @@
 @auth
     <nav class="sidebar shadow" id="sidebar">
         <div class="sidebar-header">
-            @php $logo = \App\Models\Setting::get('logo', 'img/logo-fcpb.png'); @endphp
-            <img src="{{ asset('storage/' . $logo) }}" onerror="this.src='{{ asset('img/logo-fcpb.png') }}'" alt="Logo" class="bg-white rounded-circle p-1 mb-2 shadow-sm" width="60" height="60" style="object-fit: contain;">
-            <h5 class="fw-bold mb-0 text-white">{{ \App\Models\Setting::get('app_name', 'FCPB') }}</h5>
-            <small class="opacity-75 text-white">{{ \App\Models\Setting::get('app_slogan', 'Coopérative au service de ses membres') }}</small>
+            @php 
+                $logoPath = isset($appSettings['logo']) ? asset('storage/' . $appSettings['logo']) : asset('img/logo-fcpb.png');
+            @endphp
+            <img src="{{ $logoPath }}" onerror="this.src='{{ asset('img/logo-fcpb.png') }}'" alt="Logo" class="bg-white rounded-circle p-1 mb-2 shadow-sm" width="60" height="60" style="object-fit: contain;">
+            
+            <h5 class="fw-bold mb-0 text-white">{{ $appSettings['app_name'] ?? 'FCPB' }}</h5>
+            <small class="opacity-75 text-white small">{{ $appSettings['app_slogan'] ?? 'Coopérative au service de ses membres' }}</small>
         </div>
 
         <div class="nav flex-column mt-2 flex-grow-1">
@@ -155,7 +210,11 @@
                 <i class="bi bi-star-fill text-warning"></i> <span>Avis & Satisfaction</span>
             </a>
             <a href="{{ route('alertes.index') }}" class="nav-link {{ request()->routeIs('alertes.*') ? 'active' : '' }}">
-                <i class="bi bi-exclamation-octagon"></i> <span>Alertes</span>
+                <i class="bi bi-exclamation-octagon"></i> 
+                <span>Alertes</span>
+                @if(($alertes_count ?? 0) > 0)
+                    <span class="badge rounded-pill bg-danger ms-auto">{{ $alertes_count }}</span>
+                @endif
             </a>
 
             @if(auth()->user()->role === 'admin')
@@ -211,7 +270,7 @@
                 <div class="d-flex align-items-center bg-white p-1 rounded-pill px-3 shadow-sm border border-success">
                     <div class="avatar-circle me-2">
                         @if(auth()->user()->photo)
-                            <img src="{{ asset('storage/' . auth()->user()->photo) }}" alt="Profil" width="100%">
+                            <img src="{{ asset('storage/' . auth()->user()->photo) }}" alt="Profil" width="100%" height="100%" style="object-fit: cover;">
                         @else
                             <span class="text-white">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
                         @endif
@@ -224,43 +283,40 @@
             </div>
         </header>
 
-        {{-- CALCULS DYNAMIQUES HORS SERVICE --}}
         @php
             $tz = 'Africa/Ouagadougou';
             $now = now($tz);
-            
-            $openTime   = \App\Models\Setting::get('start_hour', '08:00');
-            $closeTime  = \App\Models\Setting::get('end_hour', '16:00');
-            $pauseStart = \App\Models\Setting::get('pause_start', '12:30');
-            $pauseEnd   = \App\Models\Setting::get('pause_end', '13:30');
-            $blockWeekend = \App\Models\Setting::get('block_weekend', '1');
+            $openTime = $appSettings['start_hour'] ?? '08:00';
+            $closeTime = $appSettings['end_hour'] ?? '16:00';
+            $pauseStart = $appSettings['pause_start'] ?? '12:30';
+            $pauseEnd = $appSettings['pause_end'] ?? '13:30';
+            $blockWeekend = $appSettings['block_weekend'] ?? '1';
 
             $toMin = function($timeStr) {
-                if(!$timeStr) return 0;
                 $parts = explode(':', $timeStr);
                 return (intval($parts[0]) * 60) + intval($parts[1] ?? 0);
             };
 
             $nowMinutes = ($now->hour * 60) + $now->minute;
-            $minOpen  = $toMin($openTime);
+            $minOpen = $toMin($openTime);
             $minClose = $toMin($closeTime);
-            $minPs    = $toMin($pauseStart);
-            $minPe    = $toMin($pauseEnd);
+            $minPs = $toMin($pauseStart);
+            $minPe = $toMin($pauseEnd);
             $jourSemaine = $now->dayOfWeek; 
 
             $isFermeture = ($nowMinutes < $minOpen || $nowMinutes >= $minClose);
-            $isPause     = ($nowMinutes >= $minPs && $nowMinutes < $minPe);
-            $isWeekend   = ($blockWeekend == '1' && ($jourSemaine == 0 || $jourSemaine == 6));
+            $isPause = ($nowMinutes >= $minPs && $nowMinutes < $minPe);
+            $isWeekend = ($blockWeekend == '1' && ($jourSemaine == 0 || $jourSemaine == 6));
         @endphp
 
         @if($isPause || $isFermeture || $isWeekend)
             <div class="alert-hors-service">
-                <i class="bi bi-clock-history me-3 fs-4"></i>
+                <i class="bi bi-clock-history me-3 fs-4 text-warning"></i>
                 <div>
                     <strong>Accès Restreint :</strong> 
                     @if($isWeekend) Fermé aujourd'hui (Week-end).
                     @elseif($isPause) Pause déjeuner ({{ $pauseStart }} - {{ $pauseEnd }}).
-                    @else Bureau fermé (Heures : {{ $openTime }} à {{ $closeTime }}).
+                    @else Bureau fermé (Ouvert de {{ $openTime }} à {{ $closeTime }}).
                     @endif
                 </div>
             </div>
@@ -273,10 +329,16 @@
             </div>
         @endif
 
-        <main>
+        <main class="flex-grow-1">
             @yield('contenu')
             @yield('content')
         </main>
+
+        <footer class="footer-dynamic">
+            <div class="container-fluid">
+                <span>{{ $appSettings['footer_text'] ?? '© ' . date('Y') . ' FCPB - Tous droits réservés' }}</span>
+            </div>
+        </footer>
     </div>
 @endauth
 
@@ -296,10 +358,7 @@
     $(document).ready(function() {
         setInterval(function() {
             const now = new Date();
-            const timeString = now.getHours().toString().padStart(2, '0') + ":" + 
-                               now.getMinutes().toString().padStart(2, '0') + ":" + 
-                               now.getSeconds().toString().padStart(2, '0');
-            $('#liveClock').text(timeString);
+            $('#liveClock').text(now.toLocaleTimeString('fr-FR', { hour12: false }));
         }, 1000);
 
         $('#btnToggleSidebar').on('click', function() {

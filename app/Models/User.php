@@ -7,6 +7,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable
 {
@@ -47,6 +49,50 @@ class User extends Authenticatable
         'login_code_expires_at' => 'datetime', // Transforme automatiquement la colonne SQL en objet Carbon
     ];
 
+    /**
+     * Boot du modèle pour le Journal d'Audit FCPB.
+     */
+    protected static function booted()
+    {
+        // 1. JOURNAL D'AUDIT : CRÉATION D'UN COMPTE
+        static::created(function ($user) {
+            self::logAction('COMPTE_CRÉÉ', "Nouvel utilisateur ajouté : {$user->email} avec le rôle {$user->role}");
+        });
+
+        // 2. JOURNAL D'AUDIT : MODIFICATION (Changement de rôle ou statut)
+        static::updated(function ($user) {
+            if ($user->isDirty('role')) {
+                $oldRole = $user->getOriginal('role');
+                self::logAction('RÔLE_MODIFIÉ', "Utilisateur {$user->email} : {$oldRole} -> {$user->role}");
+            }
+
+            if ($user->isDirty('status')) {
+                self::logAction('STATUT_MODIFIÉ', "Compte {$user->email} passé en statut : {$user->status}");
+            }
+        });
+
+        // 3. JOURNAL D'AUDIT : SUPPRESSION
+        static::deleted(function ($user) {
+            self::logAction('COMPTE_SUPPRIMÉ', "Suppression définitive du compte : {$user->email}");
+        });
+    }
+
+    /**
+     * Enregistrement dans la table audit_logs (Standard FCPB).
+     */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | RELATIONS
@@ -58,7 +104,6 @@ class User extends Authenticatable
      */
     public function visitesAsAgent(): HasMany
     {
-        // Assurez-vous que la table 'visites' possède bien une colonne 'agent_id'
         return $this->hasMany(Visite::class, 'agent_id');
     }
 
@@ -93,21 +138,23 @@ class User extends Authenticatable
     */
 
     /**
-     * Retourne le nom complet (Accesser Laravel 9+ style).
+     * Retourne le nom complet (Accessor Laravel 9+ style).
      */
     protected function nomAffichage(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->nom_complet,
+            get: fn () => $this->nom_complet ?? 'Utilisateur Sans Nom',
         );
     }
 
     /**
-     * Vérifie si le code de connexion est encore valide (utilisé dans LoginController).
+     * Vérifie si le code de connexion est encore valide.
      */
     public function isLoginCodeValid(): bool
     {
-        return $this->login_code_expires_at && $this->login_code_expires_at->isFuture();
+        return $this->login_code && 
+               $this->login_code_expires_at && 
+               $this->login_code_expires_at->isFuture();
     }
 
     public function isAdmin(): bool
@@ -136,9 +183,6 @@ class User extends Authenticatable
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Scope pour ne récupérer que les utilisateurs actifs.
-     */
     public function scopeActive($query)
     {
         return $query->where('status', 'active');

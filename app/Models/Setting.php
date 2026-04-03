@@ -3,11 +3,14 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\{Cache, Schema, Log};
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Facades\{Cache, Schema, Log, Auth, DB};
 use Carbon\Carbon;
 
 class Setting extends Model
 {
+    use HasFactory;
+
     protected $fillable = [
         'key', 
         'value', 
@@ -40,7 +43,7 @@ class Setting extends Model
         }
 
         // 3. Sauvegarde
-        $setting = self::updateOrCreate(
+        return self::updateOrCreate(
             ['key' => $key],
             [
                 'value' => (string) $valueToSave,
@@ -48,8 +51,6 @@ class Setting extends Model
                 'group' => $group
             ]
         );
-
-        return $setting;
     }
 
     /**
@@ -78,7 +79,7 @@ class Setting extends Model
     }
 
     /**
-     * CONVERSION DE TYPE (CASTING)
+     * CONVERSION DE TYPE (CASTING) - FIX: static method
      */
     protected static function castValue($value, string $type)
     {
@@ -88,27 +89,38 @@ class Setting extends Model
             'boolean', 'bool' => in_array($value, [1, '1', true, 'true', 'on', 'yes']),
             'integer', 'int'  => (int) $value,
             'float', 'double' => (float) $value,
-            'json'            => $this->isJson($value) ? json_decode($value, true) : $value,
+            'json'            => self::isJson($value) ? json_decode($value, true) : $value,
             'time', 'hour'    => !empty($value) ? Carbon::parse($value)->format('H:i') : $value,
             default           => $value, 
         };
     }
 
     /**
-     * ÉVÉNEMENTS : Nettoyage automatique du cache
+     * ÉVÉNEMENTS : Nettoyage cache et Journal d'Audit
      */
     protected static function booted()
     {
-        static::saved(fn($setting) => static::clearSettingCache($setting->key));
+        static::saved(function ($setting) {
+            static::clearSettingCache($setting->key);
+            
+            // Journal d'audit FCPB
+            DB::table('audit_logs')->insert([
+                'user_id'    => Auth::id(),
+                'action'     => 'CONFIG_MAJ',
+                'details'    => "Paramètre système modifié : {$setting->key}",
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
         static::deleted(fn($setting) => static::clearSettingCache($setting->key));
     }
 
     public static function clearSettingCache(string $key)
     {
         Cache::forget("setting.{$key}");
-        
-        // Au lieu de flush(), on peut invalider un tag de cache si configuré
-        // Ou vider les caches de vues uniquement si nécessaire
     }
 
     private static function isJson($string) {

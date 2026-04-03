@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class Evaluation extends Model
@@ -35,7 +37,7 @@ class Evaluation extends Model
     ];
 
     /**
-     * Attributs virtuels ajoutés automatiquement lors de la conversion en JSON/Array.
+     * Attributs virtuels ajoutés lors de la conversion.
      */
     protected $appends = [
         'moyenne_score', 
@@ -44,26 +46,53 @@ class Evaluation extends Model
         'date_evaluee'
     ];
 
+    /**
+     * Boot du modèle pour le Journal d'Audit FCPB.
+     */
+    protected static function booted()
+    {
+        // JOURNAL D'AUDIT : CRÉATION (Dépôt d'un avis)
+        static::created(function ($evaluation) {
+            $score = $evaluation->moyenne_score;
+            self::logAction('ÉVALUATION_DÉPOSÉE', "Nouvel avis client reçu. Score moyen : {$score}/5");
+        });
+
+        // JOURNAL D'AUDIT : SUPPRESSION
+        static::deleted(function ($evaluation) {
+            self::logAction('ÉVALUATION_SUPPRIMÉE', "Avis supprimé pour la visite ID : {$evaluation->visite_id}");
+        });
+    }
+
+    /**
+     * Enregistrement dans la table audit_logs.
+     */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | RELATIONS
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * L'évaluation appartient à une visite.
-     */
     public function visite(): BelongsTo
     {
         return $this->belongsTo(Visite::class, 'visite_id');
     }
 
-    /**
-     * L'évaluation est liée à l'agent (User).
-     * withDefault assure que l'affichage ne plante pas si l'user est supprimé.
-     */
     public function agent(): BelongsTo
     {
+        // Relation liée à User ou Agent selon votre structure
         return $this->belongsTo(User::class, 'agent_id')->withDefault([
             'name' => 'Agent inconnu',
             'nom_complet' => 'Agent inconnu'
@@ -95,7 +124,7 @@ class Evaluation extends Model
     }
 
     /**
-     * Retourne un label textuel basé sur la moyenne.
+     * Label textuel de performance.
      */
     public function getPerformanceLabelAttribute(): string
     {
@@ -110,7 +139,7 @@ class Evaluation extends Model
     }
 
     /**
-     * Retourne la couleur associée (Identité visuelle FCPB).
+     * Couleur du badge (Charte FCPB : Vert #2d8a42).
      */
     public function getPerformanceBadgeColorAttribute(): string
     {
@@ -118,8 +147,8 @@ class Evaluation extends Model
 
         return match (true) {
             $moyenne >= 3.5 => '#2d8a42', // Vert FCPB
-            $moyenne >= 2.5 => '#ffc107', // Warning (Jaune)
-            default         => '#dc3545', // Danger (Rouge)
+            $moyenne >= 2.5 => '#ffc107', // Jaune
+            default         => '#dc3545', // Rouge
         };
     }
 
@@ -129,8 +158,6 @@ class Evaluation extends Model
     public function getDateEvalueeAttribute(): string
     {
         if (!$this->created_at) return 'Date inconnue';
-        
-        // On force la localisation en français pour Carbon
         return ucfirst($this->created_at->locale('fr')->translatedFormat('d F Y à H:i'));
     }
 }

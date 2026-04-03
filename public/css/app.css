@@ -8,7 +8,13 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    
+    /* Définition du Vert FCPB dans le thème Tailwind */
+    --color-fcpb-green: #008751;
+    --color-fcpb-green-dark: #006837;
 }
+
+/* --- Navigation FCPB --- */
 .navbar-nav .nav-link {
     color: rgba(255,255,255,0.8) !important;
     border-bottom: 2px solid transparent;
@@ -19,4 +25,40 @@
 }
 .navbar-nav .nav-link:hover {
     color: #ffffff !important;
+}
+
+/* --- Éradication du Bleu (Select2 / Formulaires) --- */
+
+/* 1. Correction des listes de sélection (le bleu sur vos captures) */
+.select2-container--bootstrap-5 .select2-results__option--highlighted[aria-selected],
+.select2-results__option--selectable.select2-results__option--highlighted {
+    background-color: #008751 !important; /* Vert FCPB */
+    color: #ffffff !important;
+}
+
+/* 2. Bordure des champs en focus (Éviter le bleu Bootstrap) */
+.form-control:focus, 
+.form-select:focus, 
+.select2-container--bootstrap-5.select2-container--focus .select2-selection {
+    border-color: #008751 !important;
+    box-shadow: 0 0 0 0.25rem rgba(0, 135, 81, 0.2) !important;
+}
+
+/* 3. Boutons radio personnalisés (Agent / Service) */
+.btn-check:checked + .btn-outline-primary {
+    background-color: #008751 !important;
+    border-color: #008751 !important;
+    color: #ffffff !important;
+}
+
+/* 4. Switchs et Checkboxes */
+.form-check-input:checked {
+    background-color: #008751 !important;
+    border-color: #008751 !important;
+}
+
+/* 5. Couleur de sélection du texte */
+::selection {
+    background-color: #008751;
+    color: white;
 }

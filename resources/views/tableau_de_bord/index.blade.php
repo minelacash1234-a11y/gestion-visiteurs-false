@@ -9,11 +9,10 @@
         <div>
             <h2 class="fw-bold mb-0 text-dark">Tableau de Bord</h2>
             <p class="text-muted fw-bold mb-0 small">
-                Nous sommes le {{ $dateSysteme }} | 
-                {{-- MODIFICATION : bg-dark remplacé par un style clair avec texte noir pour la lisibilité --}}
-                <span id="heure-live" class="badge rounded-pill px-3 py-2 ms-1 shadow-sm font-monospace border" 
-                      style="background-color: #f8f9fa; color: #000000; border-color: #dee2e6; font-size: 0.9rem;">
-                    {{ $heureSysteme }}
+                Nous sommes le {{ $dateSysteme ?? \Carbon\Carbon::now()->translatedFormat('d F Y') }} | 
+                <span id="heure-live" class="badge rounded-pill px-3 py-2 ms-2 shadow-sm font-monospace border-0" 
+                      style="background: linear-gradient(135deg, #2d8a42, #1e5c2c); color: #ffffff; font-size: 1rem; letter-spacing: 1px;">
+                    {{ $heureSysteme ?? \Carbon\Carbon::now()->format('H:i:s') }}
                 </span>
             </p>
         </div>
@@ -34,7 +33,7 @@
                 ['Visiteurs Jour', $stats['visiteurs_aujourdhui'] ?? 0, 'bi-people', 'primary', '#3182ce'],
                 ['Rendez-vous Jour', $stats['rdv_aujourdhui'] ?? 0, 'bi-calendar-check', 'info', '#38b2ac'],
                 ['Présents', $stats['visiteurs_presents'] ?? 0, 'bi-person-badge', 'success', '#2d8a42'],
-                ['Alertes Actives', $stats['alertes_actives'] ?? 0, 'bi-exclamation-triangle', 'danger', '#e53e3e']
+                ['Alertes Actives', $alertes_count ?? 0, 'bi-exclamation-triangle', 'danger', '#e53e3e']
             ];
         @endphp
         @foreach($cards as $card)
@@ -73,7 +72,6 @@
                 </div>
             </div>
 
-            {{-- TOTAUX HISTORIQUES --}}
             <div class="row g-3">
                 <div class="col-md-6">
                     <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden h-100">
@@ -116,7 +114,6 @@
 
         {{-- 4. Barre Latérale --}}
         <div class="col-lg-4">
-            {{-- Prochains Rendez-vous --}}
             <div class="card border-0 shadow-sm rounded-4 mb-4">
                 <div class="card-header bg-transparent border-0 px-4 pt-4 pb-0 d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold mb-0 text-dark">Rendez-vous à venir</h5>
@@ -129,7 +126,7 @@
                             {{ strtoupper(substr($rdv->visiteur->nom ?? 'V', 0, 1)) }}
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <h6 class="mb-0 fw-bold text-dark text-truncate">{{ $rdv->visiteur->nom ?? 'Inconnu' }} {{ $rdv->visiteur->prenom ?? '' }}</h6>
+                            <h6 class="mb-0 fw-bold text-dark text-truncate">{{ $rdv->visiteur->nom ?? 'Inconnu' }}</h6>
                             <small class="text-muted d-block" style="font-size: 0.75rem;">Agent: <strong class="text-dark">{{ $rdv->agent->nom_complet ?? $rdv->nom_hote ?? 'N/A' }}</strong></small>
                         </div>
                         <div class="text-end ms-2">
@@ -143,13 +140,12 @@
                     </div>
                     @empty
                     <div class="text-center py-4">
-                        <p class="text-muted small mt-2 italic">Aucun rendez-vous aujourd'hui.</p>
+                        <p class="text-muted small mt-2 italic">Aucun rendez-vous à venir.</p>
                     </div>
                     @endforelse
                 </div>
             </div>
 
-            {{-- Présents --}}
             <div class="card border-0 shadow-sm rounded-4 mb-4">
                 <div class="card-header bg-transparent border-0 px-4 pt-4 pb-0 d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold mb-0 text-dark">Actuellement Présents</h5>
@@ -173,20 +169,19 @@
                 </div>
             </div>
 
-            {{-- BLOC ALERTES --}}
             <div class="card border-0 shadow-sm rounded-4 border-start border-danger border-4 bg-white">
                 <div class="card-header bg-transparent border-0 px-4 pt-4 pb-0 d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold text-danger mb-0">Alertes Sécurité</h5>
                     <a href="{{ route('alertes.index') }}" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold small shadow-sm">Détails</a>
                 </div>
                 <div class="card-body px-4 py-3">
-                    @forelse($alertesRecentes as $alerte)
+                    @forelse($alertesActives as $alerte)
                     <div class="d-flex align-items-center mb-2 p-3 rounded-3 bg-danger bg-opacity-10 border border-danger border-opacity-10 transition-all">
                         <div class="text-danger me-3 animate__animated animate__flash animate__infinite">
                             <i class="bi bi-exclamation-octagon-fill fs-5"></i>
                         </div>
                         <div class="flex-grow-1">
-                            <h6 class="mb-0 fw-bold small text-danger">{{ $alerte->message }}</h6>
+                            <h6 class="mb-0 fw-bold small text-danger">{{ $alerte->sujet ?? $alerte->type }}</h6>
                             <small class="fw-bold d-block text-dark" style="font-size: 0.7rem;">Signalé à : {{ $alerte->created_at->format('H:i') }}</small>
                         </div>
                     </div>
@@ -201,6 +196,7 @@
         </div>
     </div>
 </div>
+@endsection
 
 @push('styles')
 <style>
@@ -213,64 +209,69 @@
 @endpush
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{{-- CDN SUPPRIMÉ : Utilisation du fichier local comme demandé --}}
+<script src="{{ asset('js/chart.js') }}"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function() {
-        const ctx = document.getElementById('weeklyChart').getContext('2d');
-        const gradient = ctx.createLinearGradient(0, 0, 0, 400);
-        gradient.addColorStop(0, 'rgba(45, 138, 66, 0.2)');
-        gradient.addColorStop(1, 'rgba(45, 138, 66, 0)');
+        const canvas = document.getElementById('weeklyChart');
+        if (canvas) {
+            const ctx = canvas.getContext('2d');
+            const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+            gradient.addColorStop(0, 'rgba(45, 138, 66, 0.2)');
+            gradient.addColorStop(1, 'rgba(45, 138, 66, 0)');
 
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: {!! json_encode(array_keys($fluxHebdomadaire ?? [])) !!},
-                datasets: [{
-                    label: 'Visites',
-                    data: {!! json_encode(array_values($fluxHebdomadaire ?? [])) !!},
-                    borderColor: '#2d8a42',
-                    borderWidth: 4,
-                    backgroundColor: gradient,
-                    fill: true,
-                    tension: 0.4,
-                    pointRadius: 5,
-                    pointHoverRadius: 8,
-                    pointBackgroundColor: '#ffffff',
-                    pointBorderColor: '#2d8a42',
-                    pointBorderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: {
-                    y: { 
-                        beginAtZero: true, 
-                        grid: { color: 'rgba(0,0,0,0.03)' },
-                        ticks: { stepSize: 1 } 
-                    },
-                    x: { grid: { display: false } }
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: {!! json_encode(array_keys($fluxHebdomadaire ?? [])) !!},
+                    datasets: [{
+                        label: 'Visites',
+                        data: {!! json_encode(array_values($fluxHebdomadaire ?? [])) !!},
+                        borderColor: '#2d8a42',
+                        borderWidth: 4,
+                        backgroundColor: gradient,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 5,
+                        pointHoverRadius: 8,
+                        pointBackgroundColor: '#ffffff',
+                        pointBorderColor: '#2d8a42',
+                        pointBorderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { 
+                            beginAtZero: true, 
+                            grid: { color: 'rgba(0,0,0,0.03)' },
+                            ticks: { stepSize: 1 } 
+                        },
+                        x: { grid: { display: false } }
+                    }
                 }
-            }
-        });
+            });
+        }
 
         function updateClock() {
-            const now = new Date();
             const timeSpan = document.getElementById('heure-live');
             if(timeSpan) {
+                const now = new Date();
                 timeSpan.textContent = now.toLocaleTimeString('fr-FR', {
                     hour: '2-digit', 
-                    minute:'2-digit', 
-                    second:'2-digit'
+                    minute: '2-digit', 
+                    second: '2-digit'
                 });
             }
         }
+        
         setInterval(updateClock, 1000);
         updateClock();
 
+        // Rechargement toutes les 5 minutes pour actualiser les stats
         setTimeout(() => { window.location.reload(); }, 300000);
     });
 </script>
 @endpush
-@endsection

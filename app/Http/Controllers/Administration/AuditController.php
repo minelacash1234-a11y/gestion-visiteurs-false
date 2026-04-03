@@ -3,37 +3,47 @@
 namespace App\Http\Controllers\Administration;
 
 use App\Http\Controllers\Controller;
-use App\Models\Audit;
-use App\Models\User;
+use App\Models\AuditLog; 
+use App\Models\Utilisateur; 
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Schema;
 
 class AuditController extends Controller
 {
     /**
-     * Affiche la liste des journaux d'audit avec filtrage.
+     * Affiche la liste des journaux d'audit avec filtrage dynamique.
      */
     public function index(Request $request)
     {
+        // Sécurité : Vérification du rôle admin (FCPB)
         if (Gate::denies('admin-only')) {
             abort(403, 'Action non autorisée.');
         }
 
-        $query = Audit::with('user')->latest();
+        // Chargement de la relation user pour éviter le problème "SYSTÈME"
+        $query = AuditLog::with('user')->latest();
 
-        // Filtrage par Utilisateur
+        // 1. Filtrage par Utilisateur (Agent FCPB)
         if ($request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
         }
 
-        // Filtrage par type d'événement
+        // 2. Filtrage par type d'action
         if ($request->filled('event')) {
-            $query->where('event', $request->event);
+            $query->where('action', $request->event);
         }
 
-        // Filtrage par plage de dates
+        // 3. Recherche par mot-clé (Détails, IP, Table)
+        if ($request->filled('search')) {
+            $query->where(function($q) use ($request) {
+                $q->where('details', 'like', '%' . $request->search . '%')
+                  ->orWhere('ip_address', 'like', '%' . $request->search . '%')
+                  ->orWhere('table_name', 'like', '%' . $request->search . '%');
+            });
+        }
+
+        // 4. Filtrage par plage de dates
         if ($request->filled('date_debut')) {
             $query->whereDate('created_at', '>=', $request->date_debut);
         }
@@ -41,30 +51,20 @@ class AuditController extends Controller
             $query->whereDate('created_at', '<=', $request->date_fin);
         }
 
-        $logs = $query->paginate(20)->withQueryString();
+        // Récupération des logs paginés
+        $logs = $query->paginate(25)->withQueryString();
         
-        // --- CORRECTION ANTI-ERREUR SQL ---
-        // On récupère les colonnes réelles de la table users pour choisir la bonne pour le tri
-        $columns = Schema::getColumnListing('users');
-        $sortColumn = 'id'; // Par défaut
+        // CORRECTION : Tri par 'name' car 'nom' n'existe pas en base
+        $users = Utilisateur::orderBy('name')->get(); 
+        
+        // Récupération dynamique des types d'actions
+        $events = AuditLog::select('action')->distinct()->pluck('action');
 
-        if (in_array('nom', $columns)) {
-            $sortColumn = 'nom';
-        } elseif (in_array('name', $columns)) {
-            $sortColumn = 'name';
-        } elseif (in_array('username', $columns)) {
-            $sortColumn = 'username';
-        } elseif (in_array('email', $columns)) {
-            $sortColumn = 'email';
-        }
-
-        $users = User::orderBy($sortColumn)->get(); 
-
-        return view('admin.audit.index', compact('logs', 'users'));
+        return view('admin.audit.index', compact('logs', 'users', 'events'));
     }
 
     /**
-     * Génère et télécharge le rapport PDF.
+     * Génère le rapport PDF professionnel en format Paysage.
      */
     public function exportPDF(Request $request)
     {
@@ -72,40 +72,41 @@ class AuditController extends Controller
             abort(403);
         }
 
-        $query = Audit::with('user')->latest();
+        $query = AuditLog::with('user')->latest();
 
         if ($request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
         }
 
         if ($request->filled('event')) {
-            $query->where('event', $request->event);
+            $query->where('action', $request->event);
         }
 
+        // Limite de sécurité
         $logs = $query->limit(1000)->get();
         
-        $filteredUserName = 'Tous';
+        // Identification de l'utilisateur pour l'en-tête
+        $filteredUser = 'Tous les agents';
         if ($request->filled('user_id')) {
-            $user = User::find($request->user_id);
-            if ($user) {
-                // Utilisation de la même logique dynamique pour le nom
-                $filteredUserName = $user->nom ?? $user->name ?? $user->username ?? $user->email ?? 'ID: '.$user->id;
-            }
+            $user = Utilisateur::find($request->user_id);
+            // CORRECTION : Utilisation de 'name' ici aussi
+            $filteredUser = $user ? $user->name : 'ID: '.$request->user_id;
         }
 
         $data = [
             'title'       => "REGISTRE D'AUDIT ET DE TRAÇABILITÉ SÉCURITÉ",
             'date_export' => now()->format('d/m/Y H:i'),
             'logs'        => $logs,
-            'company'     => 'FCPB - Gestion des Visiteurs',
+            'company'     => 'FCPB - Faitière des Caisses Populaires du Burkina',
             'filters'     => [
-                'user'  => $filteredUserName,
-                'event' => $request->filled('event') ? strtoupper($request->event) : 'Toutes les actions'
+                'user'  => $filteredUser,
+                'event' => $request->filled('event') ? str_replace('_', ' ', $request->event) : 'Toutes les actions',
+                'periode' => $request->filled('date_debut') ? 'Du '.$request->date_debut.' au '.($request->date_fin ?? now()->format('d/m/Y')) : 'Historique complet'
             ]
         ];
 
         return Pdf::loadView('admin.audit.pdf', $data)
-                  ->setPaper('a4', 'landscape')
+                  ->setPaper('a4', 'landscape') 
                   ->setWarnings(false)
                   ->download('Audit_FCPB_' . now()->format('Y-m-d_His') . '.pdf');
     }

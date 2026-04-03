@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class Salle extends Model
@@ -22,12 +24,12 @@ class Salle extends Model
         'capacite', 
         'capacite_max', 
         'places_occupees', 
-        'statut', // Stocke le choix manuel : 'Auto', 'Maintenance', 'Sécurité'
+        'statut', // 'Auto', 'Maintenance', 'Sécurité'
         'commentaire_technique', 
     ];
 
     protected $attributes = [
-        'statut' => 'Auto', // Changement : Par défaut en mode Auto pour laisser l'automate bosser
+        'statut' => 'Auto', 
         'type' => 'Bureau', 
         'places_occupees' => 0,
         'etage' => '0',
@@ -40,44 +42,8 @@ class Salle extends Model
     ];
 
     /**
-     * ACCESSEUR CRITIQUE : getStatutReelAttribute
-     * C'est ici que la magie opère. On ne modifie pas la base de données, 
-     * on calcule le statut au moment de l'affichage.
+     * Boot du modèle pour le Journal d'Audit et la logique automate.
      */
-    public function getStatutReelAttribute(): string
-    {
-        // 1. PRIORITÉ : Statut manuel (Maintenance, Sécurité)
-        if (in_array($this->statut, ['Maintenance', 'Sécurité'])) {
-            return $this->statut;
-        }
-
-        // 2. PRIORITÉ : Capacité (10/10)
-        if ($this->places_occupees >= $this->capacite && $this->capacite > 0) {
-            return 'Occupée';
-        }
-
-        // 3. PRIORITÉ : Occupation partielle (ex: 1/10)
-        if ($this->places_occupees > 0) {
-            return 'Partielle';
-        }
-
-        // 4. PRIORITÉ : Réservations (RDV)
-        $maintenant = now();
-        $hasReservation = Reservation::where('salle_id', $this->id)
-            ->whereDate('date_reservation', $maintenant->toDateString())
-            ->where('heure_debut', '<=', $maintenant->toTimeString())
-            ->where('heure_fin', '>=', $maintenant->toTimeString())
-            // Optionnel : ->where('statut', 'Confirmé') 
-            ->exists();
-
-        if ($hasReservation) {
-            return 'Réservée';
-        }
-
-        // PAR DÉFAUT
-        return 'Libre';
-    }
-
     protected static function boot()
     {
         parent::boot();
@@ -88,16 +54,88 @@ class Salle extends Model
                 $salle->statut = 'Auto';
             }
 
-            // Si on passe manuellement en Maintenance/Sécurité, on vide la salle
+            // Détection du changement de statut manuel (Logique Métier)
             if ($salle->isDirty('statut') && in_array($salle->statut, ['Maintenance', 'Sécurité'])) {
-                // Utiliser une méthode statique ou un job pour éviter la récursion de saving()
+                // On clôture les visites sans déclencher de nouveaux événements de sauvegarde
                 static::withoutEvents(function () use ($salle) {
                     $salle->cloturerVisitesEnCours("Fermeture manuelle : {$salle->statut}");
                 });
             }
         });
+
+        // --- JOURNAL D'AUDIT FCPB ---
+        static::created(function ($salle) {
+            self::logAction('SALLE_CRÉÉE', "Nouvelle salle ajoutée : {$salle->nom} ({$salle->batiment})");
+        });
+
+        static::updated(function ($salle) {
+            if ($salle->isDirty('statut')) {
+                $old = $salle->getOriginal('statut');
+                $new = $salle->statut;
+                self::logAction('SALLE_MODE_CHANGÉ', "Salle {$salle->nom} : passage du mode {$old} au mode {$new}");
+            }
+        });
+
+        static::deleted(function ($salle) {
+            self::logAction('SALLE_SUPPRIMÉE', "Salle retirée du système : {$salle->nom}");
+        });
     }
 
+    /**
+     * Enregistrement dans la table audit_logs (Standard FCPB).
+     */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /**
+     * ACCESSEUR CRITIQUE : getStatutReelAttribute
+     * Calcule le statut dynamiquement sans modifier la base.
+     */
+    public function getStatutReelAttribute(): string
+    {
+        // 1. PRIORITÉ : Statut manuel
+        if (in_array($this->statut, ['Maintenance', 'Sécurité'])) {
+            return $this->statut;
+        }
+
+        // 2. PRIORITÉ : Capacité atteinte
+        if ($this->places_occupees >= $this->capacite && $this->capacite > 0) {
+            return 'Occupée';
+        }
+
+        // 3. PRIORITÉ : Occupation partielle
+        if ($this->places_occupees > 0) {
+            return 'Partielle';
+        }
+
+        // 4. PRIORITÉ : Réservations actives
+        $maintenant = now();
+        $hasReservation = Reservation::where('salle_id', $this->id)
+            ->whereDate('date_reservation', $maintenant->toDateString())
+            ->where('heure_debut', '<=', $maintenant->toTimeString())
+            ->where('heure_fin', '>=', $maintenant->toTimeString())
+            ->exists();
+
+        if ($hasReservation) {
+            return 'Réservée';
+        }
+
+        return 'Libre';
+    }
+
+    /**
+     * Clôture les visites et libère les badges.
+     */
     public function cloturerVisitesEnCours($motif = 'Fermeture forcée')
     {
         try {
@@ -120,7 +158,6 @@ class Salle extends Model
             }
 
             $this->places_occupees = 0;
-            // On ne fait pas de $this->save() ici si on est déjà dans le hook saving() !
             
         } catch (\Exception $e) {
             Log::error("Erreur clôture automatique Salle {$this->id}: " . $e->getMessage());
@@ -134,9 +171,8 @@ class Salle extends Model
 
     /* --- ACCESSEURS D'AFFICHAGE --- */
     
-    // Pour afficher : $salle->couleur_statut
     public function getCouleurStatutAttribute(): string {
-        return match($this->statut_reel) { // On se base sur le statut calculé
+        return match($this->statut_reel) {
             'Libre'       => 'success', 
             'Occupée'     => 'danger',  
             'Réservée'    => 'warning', 

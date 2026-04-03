@@ -26,7 +26,7 @@ class CleanOldAudits extends Command
     public function handle()
     {
         // 1. Récupération du paramètre de mois (par défaut 6)
-        $months = $this->option('months');
+        $months = (int) $this->option('months');
         $dateLimite = Carbon::now()->subMonths($months);
 
         $this->info("Nettoyage des logs antérieurs au : " . $dateLimite->format('d/m/Y'));
@@ -44,4 +44,10 @@ class CleanOldAudits extends Command
 
         // 4. Journalisation du résultat
         $message = "Succès : $count logs d'audit anciens ont été supprimés.";
-        $
+        
+        $this->info($message);
+        Log::info($message);
+
+        return 0;
+    }
+}

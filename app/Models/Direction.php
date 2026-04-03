@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class Direction extends Model
 {
@@ -25,6 +28,48 @@ class Direction extends Model
         'etage'
     ];
 
+    /**
+     * Boot du modèle pour le Journal d'Audit.
+     */
+    protected static function booted()
+    {
+        // 1. JOURNAL D'AUDIT : CRÉATION
+        static::created(function ($direction) {
+            self::logAction('DIRECTION_CRÉÉE', "Nouvelle direction ajoutée : {$direction->nom}");
+        });
+
+        // 2. JOURNAL D'AUDIT : MODIFICATION
+        static::updated(function ($direction) {
+            $changes = array_keys($direction->getChanges());
+            unset($changes[array_search('updated_at', $changes)]); // On ignore le timestamp
+            
+            if (!empty($changes)) {
+                self::logAction('DIRECTION_MAJ', "Direction '{$direction->nom}' modifiée. Champs : " . implode(', ', $changes));
+            }
+        });
+
+        // 3. JOURNAL D'AUDIT : SUPPRESSION
+        static::deleted(function ($direction) {
+            self::logAction('DIRECTION_SUPPRIMÉE', "Direction supprimée : {$direction->nom}");
+        });
+    }
+
+    /**
+     * Enregistrement dans la table audit_logs (Standard FCPB)
+     */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | RELATIONS
@@ -32,7 +77,7 @@ class Direction extends Model
     */
 
     /**
-     * Une Direction appartient à une Entité (Si applicable dans votre structure).
+     * Une Direction appartient à une Entité.
      */
     public function entite(): BelongsTo
     {
@@ -41,7 +86,6 @@ class Direction extends Model
 
     /**
      * Une Direction possède plusieurs Services.
-     * Crucial pour le filtrage en cascade (Direction > Service > Agent).
      */
     public function services(): HasMany
     {
@@ -49,11 +93,11 @@ class Direction extends Model
     }
 
     /**
-     * Relation directe vers les Agents rattachés aux services de cette direction.
+     * Relation directe vers les Agents via les Services.
      */
-    public function agents()
+    public function agents(): HasManyThrough
     {
-        return $this->hasManyThrough(Agent::class, Service::class);
+        return $this->hasManyThrough(Agent::class, Service::class, 'direction_id', 'service_id');
     }
 
     /*
@@ -64,7 +108,6 @@ class Direction extends Model
 
     /**
      * Accesseur pour la localisation formatée.
-     * Gère le "RDC" et le formatage des étages selon les standards FCPB.
      */
     public function getLocalisationCompleteAttribute(): string
     {

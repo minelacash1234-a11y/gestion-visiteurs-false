@@ -4,6 +4,7 @@
 
 @section('content')
 <div class="container-fluid py-4">
+    {{-- On garde uniquement l'affichage des erreurs, le message de succès a été supprimé --}}
     @if(session('error'))
         <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm mb-4 rounded-4" role="alert">
             <div class="d-flex align-items-center">
@@ -54,8 +55,8 @@
     {{-- 2. Tableau des Alertes --}}
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
-            <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-primary"></i>Journal des Incidents</h5>
-            <a href="{{ route('alertes.diffuser') }}" class="btn btn-dark rounded-pill px-4 shadow-sm fw-bold">
+            <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-success"></i>Journal des Incidents</h5>
+            <a href="{{ route('alertes.create') }}" class="btn btn-success rounded-pill px-4 shadow-sm fw-bold">
                 <i class="bi bi-broadcast me-2"></i>Diffuser une Alerte
             </a>
         </div>
@@ -70,13 +71,14 @@
                             <th>Sujet / Détails</th>
                             <th>Localisation</th>
                             <th>Émis le</th>
-                            <th class="text-center">Action</th>
+                            <th class="text-center">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($alertes as $alerte)
+                        {{-- Correction de la logique de couleur : Rouge si Priorité Haute et non résolue --}}
                         @php $isCritique = !$alerte->est_resolue && $alerte->priorite == 'haute'; @endphp
-                        <tr class="{{ $isCritique ? 'table-danger border-start border-danger border-4' : '' }} {{ $alerte->est_resolue ? 'bg-light opacity-75' : '' }}">
+                        <tr class="{{ $isCritique ? 'table-danger border-start border-danger border-4' : 'bg-white' }} {{ $alerte->est_resolue ? 'bg-light opacity-75' : '' }}">
                             <td class="ps-4 fw-bold text-dark">
                                 {{ ($alertes->currentPage() - 1) * $alertes->perPage() + $loop->iteration }}
                             </td>
@@ -89,14 +91,14 @@
                             </td>
                             <td>{!! $alerte->type_badge !!}</td>
                             <td>
-                                <div class="fw-bold text-dark mb-0 text-truncate" style="max-width: 300px;" title="{{ $alerte->titre }}">
+                                <div class="fw-bold text-dark mb-0 text-truncate" style="max-width: 250px;" title="{{ $alerte->titre }}">
                                     {{ $alerte->titre ?? 'Sans titre' }}
                                 </div>
-                                <small class="text-muted d-block text-truncate" style="max-width: 300px;">{{ $alerte->message }}</small>
+                                <small class="text-muted d-block text-truncate" style="max-width: 250px;">{{ $alerte->message }}</small>
                             </td>
                             <td>
                                 <span class="badge bg-white text-dark border fw-normal shadow-sm">
-                                    <i class="bi bi-geo-alt-fill me-1 text-primary"></i>
+                                    <i class="bi bi-geo-alt-fill me-1 text-success"></i>
                                     {{ $alerte->salle->nom ?? 'Tous les locaux' }}
                                 </span>
                             </td>
@@ -105,28 +107,40 @@
                                 <div class="text-muted small">{{ $alerte->created_at->format('H:i') }}</div>
                             </td>
                             <td class="text-center px-4">
-                                @if(!$alerte->est_resolue)
-                                    <form action="{{ route('alertes.resoudre', $alerte->id) }}" method="POST" 
-                                          onsubmit="return confirm('Confirmer la clôture définitive de cet incident ?')">
-                                        @csrf 
-                                        @method('PATCH')
-                                        <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold">
-                                            <i class="bi bi-check2 me-1"></i> Résoudre
+                                <div class="d-flex justify-content-center gap-2">
+                                    <a href="{{ route('alertes.show', $alerte->id) }}" class="btn btn-sm btn-outline-primary rounded-circle" title="Voir les détails">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+
+                                    @if(!$alerte->est_resolue)
+                                        <a href="{{ route('alertes.edit', $alerte->id) }}" class="btn btn-sm btn-outline-warning rounded-circle" title="Modifier">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+
+                                        <form action="{{ route('alertes.resoudre', $alerte->id) }}" method="POST" onsubmit="return confirm('Clôturer cet incident ?')">
+                                            @csrf @method('PATCH')
+                                            <button type="submit" class="btn btn-sm btn-outline-success rounded-circle" title="Marquer comme résolu">
+                                                <i class="bi bi-check2"></i>
+                                            </button>
+                                        </form>
+                                    @endif
+
+                                    <form action="{{ route('alertes.destroy', $alerte->id) }}" method="POST" onsubmit="return confirm('Supprimer cette alerte définitivement ?')">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle" title="Supprimer">
+                                            <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
-                                @else
-                                    <i class="bi bi-check-all text-success fs-4" title="Incident résolu"></i>
-                                @endif
+                                </div>
                             </td>
                         </tr>
                         @empty
                         <tr>
                             <td colspan="7" class="text-center py-5">
                                 <div class="opacity-25 mb-3">
-                                    <i class="bi bi-shield-check" style="font-size: 4rem;"></i>
+                                    <i class="bi bi-shield-check text-success" style="font-size: 4rem;"></i>
                                 </div>
                                 <h6 class="text-muted fw-bold">Aucune alerte enregistrée</h6>
-                                <p class="text-muted small">Le système est actuellement sécurisé.</p>
                             </td>
                         </tr>
                         @endforelse
@@ -135,7 +149,6 @@
             </div>
         </div>
         
-        {{-- Pagination --}}
         @if($alertes->hasPages())
         <div class="card-footer bg-white border-0 py-3 d-flex justify-content-center">
             {{ $alertes->links('pagination::bootstrap-5') }}
@@ -150,15 +163,9 @@
     .rounded-4 { border-radius: 1rem !important; }
     .badge { font-weight: 600; letter-spacing: 0.3px; }
     .table-danger { background-color: #fff5f5 !important; }
+    .btn-outline-primary:hover, .btn-outline-warning:hover, .btn-outline-danger:hover, .btn-outline-success:hover { color: white !important; }
     
-    /* Animation pour le badge Haute Priorité */
-    .animate-pulse {
-        animation: pulse-red 2s infinite;
-    }
-    @keyframes pulse-red {
-        0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
-        70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(220, 53, 69, 0); }
-        100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
-    }
+    .page-link { color: #198754; }
+    .page-item.active .page-link { background-color: #198754; border-color: #198754; }
 </style>
 @endsection

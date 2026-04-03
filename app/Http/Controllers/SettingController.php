@@ -15,7 +15,7 @@ class SettingController extends Controller
      */
     public function update(Request $request)
     {
-        // 1. Récupérer tous les paramètres définis en base de données
+        // 1. Récupérer tous les paramètres pour boucler sur les clés existantes
         $allSettings = Setting::all();
 
         try {
@@ -29,32 +29,34 @@ class SettingController extends Controller
                 }
 
                 // --- GESTION DES CHECKBOXES (BOOLÉENS) ---
-                // Si c'est un booléen et qu'il n'est pas dans le request, on force à '0'
-                if (in_array($setting->type, ['boolean', 'bool'])) {
+                // On vérifie les types booléens pour gérer le cas "décoché" (qui n'envoie rien en POST)
+                if (in_array($setting->type, ['boolean', 'bool', 'switch'])) {
                     $value = $request->has($key) ? '1' : '0';
                 } 
                 else {
-                    // Pour les autres types (text, time, color), on prend la valeur ou on ignore si absent
-                    if (!$request->has($key)) continue;
+                    // Pour les autres types (text, time, color, footer_text), on vérifie la présence
+                    if (!$request->has($key)) {
+                        continue;
+                    }
                     $value = $request->get($key);
                 }
 
-                // --- SAUVEGARDE VIA LE MODÈLE ---
-                Setting::set(
-                    $key, 
-                    $value, 
-                    $setting->type, 
-                    $setting->group
-                );
+                // --- SAUVEGARDE ---
+                // On met à jour directement l'objet pour déclencher d'éventuels événements de modèle
+                $setting->update(['value' => $value]);
             }
 
-            // Forcer le rafraîchissement global du cache pour l'affichage immédiat
-            Cache::flush();
+            // 2. GESTION DU CACHE (CRUCIAL POUR LE PIED DE PAGE)
+            // On supprime la clé spécifique utilisée dans AppServiceProvider
+            Cache::forget('app_settings_global');
+            
+            // On nettoie aussi les anciennes clés par sécurité
+            Cache::forget('settings_all');
 
             return back()->with('success', '✅ Configuration mise à jour avec succès !');
 
         } catch (\Exception $e) {
-            Log::error("Erreur Paramètres : " . $e->getMessage());
+            Log::error("Erreur Paramètres FCPB : " . $e->getMessage());
             return back()->with('error', '❌ Erreur lors de l\'enregistrement : ' . $e->getMessage());
         }
     }
@@ -64,15 +66,28 @@ class SettingController extends Controller
      */
     private function handleFileUpload($key, $file, $setting)
     {
-        // Supprimer l'ancien fichier s'il existe
-        if ($setting->value && Storage::disk('public')->exists($setting->value)) {
-            Storage::disk('public')->delete($setting->value);
-        }
+        try {
+            // Validation basique pour les images
+            if (!str_starts_with($file->getMimeType(), 'image/')) {
+                return;
+            }
 
-        // Stocker le nouveau fichier dans le dossier 'branding'
-        $path = $file->store('branding', 'public');
-        
-        // Mettre à jour en base
-        Setting::set($key, $path, 'image', $setting->group);
+            // Supprimer l'ancien fichier s'il existe
+            if ($setting->value && Storage::disk('public')->exists($setting->value)) {
+                Storage::disk('public')->delete($setting->value);
+            }
+
+            // Stocker proprement avec un nom unique dans 'branding'
+            $path = $file->store('branding', 'public');
+            
+            $setting->update([
+                'value' => $path,
+                'type'  => 'image'
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error("Erreur Upload Fichier ($key) : " . $e->getMessage());
+            throw $e;
+        }
     }
 }

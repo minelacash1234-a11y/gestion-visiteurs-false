@@ -1,0 +1,107 @@
+/* * FCPB Custom Styles 
+ * Projet: FCPB-Gestion-Visiteurs
+ * Couleurs: Vert et Blanc
+ */
+
+:root {
+    --fcpb-green: #008751;        /* Vert officiel FCPB */
+    --fcpb-green-dark: #006b40;   /* Vert plus foncé pour le survol */
+    --fcpb-green-light: rgba(0, 135, 81, 0.25); /* Pour l'effet de focus (halo) */
+    --fcpb-white: #ffffff;
+}
+
+/* --- Surcharge Globale Select2 (Thème Bootstrap 5) --- */
+
+/* 1. Fond de l'option survolée ou sélectionnée dans la liste */
+.select2-container--bootstrap-5 .select2-results__option--highlighted[aria-selected],
+.select2-container--bootstrap-5 .select2-results__option--highlighted.select2-results__option--selectable,
+.select2-container--bootstrap-5 .select2-results__option[aria-selected=true] {
+    background-color: var(--fcpb-green) !important;
+    color: var(--fcpb-white) !important;
+}
+
+/* 2. Bordure du menu déroulant et focus sur le champ principal */
+.select2-container--bootstrap-5.select2-container--focus .select2-selection,
+.select2-container--bootstrap-5.select2-container--open .select2-selection {
+    border-color: var(--fcpb-green) !important;
+    box-shadow: 0 0 0 0.25rem var(--fcpb-green-light) !important;
+}
+
+/* 3. Champ de recherche à l'intérieur du menu déroulant ouvert */
+.select2-container--bootstrap-5 .select2-search__field:focus {
+    border-color: var(--fcpb-green) !important;
+    box-shadow: 0 0 0 0.25rem var(--fcpb-green-light) !important;
+    outline: none !important;
+}
+
+/* 4. Couleur du texte de sélection multiple (badges) */
+.select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice {
+    background-color: var(--fcpb-green);
+    color: var(--fcpb-white);
+    border-color: var(--fcpb-green-dark);
+}
+
+.select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice__remove {
+    color: var(--fcpb-white);
+    border-right: 1px solid var(--fcpb-green-dark);
+}
+
+/* --- Surcharge des Boutons (Primary & Success) --- */
+
+.btn-primary, .btn-success {
+    background-color: var(--fcpb-green) !important;
+    border-color: var(--fcpb-green) !important;
+    color: var(--fcpb-white) !important;
+}
+
+.btn-primary:hover, .btn-success:hover,
+.btn-primary:focus, .btn-success:focus,
+.btn-primary:active, .btn-success:active {
+    background-color: var(--fcpb-green-dark) !important;
+    border-color: var(--fcpb-green-dark) !important;
+    box-shadow: 0 0 0 0.25rem var(--fcpb-green-light) !important;
+}
+
+/* --- Surcharge des Formulaires (Inputs) --- */
+
+.form-control:focus, 
+.form-select:focus {
+    border-color: var(--fcpb-green) !important;
+    box-shadow: 0 0 0 0.25rem var(--fcpb-green-light) !important;
+}
+
+/* Case à cocher et Boutons Radio (Checkboxes/Radios) */
+.form-check-input:checked {
+    background-color: var(--fcpb-green) !important;
+    border-color: var(--fcpb-green) !important;
+}
+
+.form-check-input:focus {
+    border-color: var(--fcpb-green) !important;
+    box-shadow: 0 0 0 0.25rem var(--fcpb-green-light) !important;
+}
+
+/* --- Utilitaires de Texte et Fond --- */
+
+.text-primary, .text-success {
+    color: var(--fcpb-green) !important;
+}
+
+.bg-primary, .bg-success {
+    background-color: var(--fcpb-green) !important;
+}
+
+/* --- Barre de défilement (Scrollbar) pour la liste Select2 --- */
+
+.select2-results__options::-webkit-scrollbar {
+    width: 6px;
+}
+
+.select2-results__options::-webkit-scrollbar-thumb {
+    background-color: var(--fcpb-green);
+    border-radius: 10px;
+}
+
+.select2-results__options::-webkit-scrollbar-track {
+    background-color: #f1f1f1;
+}

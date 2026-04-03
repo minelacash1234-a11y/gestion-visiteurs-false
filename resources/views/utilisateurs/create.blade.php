@@ -6,7 +6,7 @@
         <div class="col-md-8">
             <div class="card shadow-sm border-0">
                 <div class="card-header bg-white py-3 d-flex align-items-center">
-                    {{-- Correction 1 : Ajout du préfixe admin. --}}
+                    {{-- Correction : Utilisation de la route admin index --}}
                     <a href="{{ route('admin.utilisateurs.index') }}" class="btn btn-sm btn-light me-3 border rounded-circle">
                         <i class="fas fa-arrow-left text-muted"></i>
                     </a>
@@ -29,16 +29,16 @@
                         </div>
                     @endif
 
-                    {{-- Correction 2 : Ajout du préfixe admin. --}}
                     <form method="POST" action="{{ route('admin.utilisateurs.store') }}">
                         @csrf
 
                         <div class="row">
                             <div class="col-md-6 mb-3">
+                                {{-- Correction : Remplacement de 'name' par 'nom_complet' pour correspondre au modèle User --}}
                                 <label class="form-label fw-bold">Nom & Prénom <span class="text-danger">*</span></label>
-                                <input type="text" name="name" class="form-control @error('name') is-invalid @enderror" 
-                                       value="{{ old('name') }}" placeholder="Ex: Moussa Traoré" required>
-                                @error('name')
+                                <input type="text" name="nom_complet" class="form-control @error('nom_complet') is-invalid @enderror" 
+                                       value="{{ old('nom_complet') }}" placeholder="Ex: SAWADOGO INOUSSA" required>
+                                @error('nom_complet')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div>
@@ -46,7 +46,7 @@
                             <div class="col-md-6 mb-3">
                                 <label class="form-label fw-bold">Adresse Email <span class="text-danger">*</span></label>
                                 <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" 
-                                       value="{{ old('email') }}" placeholder="agent@fcpb.bf" required>
+                                       value="{{ old('email') }}" placeholder="exemple@gmail.com" required>
                                 @error('email')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
@@ -60,6 +60,7 @@
                                     <option value="" disabled selected>Choisir un rôle...</option>
                                     <option value="agent" @selected(old('role') == 'agent')>Agent (Accueil)</option>
                                     <option value="responsable" @selected(old('role') == 'responsable')>Responsable (Sûreté)</option>
+                                    <option value="superviseur" @selected(old('role') == 'superviseur')>Superviseur</option>
                                     <option value="admin" @selected(old('role') == 'admin')>Administrateur</option>
                                 </select>
                                 @error('role')
@@ -73,7 +74,8 @@
                                     <span class="input-group-text bg-light text-success"><i class="fas fa-check-circle"></i></span>
                                     <input type="text" class="form-control bg-light" value="Actif" readonly>
                                 </div>
-                                <input type="hidden" name="status" value="actif">
+                                {{-- Correction : 'active' au lieu de 'actif' pour la cohérence base de données --}}
+                                <input type="hidden" name="status" value="active">
                             </div>
                         </div>
 
@@ -90,9 +92,7 @@
                                            class="form-control @error('password') is-invalid @enderror" 
                                            required autocomplete="new-password">
                                     @error('password')
-                                        <div class="invalid-feedback">
-                                            {{ $message }}
-                                        </div>
+                                        <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
                                 </div>
                                 <small class="text-muted"><i class="fas fa-info-circle me-1"></i> Minimum 8 caractères.</small>
@@ -109,7 +109,6 @@
                         </div>
 
                         <div class="d-flex justify-content-end mt-4">
-                            {{-- Correction 3 : Ajout du préfixe admin. --}}
                             <a href="{{ route('admin.utilisateurs.index') }}" class="btn btn-light border me-2 rounded-pill px-4">Annuler</a>
                             <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm">
                                 <i class="fas fa-save me-1"></i> Enregistrer l'utilisateur

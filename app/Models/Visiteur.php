@@ -6,14 +6,22 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class Visiteur extends Model
 {
     use HasFactory;
 
     /**
-     * 1. Les attributs qui peuvent être assignés en masse.
-     * Ajout de 'organisation' pour correspondre à votre vue index.
+     * Constantes pour la gestion des accès (Audit & Sécurité).
+     */
+    const STATUT_ACTIF = 'actif';
+    const STATUT_BLOQUE = 'bloque';
+
+    /**
+     * Attributs assignables en masse.
      */
     protected $fillable = [
         'nom', 
@@ -24,7 +32,7 @@ class Visiteur extends Model
         'telephone', 
         'email', 
         'entreprise', 
-        'organisation', // Ajouté pour la cohérence avec la vue
+        'organisation', 
         'fonction', 
         'photo', 
         'signature', 
@@ -33,73 +41,102 @@ class Visiteur extends Model
     ];
 
     /**
-     * 2. Valeurs par défaut pour les attributs.
+     * Valeurs par défaut.
      */
     protected $attributes = [
-        'statut' => 'actif',
+        'statut' => self::STATUT_ACTIF,
     ];
 
     /**
-     * 3. Constantes pour éviter les erreurs de frappe (Best Practice)
+     * Boot du modèle pour le Journal d'Audit FCPB.
      */
-    const STATUT_ACTIF = 'actif';
-    const STATUT_BLOQUE = 'bloque';
+    protected static function booted()
+    {
+        // 1. JOURNAL D'AUDIT : NOUVEAU VISITEUR
+        static::created(function ($visiteur) {
+            self::logAction('VISITEUR_CRÉÉ', "Enregistrement de {$visiteur->nom} {$visiteur->prenom} (Pièce: {$visiteur->numero_piece})");
+        });
 
-    // --- RELATIONS ---
+        // 2. JOURNAL D'AUDIT : MISE À JOUR OU BLACKLIST
+        static::updated(function ($visiteur) {
+            if ($visiteur->isDirty('statut') && $visiteur->statut === self::STATUT_BLOQUE) {
+                self::logAction('VISITEUR_BLOQUÉ', "Le visiteur {$visiteur->nom} a été mis sur liste noire.");
+            }
+        });
+    }
 
     /**
-     * Un visiteur peut avoir plusieurs rendez-vous.
+     * Enregistrement dans la table audit_logs (Standard FCPB).
      */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONS
+    |--------------------------------------------------------------------------
+    */
+
     public function rendezVous(): HasMany
     {
         return $this->hasMany(RendezVous::class, 'visiteur_id');
     }
 
-    /**
-     * Un visiteur peut avoir plusieurs visites (Journal).
-     */
     public function visites(): HasMany
     {
         return $this->hasMany(Visite::class, 'visiteur_id');
     }
 
-    /**
-     * AJOUT : Historique des actions de sécurité.
-     */
     public function logs(): HasMany
     {
         return $this->hasMany(VisiteurLog::class, 'visiteur_id');
     }
 
-    // --- ACCESSEURS (Formatting) ---
+    /*
+    |--------------------------------------------------------------------------
+    | ACCESSEURS (Formatting)
+    |--------------------------------------------------------------------------
+    */
 
     /**
-     * Accesseur pour le nom complet (Usage: $visiteur->nom_complet)
+     * Retourne le nom complet formaté (NOM Prénom).
      */
     protected function nomComplet(): Attribute
     {
         return Attribute::make(
-            get: fn () => strtoupper($this->nom ?? '') . ' ' . ucfirst($this->prenom ?? ''),
+            get: fn () => Str::upper($this->nom ?? '') . ' ' . Str::title($this->prenom ?? ''),
         );
     }
 
     /**
-     * Accesseur intelligent pour le statut.
+     * Libellé du statut pour l'affichage Blade.
      */
     protected function statutLibelle(): Attribute
     {
         return Attribute::make(
             get: function () {
                 $statut = strtolower($this->statut);
-                if ($statut === 'actif') return 'Actif';
-                if (in_array($statut, ['bloque', 'bloqué', 'ban'])) return 'Bloqué';
-                return ucfirst($this->statut);
+                return match($statut) {
+                    'actif'  => 'Actif',
+                    'bloque', 'bloqué', 'ban' => 'Bloqué',
+                    default  => ucfirst($this->statut),
+                };
             }
         );
     }
 
     /**
-     * AJOUT : Accesseur pour le chemin de la photo.
+     * URL de la photo avec image par défaut.
      */
     protected function photoUrl(): Attribute
     {
@@ -110,19 +147,17 @@ class Visiteur extends Model
         );
     }
 
-    // --- SCOPES ---
+    /*
+    |--------------------------------------------------------------------------
+    | SCOPES (Filtrage)
+    |--------------------------------------------------------------------------
+    */
 
-    /**
-     * Scope pour filtrer UNIQUEMENT les visiteurs autorisés.
-     */
     public function scopeActif($query)
     {
-        return $query->where('statut', 'actif');
+        return $query->where('statut', self::STATUT_ACTIF);
     }
 
-    /**
-     * Scope pour la recherche globale.
-     */
     public function scopeRechercher($query, $term)
     {
         if (!$term) return $query;
@@ -132,7 +167,8 @@ class Visiteur extends Model
               ->orWhere('prenom', 'like', "%{$term}%")
               ->orWhere('numero_piece', 'like', "%{$term}%")
               ->orWhere('telephone', 'like', "%{$term}%")
-              ->orWhere('entreprise', 'like', "%{$term}%"); // Ajout de l'entreprise dans la recherche
+              ->orWhere('entreprise', 'like', "%{$term}%")
+              ->orWhere('organisation', 'like', "%{$term}%");
         });
     }
 }

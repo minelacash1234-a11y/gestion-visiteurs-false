@@ -110,10 +110,6 @@
                     <div class="comment-box">
                         "{{ $evaluation->commentaire ?: 'Le visiteur n\'a pas laissé de commentaire écrit.' }}"
                     </div>
-
-                    <div class="btn-wrapper">
-                        <a href="{{ config('app.url') }}" class="btn">Accéder au tableau de bord</a>
-                    </div>
                 </td>
             </tr>
 

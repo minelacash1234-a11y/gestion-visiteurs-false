@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
             }
         }
 
-        // 2. CONFIGURATION DE LA PAGINATION (Bootstrap 5 pour vos tableaux)
+        // 2. CONFIGURATION DE LA PAGINATION
         Paginator::useBootstrapFive();
 
         // 3. SÉCURITÉ & AUTORISATIONS
@@ -46,17 +46,22 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // 4. ENREGISTREMENT DES OBSERVERS (Traçabilité Audit)
-        // Vérifie si la classe existe pour éviter les erreurs au lancement
         if (class_exists(AuditObserver::class)) {
             Visiteur::observe(AuditObserver::class);
             RendezVous::observe(AuditObserver::class);
             Alerte::observe(AuditObserver::class);
         }
 
-        // 5. PARTAGE GLOBAL DES PARAMÈTRES (Optimisé avec Cache)
+        // 5. PARAMÉTRAGE DE LA LOCALE & TIMEZONE (FCPB)
+        config(['app.locale' => 'fr']);
+        date_default_timezone_set('Africa/Ouagadougou');
+        \Carbon\Carbon::setLocale('fr');
+
+        // 6. PARTAGE GLOBAL DES PARAMÈTRES (Optimisé)
         View::composer('*', function ($view) {
             try {
-                // Utilisation du Cache pour les performances (60 minutes ou jusqu'à modif)
+                // On récupère les réglages. Si on modifie en base, il faudra vider le cache 
+                // via Cache::forget('app_settings_global') dans le contrôleur.
                 $settings = Cache::remember('app_settings_global', 3600, function () {
                     if (Schema::hasTable('settings')) {
                         return Setting::pluck('value', 'key')->toArray();
@@ -64,28 +69,26 @@ class AppServiceProvider extends ServiceProvider
                     return [];
                 });
 
-                // Compteur d'alertes (temps réel, donc pas de cache long ici)
+                // Compteur d'alertes en temps réel
                 $alertesCount = 0;
                 if (Schema::hasTable('alertes')) {
                     $alertesCount = Alerte::whereIn('statut', ['actif', 'en_cours'])->count();
                 }
 
                 $view->with([
-                    'appSettings' => $settings, // Renommé pour éviter les conflits
-                    'alertes_count' => $alertesCount
+                    'appSettings' => $settings,
+                    'alertes_count' => $alertesCount,
+                    // Permet d'accéder directement au pied de page dans le layout
+                    'footer_text' => $settings['footer_text'] ?? '© 2026 FCPB - Tous droits réservés'
                 ]);
 
             } catch (\Exception $e) {
                 $view->with([
                     'appSettings' => [],
-                    'alertes_count' => 0
+                    'alertes_count' => 0,
+                    'footer_text' => '© 2026 FCPB'
                 ]);
             }
         });
-
-        // 6. PARAMÉTRAGE DE LA LOCALE (FCPB en Français)
-        config(['app.locale' => 'fr']);
-        date_default_timezone_set('Africa/Ouagadougou'); // Fuseau horaire FCPB
-        \Carbon\Carbon::setLocale('fr');
     }
 }

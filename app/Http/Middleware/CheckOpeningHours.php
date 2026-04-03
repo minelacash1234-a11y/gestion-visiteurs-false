@@ -22,12 +22,11 @@ class CheckOpeningHours
         }
 
         // 2. EXCEPTION : Les réservations de salles et locaux sont TOUJOURS accessibles
-        // On vérifie si l'URL contient 'reservations-salles' ou 'locaux'
         if ($request->is('reservations-salles*') || $request->is('locaux*')) {
             return $next($request);
         }
 
-        // 3. RÉCUPÉRATION DYNAMIQUE (Utilise Setting::get qui est maintenant auto-nettoyé)
+        // 3. RÉCUPÉRATION DYNAMIQUE
         $open   = Setting::get('opening_time', '09:00');
         $close  = Setting::get('closing_time', '16:00');
         $pStart = Setting::get('pause_start', '12:30');
@@ -44,50 +43,53 @@ class CheckOpeningHours
         // Heure actuelle au Burkina Faso
         $nowObj = Carbon::now('Africa/Ouagadougou');
         $now = $nowObj->format('H:i');
-        $dayOfWeek = $nowObj->dayOfWeek; // 0 (dimanche) à 6 (samedi)
+        $dayOfWeek = $nowObj->dayOfWeek;
 
-        // 4. LOGIQUE : Week-end (Samedi = 6, Dimanche = 0)
-        if ($blockWeekend && in_array($dayOfWeek, [0, 6])) {
-            return $this->abortAccess("L'établissement est fermé le week-end. Reprise prévue le lundi à $open.");
-        }
+        // --- LOGIQUE DE NAVIGATION (Lecture Seule) ---
+        // Si nous sommes en période de restriction (Week-end, Hors-horaires ou Pause)
+        $isWeekend = ($blockWeekend && in_array($dayOfWeek, [0, 6]));
+        $isOutsideHours = ($now < $open || $now >= $close);
+        $isPause = ($now >= $pStart && $now < $pEnd);
 
-        // 5. LOGIQUE : Amplitude Horaire (Ouverture / Fermeture)
-        // Correction : On bloque si $now est strictement inférieur à $open
-        if ($now < $open || $now >= $close) {
-            return $this->abortAccess("Accès restreint : Le bureau est actuellement fermé. Ouverture à $open.");
-        }
+        if ($isWeekend || $isOutsideHours || $isPause) {
+            // Définition du message selon le cas
+            $msg = "Accès restreint : Le bureau est fermé.";
+            if ($isPause) $msg = "L'application est en mode pause déjeuner ($pStart - $pEnd).";
+            if ($isWeekend) $msg = "L'établissement est fermé le week-end.";
 
-        // 6. LOGIQUE : Pause déjeuner
-        if ($now >= $pStart && $now < $pEnd) {
-            return $this->abortAccess("L'application est en mode pause déjeuner ($pStart - $pEnd). Reprise à $pEnd.");
+            // APPEL À LA MÉTHODE DE FILTRAGE
+            return $this->abortAccess($request, $next, $msg);
         }
 
         return $next($request);
     }
 
     /**
-     * Formate la réponse d'erreur (Redirection ou JSON pour AJAX)
+     * CORRECTION : Filtre les actions selon la méthode HTTP
      */
-    private function abortAccess($message)
+    private function abortAccess(Request $request, Closure $next, $message)
     {
-        // Pour les appels AJAX ou les soumissions de formulaires (POST)
-        if (request()->ajax() || request()->wantsJson() || request()->isMethod('post')) {
-            return response()->json([
-                'success' => false,
-                'status' => 'error',
-                'message' => $message
-            ], 403);
+        // Si c'est une simple consultation (GET), on laisse passer pour voir le menu/les listes
+        if ($request->isMethod('get')) {
+            // On peut ajouter un message flash pour prévenir que l'ajout est bloqué
+            session()->flash('info', $message . " Les enregistrements sont suspendus.");
+            return $next($request);
         }
 
-        // Détermination de la route de repli
-        // On essaie de retourner vers le dashboard agent
-        $targetRoute = Route::has('tableau_de_bord.index') ? 'tableau_de_bord.index' : 'login';
-        
-        // Sécurité anti-boucle : si on est déjà sur le dashboard, on affiche une vue d'erreur 403
-        if (Route::currentRouteName() == $targetRoute) {
-            return response()->view('errors.403', ['message' => $message], 403);
+        // Pour les actions d'écriture (POST, PUT, DELETE, AJAX)
+        if ($request->ajax() || $request->wantsJson() || $request->isMethod('post') || $request->isMethod('put') || $request->isMethod('delete')) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'error',
+                    'message' => $message
+                ], 403);
+            }
+
+            // Retour arrière avec message d'erreur pour les formulaires classiques
+            return redirect()->back()->with('error', $message);
         }
 
-        return redirect()->route($targetRoute)->with('error', $message);
+        return $next($request);
     }
 }

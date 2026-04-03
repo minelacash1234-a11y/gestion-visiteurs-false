@@ -43,7 +43,6 @@ class EvaluationController extends Controller
             'total_avis'       => $statsData->total_avis ?? 0
         ];
 
-        // On récupère les agents via User ou via ton modèle Agent selon ta structure
         $agents = User::whereHas('visitesAsAgent')->orderBy('nom_complet', 'asc')->get();
 
         return view('evaluations.index', compact('evaluations', 'stats', 'agents'));
@@ -85,12 +84,16 @@ class EvaluationController extends Controller
         try {
             $visite = Visite::findOrFail($validated['visite_id']);
             
+            // Vérification de sécurité pour la clé étrangère agent_id
+            // Si l'ID 9 (ou autre) n'existe pas dans la table users, on passe à null
+            $agentId = User::where('id', $visite->agent_id)->exists() ? $visite->agent_id : null;
+
             $evaluation = null;
 
-            DB::transaction(function () use ($validated, $visite, &$evaluation) {
+            DB::transaction(function () use ($validated, $agentId, &$evaluation) {
                 $evaluation = Evaluation::create([
                     'visite_id'            => $validated['visite_id'],
-                    'agent_id'             => $visite->agent_id, 
+                    'agent_id'             => $agentId, 
                     'accueil'              => $validated['accueil'],
                     'rapidite'             => $validated['rapidite'],
                     'satisfaction_globale' => $validated['satisfaction_globale'],
@@ -106,7 +109,7 @@ class EvaluationController extends Controller
 
         } catch (\Exception $e) {
             Log::error("Erreur critique FCPB - Store Évaluation : " . $e->getMessage());
-            return back()->withInput()->with('error', "Une erreur technique est survenue.");
+            return back()->withInput()->with('error', "Une erreur technique est survenue lors de l'enregistrement.");
         }
     }
 
@@ -116,12 +119,8 @@ class EvaluationController extends Controller
     private function gererEnvoiNotifications($visite, $evaluation)
     {
         try {
-            // 1. RÉCUPÉRATION DE L'EMAIL DE L'AGENT
-            // On récupère l'email directement depuis l'agent lié à la visite
-            // Peu importe qu'il soit un User ou juste un Agent du répertoire
             $emailAgent = $visite->agent->email ?? null;
 
-            // 2. ENVOI SYSTÉMATIQUE À L'AGENT (Peu importe la note)
             if ($emailAgent) {
                 Notification::route('mail', $emailAgent)
                     ->notify(new AlerteSatisfactionBasse($visite, $evaluation));
@@ -129,7 +128,6 @@ class EvaluationController extends Controller
                 Log::info("Notification envoyée à l'agent : " . $emailAgent);
             }
 
-            // 3. ENVOI À L'ADMINISTRATEUR (Seulement si note <= 2)
             if ($evaluation->satisfaction_globale <= 2) {
                 $admins = User::where('role', 'admin')
                               ->where(DB::raw('LOWER(status)'), 'actif')

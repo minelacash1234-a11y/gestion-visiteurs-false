@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class Accompagnant extends Model
 {
@@ -24,6 +26,46 @@ class Accompagnant extends Model
     ];
 
     /**
+     * BOOT METHOD : Sécurité, Nettoyage et Audit.
+     */
+    protected static function boot()
+    {
+        parent::boot();
+
+        // 1. JOURNAL D'AUDIT : CRÉATION
+        static::created(function ($accompagnant) {
+            self::logAction('CRÉATION', "Accompagnant ajouté : {$accompagnant->nom_complet} (Visite ID: {$accompagnant->visite_id})");
+        });
+
+        // 2. JOURNAL D'AUDIT & NETTOYAGE : SUPPRESSION
+        static::deleting(function ($accompagnant) {
+            // Audit de la suppression
+            self::logAction('SUPPRESSION', "Accompagnant supprimé : {$accompagnant->nom_complet}");
+
+            // Nettoyage physique du fichier photo
+            if ($accompagnant->photo_cnib) {
+                Storage::disk('public')->delete($accompagnant->photo_cnib);
+            }
+        });
+    }
+
+    /**
+     * Enregistrement dans la table audit_logs (Charte FCPB)
+     */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /**
      * Relation : Un accompagnant appartient à une visite.
      */
     public function visite(): BelongsTo
@@ -33,7 +75,6 @@ class Accompagnant extends Model
 
     /**
      * ACCESSEUR : Génère l'URL complète de la photo CNIB.
-     * Utilisation dans Blade : <img src="{{ $accompagnant->photo_url }}">
      */
     protected function photoUrl(): Attribute
     {
@@ -43,25 +84,9 @@ class Accompagnant extends Model
                     return asset('storage/' . $this->photo_cnib);
                 }
                 
-                // Retourne une image par défaut ou un placeholder
+                // Placeholder par défaut
                 return asset('images/default-cnib.png');
             }
         );
-    }
-
-    /**
-     * BOOT METHOD : Sécurité et Nettoyage.
-     * Supprime le fichier physique si l'accompagnant est supprimé.
-     */
-    protected static function boot()
-    {
-        parent::boot();
-
-        // Nettoyage automatique du stockage lors de la suppression
-        static::deleting(function ($accompagnant) {
-            if ($accompagnant->photo_cnib) {
-                Storage::disk('public')->delete($accompagnant->photo_cnib);
-            }
-        });
     }
 }

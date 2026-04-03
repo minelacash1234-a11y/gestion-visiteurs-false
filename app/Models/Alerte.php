@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class Alerte extends Model
 {
@@ -47,15 +48,48 @@ class Alerte extends Model
     ];
 
     /**
-     * Auto-remplissage de l'auteur lors de la création via l'interface.
+     * Booted : Gestion automatique de l'auteur et du Journal d'Audit.
      */
     protected static function booted()
     {
+        // 1. REMPLISSAGE AUTOMATIQUE DE L'USER_ID
         static::creating(function ($alerte) {
             if (Auth::check() && !$alerte->user_id) {
                 $alerte->user_id = Auth::id();
             }
         });
+
+        // 2. JOURNAL D'AUDIT : CRÉATION
+        static::created(function ($alerte) {
+            self::logAction('ALERTE_CRÉÉE', "Nouvelle alerte : {$alerte->titre} (Type: {$alerte->type})");
+        });
+
+        // 3. JOURNAL D'AUDIT : MODIFICATION (Ex: Résolution d'alerte)
+        static::updated(function ($alerte) {
+            $statusText = $alerte->est_resolue ? "RÉSOLUE" : "MODIFIÉE";
+            self::logAction('ALERTE_MAJ', "Alerte '{$alerte->titre}' marquée comme {$statusText}");
+        });
+
+        // 4. JOURNAL D'AUDIT : SUPPRESSION
+        static::deleted(function ($alerte) {
+            self::logAction('ALERTE_SUPPRIMÉE', "Suppression de l'alerte : {$alerte->titre}");
+        });
+    }
+
+    /**
+     * Enregistrement dans la table audit_logs (Standard FCPB)
+     */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     // =========================================================================
@@ -99,9 +133,6 @@ class Alerte extends Model
     // ACCESSEURS (Formatting Blade)
     // =========================================================================
 
-    /**
-     * Badge HTML pour le type (Design Bootstrap).
-     */
     public function getTypeBadgeAttribute(): string
     {
         $config = match($this->type) {
@@ -116,9 +147,6 @@ class Alerte extends Model
         return sprintf('<span class="badge %s rounded-pill">%s</span>', $config['class'], $config['label']);
     }
 
-    /**
-     * Badge HTML pour la priorité.
-     */
     public function getPrioriteBadgeAttribute(): string
     {
         if ($this->priorite === 'haute') {

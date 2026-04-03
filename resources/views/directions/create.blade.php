@@ -59,7 +59,7 @@
 
                             {{-- 3. Nom du Directeur --}}
                             <div class="col-md-6">
-                                <label for="nom_directeur" class="form-label fw-bold text-dark">Nom du Directeur</label>
+                                <label for="nom_directeur" class="form-label fw-bold text-dark">Nom du Directeur/Directrice</label>
                                 <input type="text" name="nom_directeur" id="nom_directeur" class="form-control @error('nom_directeur') is-invalid @enderror" 
                                        value="{{ old('nom_directeur') }}" placeholder="ex: Jean Dupont">
                                 @error('nom_directeur')
@@ -69,7 +69,7 @@
 
                             {{-- 4. Email du Directeur --}}
                             <div class="col-md-6">
-                                <label for="email_directeur" class="form-label fw-bold text-dark">Email du Chef/Directeur</label>
+                                <label for="email_directeur" class="form-label fw-bold text-dark">Email du Chef(fe)/Directeur(Directrice)</label>
                                 <input type="email" name="email_directeur" id="email_directeur" class="form-control @error('email_directeur') is-invalid @enderror" 
                                        value="{{ old('email_directeur') }}" placeholder="directeur@fcpb.bf">
                                 @error('email_directeur')

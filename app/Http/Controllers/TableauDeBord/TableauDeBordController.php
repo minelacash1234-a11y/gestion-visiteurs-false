@@ -5,6 +5,7 @@ namespace App\Http\Controllers\TableauDeBord;
 use App\Http\Controllers\Controller;
 use App\Models\Visite;
 use App\Models\RendezVous;
+use App\Models\Alerte;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -14,24 +15,39 @@ class TableauDeBordController extends Controller
     public function index(): View
     {
         Carbon::setLocale('fr');
-        $now = Carbon::now();
+        $now = Carbon::now('Africa/Ouagadougou');
         $today = $now->toDateString();
 
+        // 1. CORRECTION DU COMPTEUR
+        // On compte les alertes qui ne sont pas résolues. 
+        // Basé sur vos captures, on cible les statuts actifs.
+        $alertes_count = Alerte::whereIn('statut', ['actif', 'en_cours', 'Vigilance'])->count();
+
         return view('tableau_de_bord.index', [
-            'dateSysteme'       => $now->translatedFormat('d F Y'),
-            'heureSysteme'      => $now->format('H:i'),
+            'dateSysteme'        => $now->translatedFormat('d F Y'),
+            'heureSysteme'       => $now->format('H:i'),
             
-            // 1. Statistiques détaillées (Compteurs)
-            'stats'             => $this->getDetailedStatistics($today, $now),
+            // Compteur pour le badge du menu
+            'alertes_count'      => $alertes_count,
             
-            // 2. Graphique : Fréquentation mensuelle
-            'fluxHebdomadaire'  => $this->getMonthlyWeeksStats($now),
+            // 2. STATISTIQUES (Cartes du haut)
+            'stats'              => $this->getDetailedStatistics($today, $now, $alertes_count),
             
-            // 3. Alertes (Retards de sortie basés sur heure_sortie)
-            'alertesRecentes'   => $this->getVisitorsInDelay($now),
+            // 3. GRAPHIQUE
+            'fluxHebdomadaire'   => $this->getMonthlyWeeksStats($now),
             
-            // 4. À VENIR : Prochains rendez-vous
-            'prochainsRDV'      => RendezVous::with(['visiteur', 'agent'])
+            // 4. RETARDS DE SORTIE
+            'alertesRecentes'    => $this->getVisitorsInDelay($now),
+
+            // 5. ZONE ROUGE : Alertes de Sécurité actives
+            // On récupère les alertes pour les afficher dans l'encadré que vous avez entouré
+            'alertesActives'     => Alerte::whereIn('statut', ['actif', 'en_cours', 'Vigilance'])
+                                    ->orderBy('created_at', 'desc')
+                                    ->limit(5)
+                                    ->get(),
+            
+            // 6. PROCHAINS RENDEZ-VOUS
+            'prochainsRDV'       => RendezVous::with(['visiteur', 'agent'])
                                     ->where('date_rdv', '>=', $today)
                                     ->whereIn('statut', ['confirmé', 'en_attente', 'reprogrammé']) 
                                     ->orderBy('date_rdv', 'asc')
@@ -39,7 +55,7 @@ class TableauDeBordController extends Controller
                                     ->limit(5)
                                     ->get(),
 
-            // 5. PRÉSENTS : Visiteurs actuellement sur place
+            // 7. VISITEURS PRÉSENTS
             'visiteursPresents' => Visite::with(['visiteur'])
                                     ->where('statut', 'en_cours')
                                     ->orderBy('heure_entree', 'desc')
@@ -51,17 +67,18 @@ class TableauDeBordController extends Controller
     /**
      * Calcule les compteurs pour les cartes du haut
      */
-    private function getDetailedStatistics(string $today, Carbon $now): array
+    private function getDetailedStatistics(string $today, Carbon $now, int $alertesCount): array
     {
         return [
-            'visiteurs_aujourdhui' => Visite::whereDate('heure_entree', $today)->count(),
-            'rdv_aujourdhui'       => RendezVous::whereDate('date_rdv', $today)->count(),
-            'total_global_visites' => Visite::count(),
-            'total_global_rdv'     => RendezVous::count(),
-            'visiteurs_presents'   => Visite::where('statut', 'en_cours')->count(),
-            
-            // Détection des dépassements (visites en cours dont l'heure de sortie prévue est passée)
-            'alertes_actives'      => Visite::where('statut', 'en_cours')
+            'visiteurs_aujourdhui'   => Visite::whereDate('heure_entree', $today)->count(),
+            'rdv_aujourdhui'         => RendezVous::whereDate('date_rdv', $today)->count(),
+            'total_global_visites'   => Visite::count(),
+            'total_global_rdv'       => RendezVous::count(),
+            'visiteurs_presents'     => Visite::where('statut', 'en_cours')->count(),
+            'alertes_securite_count' => $alertesCount,
+
+            // Alertes basées sur les dépassements d'horaires des visites
+            'alertes_actives'        => Visite::where('statut', 'en_cours')
                                         ->whereNotNull('heure_sortie')
                                         ->where('heure_sortie', '<', $now)
                                         ->count(),
@@ -69,7 +86,7 @@ class TableauDeBordController extends Controller
     }
 
     /**
-     * Prépare les données pour le graphique hebdomadaire du mois
+     * Statistiques hebdomadaires pour le graphique
      */
     private function getMonthlyWeeksStats(Carbon $now): array
     {
@@ -85,19 +102,17 @@ class TableauDeBordController extends Controller
         $stats = [];
         for ($i = 1; $i <= 5; $i++) {
             $label = "Sem. $i"; 
-            $stats[$label] = $visitesParSemaine->get($i, 0);
-        }
-
-        // Supprime la semaine 5 si elle est vide (mois de 28 jours par ex.)
-        if (isset($stats['Sem. 5']) && $stats['Sem. 5'] === 0) {
-            unset($stats['Sem. 5']);
+            $val = $visitesParSemaine->get($i, 0);
+            if ($i < 5 || $val > 0) {
+                $stats[$label] = $val;
+            }
         }
 
         return $stats;
     }
 
     /**
-     * Récupère les visiteurs en dépassement de temps
+     * Liste des visiteurs ayant dépassé leur heure de sortie prévue
      */
     private function getVisitorsInDelay(Carbon $now)
     {

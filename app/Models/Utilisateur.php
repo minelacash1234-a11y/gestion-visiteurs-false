@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
-// Indispensable pour que Auth::attempt() fonctionne sur cette table
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class Utilisateur extends Authenticatable
 {
@@ -14,7 +15,6 @@ class Utilisateur extends Authenticatable
 
     /**
      * Nom de la table associée au modèle.
-     * Note: Assurez-vous que cette table existe bien dans votre BD.
      */
     protected $table = 'utilisateurs';
 
@@ -42,34 +42,91 @@ class Utilisateur extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'password' => 'hashed', // Laravel s'occupe du Hash automatiquement si besoin
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
+        'password'          => 'hashed',
+        'created_at'        => 'datetime',
+        'updated_at'        => 'datetime',
     ];
 
     /**
-     * SCOPES & LOGIQUE MÉTIER
+     * Boot du modèle pour le Journal d'Audit FCPB.
      */
+    protected static function booted()
+    {
+        // 1. JOURNAL D'AUDIT : CRÉATION
+        static::created(function ($user) {
+            self::logAction('UTILISATEUR_CRÉÉ', "Création du compte : {$user->email} (Rôle: {$user->role})");
+        });
 
-    // Vérifie si l'utilisateur est un administrateur
+        // 2. JOURNAL D'AUDIT : MODIFICATION
+        static::updated(function ($user) {
+            if ($user->isDirty('role') || $user->isDirty('status')) {
+                self::logAction('UTILISATEUR_MAJ', "Modification des accès/statut pour : {$user->email}");
+            }
+        });
+
+        // 3. JOURNAL D'AUDIT : SUPPRESSION
+        static::deleted(function ($user) {
+            self::logAction('UTILISATEUR_SUPPRIMÉ', "Suppression du compte : {$user->email}");
+        });
+    }
+
+    /**
+     * Enregistrement dans la table audit_logs (Standard FCPB).
+     */
+    protected static function logAction($action, $details)
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => Auth::id(),
+            'action'     => $action,
+            'details'    => $details,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SCOPES & LOGIQUE MÉTIER
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Vérifie si l'utilisateur est un administrateur.
+     */
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
     }
 
-    // Vérifie si le compte est actif
+    /**
+     * Vérifie si le compte est actif.
+     */
     public function isActif(): bool
     {
         return $this->status === 'actif';
     }
 
-    /**
-     * RELATIONS
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONS
+    |--------------------------------------------------------------------------
+    */
 
-    // Relation avec les logs d'audit (pour voir les actions de cet utilisateur)
+    /**
+     * Relation avec les logs d'audit.
+     */
     public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class, 'user_id');
+    }
+
+    /**
+     * Relation avec les actions enregistrées (si applicable).
+     */
+    public function journauxActions(): HasMany
+    {
+        return $this->hasMany(JournalAction::class, 'user_id');
     }
 }

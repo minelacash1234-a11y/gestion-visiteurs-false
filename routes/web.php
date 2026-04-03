@@ -84,13 +84,12 @@ Route::middleware('guest')->group(function () {
 |--------------------------------------------------------------------------
 */
 
-// Ajout du middleware 'check.status' pour bloquer les comptes inactifs en temps réel
 Route::middleware(['auth', 'check.status'])->group(function () {
 
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     /** 1. TABLEAU DE BORD **/
-    @Route::get('/tableau-de-bord', [TableauDeBordController::class, 'index'])->name('tableau_de_bord.index');
+    Route::get('/tableau-de-bord', [TableauDeBordController::class, 'index'])->name('tableau_de_bord.index');
     Route::get('/api/stats-dashboard', [TableauDeBordController::class, 'getStatsAjax'])->name('api.stats');
 
     /** 2. STRUCTURE & PERSONNEL **/
@@ -172,13 +171,9 @@ Route::middleware(['auth', 'check.status'])->group(function () {
         ->names('reservations')
         ->parameters(['reservations-salles' => 'reservation']);
 
-    /** 8. GESTION DES ALERTES **/
-    Route::prefix('gestion-alertes')->name('alertes.')->group(function () {
-        Route::get('/', [AlerteController::class, 'index'])->name('index'); 
-        Route::get('/diffuser', [AlerteController::class, 'showDiffuserForm'])->name('diffuser');
-        Route::post('/envoyer', [AlerteController::class, 'envoyerNotification'])->name('envoyer');
-        Route::patch('/{id}/resoudre', [AlerteController::class, 'resoudre'])->name('resoudre');
-    });
+    /** 8. GESTION DES ALERTES (Version Resource pour corriger l'erreur 500) **/
+    Route::patch('gestion-alertes/{id}/resoudre', [AlerteController::class, 'resoudre'])->name('alertes.resoudre');
+    Route::resource('gestion-alertes', AlerteController::class)->names('alertes');
 
     /** 9. RAPPORTS **/
     Route::prefix('rapports')->name('rapports.')->group(function () {

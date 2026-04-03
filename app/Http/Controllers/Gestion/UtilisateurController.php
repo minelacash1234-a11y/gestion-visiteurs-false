@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Gestion;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Models\User; // Utilisation du modèle User comme identifié dans vos migrations
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -21,7 +21,7 @@ class UtilisateurController extends Controller
 
         $utilisateurs = User::when($search, function ($query, $search) {
             return $query->where(function($q) use ($search) {
-                // Utilisation de nom_complet pour la recherche
+                // Utilisation de nom_complet pour la recherche selon votre schéma
                 $q->where('nom_complet', 'LIKE', "%{$search}%")
                   ->orWhere('email', 'LIKE', "%{$search}%");
             });
@@ -31,7 +31,7 @@ class UtilisateurController extends Controller
         ->withQueryString();
 
         $stats = [
-            // Synchronisation avec les valeurs 'active' et 'inactive'
+            // Synchronisation avec les valeurs 'active' et 'inactive' constatées
             'actifs'   => User::where('status', 'active')->count(),
             'inactifs' => User::where('status', 'inactive')->count(),
             'admins'   => User::where('role', 'admin')->count(),
@@ -58,6 +58,9 @@ class UtilisateurController extends Controller
             'email'       => 'required|email|unique:users,email',
             'role'        => 'required|in:admin,agent,responsable,superviseur',
             'password'    => 'required|min:8|confirmed'
+        ], [
+            'email.unique' => 'Cette adresse email est déjà enregistrée.',
+            'password.confirmed' => 'La confirmation du mot de passe ne correspond pas.'
         ]);
 
         $utilisateur = User::create([
@@ -65,7 +68,7 @@ class UtilisateurController extends Controller
             'email'       => $request->email,
             'role'        => $request->role,
             'password'    => Hash::make($request->password),
-            'status'      => 'active', // Par défaut 'active' à la création
+            'status'      => 'active', // Forcer 'active' pour éviter le statut inactif par défaut
         ]);
 
         $this->logAction($request, 'CREATE_USER', $utilisateur->id, null, $utilisateur->only(['nom_complet', 'email', 'role', 'status']));
@@ -110,13 +113,16 @@ class UtilisateurController extends Controller
             'nom_complet' => 'required|string|max:255',
             'email'       => 'required|email|unique:users,email,' . $utilisateur->id,
             'role'        => 'required|in:admin,agent,responsable,superviseur',
-            'status'      => 'required|in:active,inactive', // Validation du statut ajoutée
+            'status'      => 'required|in:active,inactive',
             'password'    => 'nullable|min:8|confirmed' 
         ]);
 
+        // Empêcher l'auto-modification du rôle pour des raisons de sécurité
+        if ($utilisateur->id === Auth::id() && $request->role !== $utilisateur->role) {
+            return back()->with('error', 'Vous ne pouvez pas modifier votre propre rôle.');
+        }
+
         $oldValues = $utilisateur->only(['nom_complet', 'email', 'role', 'status']);
-        
-        // On récupère explicitement le statut depuis la requête
         $data = $request->only(['nom_complet', 'email', 'role', 'status']);
         
         if ($request->filled('password')) {
@@ -139,10 +145,11 @@ class UtilisateurController extends Controller
         $utilisateur = User::findOrFail($id);
 
         if ($utilisateur->id === Auth::id()) {
-            return back()->with('error', 'Vous ne pouvez pas modifier votre propre statut.');
+            return back()->with('error', 'Action impossible : Vous ne pouvez pas désactiver votre propre compte.');
         }
 
         $oldStatus = $utilisateur->status;
+        // Utilisation de strtolower pour une comparaison robuste
         $nouveauStatut = (strtolower($oldStatus) === 'active') ? 'inactive' : 'active';
 
         $utilisateur->update(['status' => $nouveauStatut]);
@@ -159,6 +166,7 @@ class UtilisateurController extends Controller
     public function resetPassword(Request $request, $id)
     {
         $utilisateur = User::findOrFail($id);
+        // Génération d'un mot de passe temporaire lisible
         $nouveauMdp = "FCPB-" . Str::upper(Str::random(6));
 
         $utilisateur->update([
@@ -181,6 +189,7 @@ class UtilisateurController extends Controller
             return back()->with('error', 'Action impossible : Vous ne pouvez pas supprimer votre propre compte.');
         }
 
+        // Log de la suppression avant que l'objet ne disparaisse
         $this->logAction(request(), 'DELETE_USER', $utilisateur->id, $utilisateur->only(['nom_complet', 'email', 'role']));
 
         $utilisateur->delete();

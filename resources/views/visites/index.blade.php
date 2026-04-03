@@ -5,7 +5,7 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. ANALYSE DES RESTRICTIONS --}}
+    {{-- 1. ANALYSE DES RESTRICTIONS (Règles FCPB) --}}
     @php
         $maintenant = now();
         $heure = $maintenant->format('H:i');
@@ -21,7 +21,7 @@
     {{-- 2. CARTES DE STATISTIQUES --}}
     <div class="row g-3 mb-4 text-white">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm bg-primary bg-gradient h-100" style="border-radius: 15px;">
+            <div class="card border-0 shadow-sm bg-success bg-gradient h-100" style="border-radius: 15px;">
                 <div class="card-body d-flex align-items-center justify-content-between p-4">
                     <div>
                         <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">1. Visites Jour</h6>
@@ -35,7 +35,7 @@
         </div>
 
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm bg-success bg-gradient h-100" style="border-radius: 15px;">
+            <div class="card border-0 shadow-sm bg-primary bg-gradient h-100" style="border-radius: 15px;">
                 <div class="card-body d-flex align-items-center justify-content-between p-4">
                     <div>
                         <h6 class="small text-uppercase opacity-75 mb-1 fw-bold">2. En cours</h6>
@@ -85,12 +85,12 @@
                             <i class="bi bi-arrow-clockwise me-1"></i> Actualiser
                         </a>
                         
-                        {{-- Bouton sécurisé avec alerte --}}
+                        {{-- Bouton Nouvelle Visite - Identité FCPB --}}
                         <a href="{{ $accesRestreint ? '#' : route('visites.create') }}" 
                            id="btnNouvelleVisite"
-                           class="btn btn-primary rounded-pill px-3 shadow-sm fw-bold {{ $accesRestreint ? 'opacity-75' : '' }}"
+                           class="btn btn-fcpb rounded-pill px-3 shadow-sm fw-bold {{ $accesRestreint ? 'opacity-75' : '' }}"
                            onclick="return verifierAcces(event, {{ $estEnPause ? 'true' : 'false' }}, {{ $estFerme ? 'true' : 'false' }}, {{ $estWeekend ? 'true' : 'false' }})">
-                            <i class="bi bi-plus-lg me-1"></i> Nouvelle Visite
+                             <i class="bi bi-plus-lg me-1"></i> Nouvelle Visite
                         </a>
                     </div>
                 </div>
@@ -114,7 +114,7 @@
                     @forelse($visites as $v)
                     <tr class="visite-row border-bottom">
                         <td class="ps-4">
-                            <div class="fw-bold text-primary">{{ $v->code_visite }}</div>
+                            <div class="fw-bold text-success">{{ $v->code_visite }}</div>
                             <small class="badge bg-light text-muted border">ID: {{ $v->numero_badge }}</small>
                         </td>
                         <td>
@@ -171,7 +171,7 @@
                                     <i class="bi bi-three-dots-vertical text-dark"></i>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0">
-                                    <li><a class="dropdown-item fw-bold py-2" href="{{ route('visites.show', $v->id) }}"><i class="bi bi-eye me-2 text-primary"></i> Détails</a></li>
+                                    <li><a class="dropdown-item fw-bold py-2" href="{{ route('visites.show', $v->id) }}"><i class="bi bi-eye me-2 text-success"></i> Détails</a></li>
                                     
                                     @if($v->statut === 'en_cours')
                                         <li><hr class="dropdown-divider"></li>
@@ -210,6 +210,7 @@
 </div>
 
 <style>
+    /* Global fixes */
     .dropdown-menu { z-index: 9999 !important; }
     .text-dark { color: #1a1d20 !important; }
     .fw-bold { font-weight: 700 !important; }
@@ -217,14 +218,39 @@
     @keyframes pulse-opacity { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
     .visite-row:hover { background-color: #f8f9fa !important; }
     .timer-display { font-variant-numeric: tabular-nums; }
+
+    /* CHARTE FCPB : Vert et Blanc */
+    .btn-fcpb {
+        background-color: #28a745 !important; /* Vert FCPB */
+        border-color: #28a745 !important;
+        color: #ffffff !important;
+        transition: all 0.3s ease;
+    }
+
+    /* Correction Couleur au Survol : Reste Vert */
+    .btn-fcpb:hover {
+        background-color: #218838 !important; /* Vert légèrement plus foncé */
+        border-color: #1e7e34 !important;
+        color: #ffffff !important;
+        opacity: 1 !important;
+        box-shadow: 0 4px 12px rgba(40, 167, 69, 0.4) !important;
+    }
+
+    /* État quand le bouton est bloqué par les horaires */
+    #btnNouvelleVisite[href="#"] { 
+        cursor: not-allowed !important; 
+    }
     
-    /* Curseur interdit pour le bouton bloqué */
-    #btnNouvelleVisite[href="#"] { cursor: not-allowed !important; }
+    #btnNouvelleVisite[href="#"]:hover {
+        background-color: #28a745 !important;
+        opacity: 0.7 !important; 
+        color: #ffffff !important;
+    }
 </style>
 
 <script>
 /**
- * Fonction de vérification d'accès interactive
+ * Fonction de vérification d'accès interactive basée sur les horaires
  */
 function verifierAcces(event, pause, ferme, weekend) {
     if (pause || ferme || weekend) {
@@ -232,10 +258,10 @@ function verifierAcces(event, pause, ferme, weekend) {
         
         let message = "";
         if (pause) message = "Le système est en pause déjeuner (12h30 - 13h30).";
-        else if (ferme) message = "L'établissement est fermé (Fermeture à 16h00).";
+        else if (ferme) message = "L'établissement est fermé (Fermeture à 16h00, réouverture à 08h00).";
         else if (weekend) message = "Le service est fermé durant le week-end.";
 
-        alert("⚠️ ACCÈS RESTREINT\n\n" + message + "\n\nL'application fonctionne normalement, mais l'enregistrement de nouvelles visites est suspendu.");
+        alert("⚠️ ACCÈS RESTREINT\n\n" + message + "\n\nL'enregistrement de nouvelles visites est actuellement suspendu.");
         return false;
     }
     return true;

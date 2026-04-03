@@ -60,9 +60,11 @@
         </div>
     </div>
 </div>
+@endsection
 
-{{-- FullCalendar CSS --}}
-<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css" rel="stylesheet" />
+@push('styles')
+{{-- REMPLACEMENT DU CDN PAR LE CHEMIN LOCAL --}}
+<link href="{{ asset('css/fullcalendar/main.min.css') }}" rel="stylesheet" />
 <style>
     :root { 
         --fc-border-color: #f0f2f5; 
@@ -72,22 +74,26 @@
     .fc .fc-toolbar-title { font-weight: 700; color: #334155; }
     .fc .fc-button-primary { background-color: #0d6efd; border: none; border-radius: 8px; font-weight: 500; text-transform: capitalize; }
     .fc-event { cursor: pointer; border: none !important; padding: 3px 6px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-    #calendar { background: #fff; padding: 10px; border-radius: 10px; }
+    #calendar { background: #fff; padding: 10px; border-radius: 10px; min-height: 600px; }
 </style>
+@endpush
 
-{{-- FullCalendar & JS --}}
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/locales/fr.global.min.js"></script>
+@push('scripts')
+{{-- REMPLACEMENT DES CDN PAR LES FICHIERS LOCAUX --}}
+<script src="{{ asset('js/fullcalendar/main.min.js') }}"></script>
+<script src="{{ asset('js/fullcalendar/locales/fr.js') }}"></script>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const calendarEl = document.getElementById('calendar');
+        if (!calendarEl) return;
+
         const eventModal = new bootstrap.Modal(document.getElementById('eventModal'));
 
         const calendar = new FullCalendar.Calendar(calendarEl, {
             initialView: 'dayGridMonth',
             locale: 'fr',
-            timeZone: 'UTC',
+            timeZone: 'local',
             height: 'auto',
             headerToolbar: {
                 left: 'prev,next today',
@@ -102,29 +108,31 @@
             events: [
                 @foreach($rendezVous as $rdv)
                 {
-                    title: "{{ addslashes($rdv->visiteur->nom) }} {{ addslashes($rdv->visiteur->prenom) }}",
-                    // Correction : Utilisation de date_rdv
+                    title: "{{ addslashes(($rdv->visiteur->nom ?? 'Inconnu') . ' ' . ($rdv->visiteur->prenom ?? '')) }}",
                     start: "{{ \Carbon\Carbon::parse($rdv->date_rdv)->format('Y-m-d') }}T{{ $rdv->heure_debut }}",
-                    color: "{{ $rdv->priorite == 'Très urgente' ? '#dc3545' : ($rdv->priorite == 'Urgente' ? '#fd7e14' : '#0d6efd') }}",
+                    color: "{{ ($rdv->priorite ?? '') == 'Très urgente' ? '#dc3545' : (($rdv->priorite ?? '') == 'Urgente' ? '#fd7e14' : '#0d6efd') }}",
                     extendedProps: {
-                        motif: "{{ addslashes($rdv->objet) }}",
-                        statut: "{{ $rdv->statut }}",
-                        heure: "{{ substr($rdv->heure_debut, 0, 5) }}",
-                        hote: "{{ addslashes($rdv->agent->nom_complet ?? $rdv->nom_hote) }}"
+                        motif: "{{ addslashes($rdv->objet ?? 'Aucun objet') }}",
+                        statut: "{{ $rdv->statut ?? 'En attente' }}",
+                        heure: "{{ substr($rdv->heure_debut ?? '00:00', 0, 5) }}",
+                        hote: "{{ addslashes($rdv->agent->nom_complet ?? ($rdv->nom_hote ?? 'N/A')) }}"
                     }
                 },
                 @endforeach
             ],
             eventClick: function(info) {
-                // Remplissage de la modale avec les données
                 document.getElementById('modalVisitor').innerText = info.event.title;
                 document.getElementById('modalMotif').innerText = info.event.extendedProps.motif;
                 document.getElementById('modalTime').innerText = info.event.extendedProps.heure;
                 
                 const statusBadge = document.getElementById('modalStatus');
-                statusBadge.innerText = info.event.extendedProps.statut.toUpperCase();
+                const rawStatut = info.event.extendedProps.statut;
+                statusBadge.innerText = rawStatut.toUpperCase();
+                
+                // Gestion des classes de couleurs dynamiques
                 statusBadge.className = 'badge rounded-pill ' + 
-                    (info.event.extendedProps.statut === 'confirme' ? 'bg-success' : 'bg-warning text-dark');
+                    (rawStatut === 'confirme' || rawStatut === 'terminé' ? 'bg-success' : 
+                    (rawStatut === 'annule' ? 'bg-danger' : 'bg-warning text-dark'));
 
                 eventModal.show();
             }
@@ -133,4 +141,4 @@
         calendar.render();
     });
 </script>
-@endsection
+@endpush

@@ -2,7 +2,7 @@
 
 @section('title', 'Gestion des Entités')
 
-@section('content')
+@section('contenu') {{-- Corrigé en 'contenu' pour la cohérence avec vos autres vues --}}
 <div class="container-fluid py-4">
     <div class="row">
         <div class="col-12">
@@ -12,7 +12,8 @@
                         <h5 class="fw-bold text-dark mb-0">🏢 Nos Entités / Agences</h5>
                         <p class="text-muted small mb-0">Définissez les sites principaux de l'organisation</p>
                     </div>
-                    <a href="{{ route('entites.create') }}" class="btn btn-primary rounded-pill px-4">
+                    {{-- Bouton modifié en vert FCPB --}}
+                    <a href="{{ route('entites.create') }}" class="btn btn-success rounded-pill px-4 shadow-sm">
                         <i class="bi bi-plus-lg me-2"></i>Nouvelle Entité
                     </a>
                 </div>
@@ -37,23 +38,26 @@
                                     </td>
                                     <td>
                                         <div class="d-flex align-items-center">
-                                            <div class="avatar avatar-sm bg-primary-soft text-primary me-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #e7f1ff;">
+                                            {{-- Avatar passé en vert --}}
+                                            <div class="avatar avatar-sm text-success me-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: rgba(45, 138, 66, 0.1);">
                                                 <i class="bi bi-building"></i>
                                             </div>
                                             <span class="fw-bold text-dark">{{ $entite->nom }}</span>
                                         </div>
                                     </td>
                                     <td>
-                                        <i class="bi bi-geo-alt me-1 text-muted"></i> {{ $entite->adresse ?? 'Adresse non spécifiée' }}
+                                        <i class="bi bi-geo-alt me-1 text-success"></i> {{ $entite->adresse ?? 'Adresse non spécifiée' }}
                                     </td>
                                     <td class="text-center">
-                                        <span class="badge bg-info-subtle text-info rounded-pill px-3">
+                                        {{-- Badge modifié en vert --}}
+                                        <span class="badge bg-success-subtle text-success border border-success rounded-pill px-3">
                                             {{ $entite->directions_count ?? $entite->directions->count() }} Directions
                                         </span>
                                     </td>
                                     <td class="text-center">
                                         <div class="btn-group">
-                                            <a href="{{ route('entites.edit', $entite->id) }}" class="btn btn-outline-warning btn-sm border-0" title="Modifier">
+                                            {{-- Icône de modification en vert --}}
+                                            <a href="{{ route('entites.edit', $entite->id) }}" class="btn btn-outline-success btn-sm border-0" title="Modifier">
                                                 <i class="bi bi-pencil-square"></i>
                                             </a>
                                             <form action="{{ route('entites.destroy', $entite->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Supprimer cette entité supprimera toutes ses directions et services rattachés. Continuer ?')">
@@ -69,7 +73,10 @@
                                 @empty
                                 <tr>
                                     <td colspan="5" class="text-center py-5">
-                                        <p class="text-muted">Aucune entité configurée.</p>
+                                        <div class="text-muted">
+                                            <i class="bi bi-inbox display-4 d-block mb-2 text-success opacity-25"></i>
+                                            Aucune entité configurée.
+                                        </div>
                                     </td>
                                 </tr>
                                 @endforelse
@@ -77,8 +84,25 @@
                         </table>
                     </div>
                 </div>
+                {{-- Footer informatif avec rappel des horaires [cite: 2026-02-09] --}}
+                <div class="card-footer bg-white border-0 py-3 text-center">
+                    <small class="text-muted">
+                        <i class="bi bi-clock-history me-1 text-success"></i> 
+                        Horaires d'ouverture : 08h00 - 12h30 | 13h30 - 16h00
+                    </small>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
+<style>
+    .x-small { font-size: 0.75rem; }
+    /* Couleurs FCPB [cite: 2026-02-26] */
+    .btn-success { background-color: #2d8a42 !important; border-color: #2d8a42 !important; }
+    .text-success { color: #2d8a42 !important; }
+    .bg-success-subtle { background-color: rgba(45, 138, 66, 0.1) !important; }
+    .border-success { border-color: rgba(45, 138, 66, 0.3) !important; }
+    .table-hover tbody tr:hover { background-color: rgba(45, 138, 66, 0.05); }
+</style>
 @endsection
