@@ -32,4 +32,4 @@
         </div>
     </body>
 </html>
-<?php /**PATH D:\app pro FCPB capchat+authen\FCPB-Gestion-Visiteurs\vendor\laravel\framework\src\Illuminate\Foundation\Exceptions/views/minimal.blade.php ENDPATH**/ ?>
+<?php /**PATH D:\actu 2\FCPB-Gestion-Visiteurs\vendor\laravel\framework\src\Illuminate\Foundation\Exceptions/views/minimal.blade.php ENDPATH**/ ?>

@@ -30,10 +30,11 @@
     <div class="row g-3 mb-4">
         @php
             $cards = [
-                ['Visiteurs Jour', $stats['visiteurs_aujourdhui'] ?? 0, 'bi-people', 'primary', '#3182ce'],
-                ['Rendez-vous Jour', $stats['rdv_aujourdhui'] ?? 0, 'bi-calendar-check', 'info', '#38b2ac'],
-                ['Présents', $stats['visiteurs_presents'] ?? 0, 'bi-person-badge', 'success', '#2d8a42'],
-                ['Alertes Actives', $alertes_count ?? 0, 'bi-exclamation-triangle', 'danger', '#e53e3e']
+                // CORRECTION : Utilisation de bi-people-fill et bi-calendar2-check-fill
+                ['Visiteurs Jour', $stats['visiteurs_aujourdhui'] ?? 0, 'bi-people-fill', 'primary', '#3182ce'],
+                ['Rendez-vous Jour', $stats['rdv_aujourdhui'] ?? 0, 'bi-calendar2-check-fill', 'info', '#38b2ac'],
+                ['Présents', $stats['visiteurs_presents'] ?? 0, 'bi-door-open-fill', 'success', '#2d8a42'],
+                ['Alertes Actives', $alertes_count ?? 0, 'bi-exclamation-triangle-fill', 'danger', '#e53e3e']
             ];
         @endphp
         @foreach($cards as $card)
@@ -96,6 +97,7 @@
                         <div class="card-body p-4 position-relative">
                             <div class="d-flex align-items-center position-relative" style="z-index: 2;">
                                 <div class="flex-shrink-0 bg-warning bg-opacity-10 p-3 rounded-4 text-warning me-3">
+                                    {{-- CORRECTION : bi-journal-text --}}
                                     <i class="bi bi-journal-text fs-3"></i>
                                 </div>
                                 <div>
@@ -209,7 +211,6 @@
 @endpush
 
 @push('scripts')
-{{-- CDN SUPPRIMÉ : Utilisation du fichier local comme demandé --}}
 <script src="{{ asset('js/chart.js') }}"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function() {
@@ -270,7 +271,6 @@
         setInterval(updateClock, 1000);
         updateClock();
 
-        // Rechargement toutes les 5 minutes pour actualiser les stats
         setTimeout(() => { window.location.reload(); }, 300000);
     });
 </script>

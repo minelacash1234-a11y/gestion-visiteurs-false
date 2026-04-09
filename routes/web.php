@@ -171,7 +171,7 @@ Route::middleware(['auth', 'check.status'])->group(function () {
         ->names('reservations')
         ->parameters(['reservations-salles' => 'reservation']);
 
-    /** 8. GESTION DES ALERTES (Version Resource pour corriger l'erreur 500) **/
+    /** 8. GESTION DES ALERTES **/
     Route::patch('gestion-alertes/{id}/resoudre', [AlerteController::class, 'resoudre'])->name('alertes.resoudre');
     Route::resource('gestion-alertes', AlerteController::class)->names('alertes');
 

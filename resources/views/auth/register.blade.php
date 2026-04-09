@@ -12,6 +12,7 @@
 
             <div class="card shadow-lg border-0" style="border-top: 5px solid #006633 !important;">
                 <div class="card-body p-4">
+                    {{-- Vérifiez que cette route existe bien dans web.php --}}
                     <form method="POST" action="{{ route('register') }}">
                         @csrf
 
@@ -19,11 +20,12 @@
                             <label class="form-label fw-bold">Nom complet</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light"><i class="fas fa-user"></i></span>
-                                <input type="text" name="nom_complet" value="{{ old('nom_complet') }}" 
-                                    class="form-control @error('nom_complet') is-invalid @enderror" 
+                                {{-- CORRECTION : name="nom_complet" devient name="name" --}}
+                                <input type="text" name="name" value="{{ old('name') }}" 
+                                    class="form-control @error('name') is-invalid @enderror" 
                                     placeholder="Ex: SONDE Mohamed" required autofocus>
                             </div>
-                            @error('nom_complet')
+                            @error('name')
                                 <div class="text-danger small">{{ $message }}</div>
                             @enderror
                         </div>
@@ -57,14 +59,13 @@
                             </div>
                         </div>
 
-                        {{-- Section Rôle : Forcé sur 'agent' uniquement --}}
+                        {{-- Section Rôle : Forcé sur 'agent' --}}
                         <div class="mb-4">
                             <label class="form-label fw-bold">Rôle assigné</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light"><i class="fas fa-shield-alt"></i></span>
-                                {{-- Affiche le libellé pour l'utilisateur --}}
                                 <input type="text" class="form-control bg-white" value="Agent d'accueil" readonly>
-                                {{-- Envoie la valeur 'agent' au contrôleur --}}
+                                {{-- On garde name="role" avec la valeur technique 'agent' --}}
                                 <input type="hidden" name="role" value="agent">
                             </div>
                             @error('role')
@@ -96,7 +97,7 @@
 <style>
     body { background-color: #f8f9fa; }
     .card { border-radius: 15px; }
-    .form-control:focus, .form-select:focus {
+    .form-control:focus {
         border-color: #006633;
         box-shadow: 0 0 0 0.25rem rgba(0, 102, 51, 0.25);
     }

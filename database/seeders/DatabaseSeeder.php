@@ -21,15 +21,15 @@ class DatabaseSeeder extends Seeder
 
         /**
          * Utilisation de updateOrCreate pour éviter l'erreur "Duplicate entry".
-         * Si l'email existe, il met à jour les infos. S'il n'existe pas, il le crée.
+         * Correction : 'nom_complet' est remplacé par 'name' pour correspondre à la table SQL.
          */
         User::updateOrCreate(
             ['email' => $adminEmail], // Condition d'unicité
             [
-                // Synchronisation avec votre migration
-                'nom_complet' => 'SONDE MOHAMED LAMINE', 
+                // CORRECTION : Utilisation de 'name' suite à l'erreur SQL constatée
+                'name' => 'SONDE MOHAMED LAMINE', 
                 
-                // Hash::make est la méthode recommandée pour Laravel 12
+                // Hash::make est la méthode recommandée pour Laravel
                 'password' => Hash::make('Admin@2026'), 
                 
                 // Champs spécifiques à votre projet FCPB

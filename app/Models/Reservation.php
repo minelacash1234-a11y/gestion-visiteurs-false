@@ -15,10 +15,12 @@ class Reservation extends Model
 
     /**
      * Les attributs assignables en masse.
+     * AJOUT : agent_id intégré à la liste.
      */
     protected $fillable = [
         'salle_id',
         'user_id',
+        'agent_id', // Ajouté pour l'agent demandeur
         'titre',
         'date_reservation',
         'heure_debut',
@@ -61,8 +63,11 @@ class Reservation extends Model
      */
     protected static function logAction($action, $details)
     {
+        // Vérification si l'utilisateur est authentifié pour l'audit
+        $userId = Auth::id() ?? 1; 
+
         DB::table('audit_logs')->insert([
-            'user_id'    => Auth::id(),
+            'user_id'    => $userId,
             'action'     => $action,
             'details'    => $details,
             'ip_address' => request()->ip(),
@@ -90,6 +95,16 @@ class Reservation extends Model
         ]);
     }
 
+    /**
+     * Relation avec l'agent demandeur.
+     */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Agent::class, 'agent_id')->withDefault([
+            'nom_complet' => 'Agent non spécifié'
+        ]);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | LOGIQUE MÉTIER & VALIDATION
@@ -99,24 +114,30 @@ class Reservation extends Model
     /**
      * Vérifie s'il existe un conflit de salle pour un créneau donné.
      */
-    public static function existeConflit($salleId, $date, $debut, $fin)
+    public static function existeConflit($salleId, $date, $debut, $fin, $excludeId = null)
     {
-        return self::where('salle_id', $salleId)
+        $query = self::where('salle_id', $salleId)
             ->where('date_reservation', $date)
             ->where(function ($query) use ($debut, $fin) {
                 $query->where('heure_debut', '<', $fin)
                       ->where('heure_fin', '>', $debut);
-            })->exists();
+            });
+
+        if ($excludeId) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        return $query->exists();
     }
 
     /**
-     * Validation stricte des règles institutionnelles (Charte FCPB).
+     * Validation stricte des règles institutionnelles.
      */
     public static function validerReglesHoraires($date, $debut, $fin)
     {
         $dateCarbon = Carbon::parse($date);
         
-        // 1. Interdiction les samedis et dimanches (Personne n'est au travail)
+        // 1. Interdiction les samedis et dimanches
         if ($dateCarbon->isWeekend()) {
             return "Opération impossible : personne n'est au travail les samedis et dimanches.";
         }
@@ -140,6 +161,9 @@ class Reservation extends Model
     |--------------------------------------------------------------------------
     */
 
+    /**
+     * Vérifie si la réservation est actuellement en cours.
+     */
     public function getEstEnCoursAttribute(): bool
     {
         $maintenant = Carbon::now();

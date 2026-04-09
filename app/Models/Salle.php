@@ -5,11 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
+use Illuminate\Support\Facades\{Log, Auth, DB};
 
+/**
+ * Modèle Salle - Gestionnaire d'espace et automate de statut.
+ */
 class Salle extends Model
 {
     use HasFactory;
@@ -24,7 +24,7 @@ class Salle extends Model
         'capacite', 
         'capacite_max', 
         'places_occupees', 
-        'statut', // 'Auto', 'Maintenance', 'Sécurité'
+        'statut', 
         'commentaire_technique', 
     ];
 
@@ -33,6 +33,8 @@ class Salle extends Model
         'type' => 'Bureau', 
         'places_occupees' => 0,
         'etage' => '0',
+        'capacite' => 0,
+        'capacite_max' => 0,
     ];
 
     protected $casts = [
@@ -42,149 +44,125 @@ class Salle extends Model
     ];
 
     /**
-     * Boot du modèle pour le Journal d'Audit et la logique automate.
+     * Boot du modèle : Gestion de l'audit et des états.
      */
     protected static function boot()
     {
         parent::boot();
 
         static::saving(function ($salle) {
-            // Nettoyage de sécurité
+            // CORRECTION : On ne force plus la capacité à 0 pour les bureaux,
+            // sinon le système croit que la salle est pleine (0/0).
             if (empty($salle->statut)) {
                 $salle->statut = 'Auto';
             }
-
-            // Détection du changement de statut manuel (Logique Métier)
-            if ($salle->isDirty('statut') && in_array($salle->statut, ['Maintenance', 'Sécurité'])) {
-                // On clôture les visites sans déclencher de nouveaux événements de sauvegarde
-                static::withoutEvents(function () use ($salle) {
-                    $salle->cloturerVisitesEnCours("Fermeture manuelle : {$salle->statut}");
-                });
-            }
-        });
-
-        // --- JOURNAL D'AUDIT FCPB ---
-        static::created(function ($salle) {
-            self::logAction('SALLE_CRÉÉE', "Nouvelle salle ajoutée : {$salle->nom} ({$salle->batiment})");
         });
 
         static::updated(function ($salle) {
-            if ($salle->isDirty('statut')) {
-                $old = $salle->getOriginal('statut');
-                $new = $salle->statut;
-                self::logAction('SALLE_MODE_CHANGÉ', "Salle {$salle->nom} : passage du mode {$old} au mode {$new}");
+            if ($salle->wasChanged('statut') && in_array($salle->statut, ['Maintenance', 'Sécurité'])) {
+                $salle->cloturerVisitesEnCours("Fermeture système : {$salle->statut}");
             }
         });
 
-        static::deleted(function ($salle) {
-            self::logAction('SALLE_SUPPRIMÉE', "Salle retirée du système : {$salle->nom}");
-        });
+        static::created(fn($salle) => self::logAction('SALLE_CRÉÉE', "Salle {$salle->nom} ajoutée."));
+        static::deleted(fn($salle) => self::logAction('SALLE_SUPPRIMÉE', "Salle {$salle->nom} retirée."));
     }
 
+    /* --- ACCESSEURS DYNAMIQUES (LOGIQUE MÉTIER) --- */
+
     /**
-     * Enregistrement dans la table audit_logs (Standard FCPB).
+     * Retourne le nombre d'agents rattachés à ce bureau.
      */
-    protected static function logAction($action, $details)
+    public function getNombrePersonnelTotalAttribute(): int
     {
-        DB::table('audit_logs')->insert([
-            'user_id'    => Auth::id(),
-            'action'     => $action,
-            'details'    => $details,
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        return $this->agents()->count();
     }
 
     /**
-     * ACCESSEUR CRITIQUE : getStatutReelAttribute
-     * Calcule le statut dynamiquement sans modifier la base.
+     * Retourne le nombre d'agents actuellement occupés par un visiteur.
+     */
+    public function getNombreAgentsOccupesAttribute(): int
+    {
+        // On compte les agents de cette salle qui ont au moins une visite active
+        return Agent::where('salle_id', $this->id)
+            ->whereHas('visites', fn($q) => $q->where('statut', 'en_cours'))
+            ->count();
+    }
+
+    /**
+     * Affichage pour la colonne OCCUPATION (ex: 1/2 AGENTS)
+     */
+    public function getOccupationDynamiqueAttribute(): string
+    {
+        $total = $this->nombre_personnel_total;
+        $occupes = $this->nombre_agents_occupes;
+
+        return "{$occupes}/{$total} AGENTS";
+    }
+
+    /**
+     * Statut Réel pour les badges de couleur.
      */
     public function getStatutReelAttribute(): string
     {
-        // 1. PRIORITÉ : Statut manuel
         if (in_array($this->statut, ['Maintenance', 'Sécurité'])) {
             return $this->statut;
         }
 
-        // 2. PRIORITÉ : Capacité atteinte
-        if ($this->places_occupees >= $this->capacite && $this->capacite > 0) {
-            return 'Occupée';
+        if ($this->type === 'Bureau') {
+            $total = $this->nombre_personnel_total;
+            
+            // Si aucun agent n'est affecté au bureau, il est "Libre" par défaut
+            if ($total === 0) return 'Libre';
+
+            $occupes = $this->nombre_agents_occupes;
+            
+            // La salle est occupée SEULEMENT si tous les agents ont un visiteur
+            return ($occupes < $total) ? 'Libre' : 'Occupée';
         }
 
-        // 3. PRIORITÉ : Occupation partielle
-        if ($this->places_occupees > 0) {
-            return 'Partielle';
-        }
-
-        // 4. PRIORITÉ : Réservations actives
-        $maintenant = now();
-        $hasReservation = Reservation::where('salle_id', $this->id)
-            ->whereDate('date_reservation', $maintenant->toDateString())
-            ->where('heure_debut', '<=', $maintenant->toTimeString())
-            ->where('heure_fin', '>=', $maintenant->toTimeString())
-            ->exists();
-
-        if ($hasReservation) {
-            return 'Réservée';
-        }
-
-        return 'Libre';
+        return ($this->places_occupees > 0) ? 'Partielle' : 'Libre';
     }
 
-    /**
-     * Clôture les visites et libère les badges.
-     */
+    /* --- ACTIONS --- */
+
     public function cloturerVisitesEnCours($motif = 'Fermeture forcée')
     {
-        try {
-            $visitesActives = Visite::where('salle_id', $this->id)
-                ->where('statut', 'en_cours')
-                ->get();
-
-            if ($visitesActives->isNotEmpty()) {
-                $badgesIds = $visitesActives->pluck('badge_id')->filter();
-
-                if ($badgesIds->isNotEmpty()) {
-                    Badge::whereIn('id', $badgesIds)->update(['statut' => 'disponible']);
-                }
-
-                Visite::whereIn('id', $visitesActives->pluck('id'))->update([
-                    'heure_sortie' => now(),
-                    'statut' => 'termine',
-                    'motif_sortie' => $motif 
-                ]);
+        DB::transaction(function () use ($motif) {
+            $visites = Visite::where('salle_id', $this->id)->where('statut', 'en_cours')->get();
+            foreach ($visites as $visite) {
+                if ($visite->badge) $visite->badge->update(['statut' => 'disponible']);
+                $visite->update(['heure_sortie' => now(), 'statut' => 'termine', 'motif_sortie' => $motif]);
             }
+        });
+    }
 
-            $this->places_occupees = 0;
-            
-        } catch (\Exception $e) {
-            Log::error("Erreur clôture automatique Salle {$this->id}: " . $e->getMessage());
-        }
+    protected static function logAction($action, $details)
+    {
+        try {
+            DB::table('audit_logs')->insert([
+                'user_id' => Auth::id(),
+                'action' => $action,
+                'details' => $details,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'created_at' => now(),
+            ]);
+        } catch (\Exception $e) { Log::error("Audit Salle Error: " . $e->getMessage()); }
     }
 
     /* --- RELATIONS --- */
     public function visites(): HasMany { return $this->hasMany(Visite::class, 'salle_id'); }
-    public function reservations(): HasMany { return $this->hasMany(Reservation::class, 'salle_id'); }
     public function agents(): HasMany { return $this->hasMany(Agent::class, 'salle_id'); }
 
-    /* --- ACCESSEURS D'AFFICHAGE --- */
-    
+    /* --- COULEURS UI --- */
     public function getCouleurStatutAttribute(): string {
         return match($this->statut_reel) {
-            'Libre'       => 'success', 
-            'Occupée'     => 'danger',  
-            'Réservée'    => 'warning', 
+            'Libre' => 'success', 
+            'Occupée' => 'danger', 
             'Maintenance' => 'secondary', 
-            'Partielle'   => 'info',
-            'Sécurité'    => 'dark',
-            default       => 'success',
+            'Sécurité' => 'dark', 
+            default => 'info',
         };
-    }
-
-    public function getTauxOccupationAttribute(): int {
-        if ($this->capacite <= 0) return 0;
-        return (int) max(0, min(100, ($this->places_occupees / $this->capacite) * 100));
     }
 }

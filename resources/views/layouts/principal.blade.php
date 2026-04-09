@@ -12,7 +12,6 @@
     <link rel="stylesheet" href="{{ asset('css/select2-bootstrap-5-theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/theme.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/bootstrap-icons.css') }}">
-    
     <link rel="stylesheet" href="{{ asset('css/custom_fcpb.css') }}">
     
     <style>
@@ -39,39 +38,35 @@
 
         /* --- SUPPRESSION TOTALE DU BLEU (SELECT2 & BOOTSTRAP) --- */
 
-        /* 1. Select2 : Bordures et Focus */
         .select2-container--bootstrap-5.select2-container--focus .select2-selection,
         .select2-container--bootstrap-5.select2-container--open .select2-selection {
             border-color: var(--fcpb-green) !important;
             box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;
         }
 
-        /* 2. Select2 : Éléments survolés dans la liste (Correction spécifique pour le bleu) */
         .select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option--highlighted,
         .select2-container--bootstrap-5 .select2-results__option--highlighted.select2-results__option--selectable {
             background-color: var(--fcpb-green) !important;
             color: white !important;
         }
 
-        /* Correction pour l'élément sélectionné qui reste bleu parfois */
         .select2-container--bootstrap-5 .select2-results__option[aria-selected=true] {
             background-color: var(--fcpb-shadow) !important;
             color: var(--fcpb-green-dark) !important;
         }
 
-        /* 3. Select2 : Champ de recherche interne */
         .select2-container--bootstrap-5 .select2-search__field:focus {
             border-color: var(--fcpb-green) !important;
             box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;
             outline: none !important;
         }
 
-        /* 4. Boutons Primaires & Success (Surcharge Bootstrap) */
         .btn-primary, .btn-success {
             background-color: var(--fcpb-green) !important;
             border-color: var(--fcpb-green) !important;
             color: white !important;
         }
+
         .btn-primary:hover, .btn-primary:active, .btn-primary:focus,
         .btn-success:hover, .btn-success:active, .btn-success:focus {
             background-color: var(--fcpb-green-dark) !important;
@@ -79,7 +74,6 @@
             box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;
         }
 
-        /* 5. Inputs standards (Focus hors Select2) */
         .form-control:focus, .form-select:focus {
             border-color: var(--fcpb-green) !important;
             box-shadow: 0 0 0 0.25rem var(--fcpb-shadow) !important;

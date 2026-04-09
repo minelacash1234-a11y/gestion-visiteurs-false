@@ -1,5 +1,4 @@
 @extends('layouts.principal')
-
 @section('title', 'Enregistrer une Visite')
 
 @push('styles')
@@ -15,7 +14,7 @@
         --fcpb-success: #008751; 
     }
     
-    /* Select2 Customization - Éradication du Bleu */
+    /* Select2 Customization */
     .select2-container--bootstrap-5 .select2-selection {
         border: 1px solid #dee2e6 !important;
         background-color: #f8f9fa !important;
@@ -26,7 +25,6 @@
         transition: border-color 0.2s ease-in-out;
     }
 
-    /* Changement de la couleur de focus et sélection (Auparavant bleu) */
     .select2-container--bootstrap-5.select2-container--focus .select2-selection {
         border-color: var(--fcpb-primary) !important;
         box-shadow: 0 0 0 0.25rem rgba(var(--fcpb-primary-rgb), 0.15) !important;
@@ -48,7 +46,6 @@
         transition: all 0.5s ease;
     }
     
-    /* Toggle Destination - Correction du Bleu Bootstrap */
     .dest-toggle .btn-check:checked + .btn {
         background-color: var(--fcpb-primary) !important;
         border-color: var(--fcpb-primary) !important;
@@ -79,7 +76,6 @@
         padding: 12px !important;
     }
 
-    /* Animations */
     .animated.fadeIn {
         animation: fadeIn 0.3s ease-in-out;
     }
@@ -121,12 +117,31 @@
             <i class="bi bi-clock-fill me-2"></i>
             <strong>Accès restreint :</strong> 
             @if($estPause)
-                Pause déjeuner en cours ({{ $settings['pause_start'] ?? '12:30' }} - {{ $settings['pause_end'] ?? '13:30' }}).
+                Pause déjeuner en cours ({{ $settings['pause_start'] ?? '12:30' }} - {{ $settings['pause_end'] ?? '13:30' }}). Personne n'est au travail.
             @elseif($estWeekend)
-                Bureau fermé le week-end (Samedi/Dimanche).
+                Bureau fermé le week-end (Samedi/Dimanche). Personne n'est au travail.
             @else
                 L'accueil est fermé (Ouvert de {{ $settings['start_hour'] ?? '08:00' }} à {{ $settings['end_hour'] ?? '16:00' }}).
             @endif
+        </div>
+    @endif
+
+    {{-- AFFICHAGE DES ERREURS DE SESSION --}}
+    @if(session('error'))
+        <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4 animated fadeIn">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            {{ session('error') }}
+        </div>
+    @endif
+
+    {{-- AFFICHAGE DES ERREURS DE VALIDATION --}}
+    @if ($errors->any())
+        <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4 animated fadeIn">
+            <ul class="mb-0">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
         </div>
     @endif
 
@@ -200,7 +215,7 @@
                             <option value="">-- Rechercher un collaborateur --</option>
                             @foreach($agents as $agent)
                                 <option value="{{ $agent->id }}" data-salle="{{ $agent->salle_id }}">
-                                    {{ $agent->nom_complet }} ({{ $agent->service->nom ?? 'Standard' }})
+                                    {{ $agent->name }} ({{ $agent->service->nom ?? 'Standard' }})
                                 </option>
                             @endforeach
                         </select>
@@ -214,7 +229,7 @@
                                     <option value="">-- Rechercher un service --</option>
                                     @foreach($services as $service)
                                         <option value="{{ $service->id }}" 
-                                                data-chef="{{ $service->chef->nom_complet ?? 'Non défini' }}"
+                                                data-chef="{{ $service->chef->name ?? 'Non défini' }}"
                                                 data-salle="{{ $service->chef->salle_id ?? '' }}">
                                             {{ $service->nom }}
                                         </option>
@@ -234,7 +249,8 @@
                             <option value="">-- Préciser la salle --</option>
                             @foreach($sallesDisponibles as $salle)
                                 <option value="{{ $salle->id }}" 
-                                        data-dispo="{{ $salle->capacite - $salle->places_occupees }}" 
+                                        data-agents="{{ $salle->agents_count }}" 
+                                        data-occupe="{{ $salle->places_occupees }}"
                                         data-etage="{{ ($salle->etage == 0) ? 'RDC' : $salle->etage.'e étage' }}">
                                     {{ ($salle->etage == 0) ? 'RDC' : $salle->etage.'e étage' }} | {{ $salle->nom }}
                                 </option>
@@ -278,6 +294,7 @@
     </form>
 </div>
 
+{{-- TEMPLATE JS --}}
 <template id="template-accompagnant">
     <div class="accompagnant-item animated fadeIn">
         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -320,7 +337,6 @@
 <script src="{{ asset('js/select2.min.js') }}"></script>
 <script>
     $(document).ready(function() {
-        // Initialisation Select2 avec le thème Bootstrap 5
         $('.select2-search').select2({ theme: 'bootstrap-5', width: '100%' });
 
         $('#visiteur_select').select2({
@@ -340,7 +356,6 @@
             minimumInputLength: 2
         });
 
-        // Gestion dynamique de la délégation
         $('#btn-generate-multi').click(function() {
             let nb = parseInt($('#nb_multi').val());
             if(nb < 1 || nb > 10) return alert("Veuillez choisir entre 1 et 10");
@@ -395,7 +410,6 @@
             });
         }
 
-        // Toggle Destination (Agent vs Service)
         $('input[name="type_destination"]').change(function() {
             if (this.value === 'agent') {
                 $('#bloc_agent').removeClass('d-none');
@@ -408,7 +422,6 @@
             }
         });
 
-        // Automatisation salle et responsable
         $('#agent_select, #service_select').on('change', function() {
             let selected = $(this).find(':selected');
             if(this.id === 'service_select') $('#chef_service_display').val(selected.data('chef') || 'Non défini');
@@ -420,20 +433,26 @@
             }
         });
 
-        // Vérification disponibilité salle et horaires
-        $('#salle_select').on('change', function() {
+       $('#salle_select').on('change', function() {
             let selected = $(this).find(':selected');
             if (!selected.val()) { $('#salle_status_msg').html(''); return; }
             
-            let dispo = parseInt(selected.data('dispo'));
-            let etage = selected.data('etage');
+            let nbAgents = parseInt(selected.data('agents')) || 0;
+            let nbOccupe = parseInt(selected.data('occupe')) || 0;
+            let etage    = selected.data('etage');
 
-            if (dispo <= 0) {
+            let dispo = nbAgents - nbOccupe;
+
+            if (nbAgents > 0 && dispo <= 0) {
                 $('#salle_status_msg').html(`<span class="text-danger">⚠️ Salle complète (${etage})</span>`);
                 $('#btnSubmit').prop('disabled', true);
             } else {
-                $('#salle_status_msg').html(`<span class="text-success">✅ ${etage} (${dispo} places libres)</span>`);
-                @if(!$estPause && !$estFerme) $('#btnSubmit').prop('disabled', false); @endif
+                let texteLibre = nbAgents > 0 ? `${dispo} agent(s) libre(s)` : "Libre";
+                $('#salle_status_msg').html(`<span class="text-success">✅ ${etage} (${texteLibre})</span>`);
+                
+                @if(!$estPause && !$estFerme) 
+                    $('#btnSubmit').prop('disabled', false); 
+                @endif
             }
         });
     });

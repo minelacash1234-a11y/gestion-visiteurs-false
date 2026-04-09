@@ -18,24 +18,30 @@ return new class extends Migration
                 // 1. Informations descriptives & Localisation
                 $table->string('nom')->unique(); 
                 $table->string('batiment')->nullable(); 
-                $table->string('etage')->default('0'); // Changé en string pour gérer "RDC", "Mezzanine", etc.
-                $table->string('type')->default('Bureau'); 
+                // Correction : Utilisation d'un integer pour l'étage pour faciliter les tris, 0 par défaut pour RDC
+                $table->integer('etage')->default(0); 
+                $table->string('type')->default('Bureau'); // Bureau, Réunion, Salle Informatique, etc.
                 
-                // 2. Gestion de la capacité & Sécurité
-                $table->integer('capacite')->default(1); 
-                $table->integer('capacite_max')->default(2); 
+                // 2. Gestion de la capacité (CRUCIAL pour éviter le bug "Salle Complète")
+                // On met default(1) pour s'assurer qu'une salle n'est jamais "bloquée" à 0 par erreur
+                $table->integer('capacite')->default(1)->comment('Capacité totale d\'accueil');
+                $table->integer('capacite_max')->default(1)->comment('Limite stricte de sécurité');
+                
+                // Suivi en temps réel de l'occupation
                 $table->integer('places_occupees')->default(0); 
 
-                // 3. État de la salle
-                // 'Libre', 'Occupée', 'Maintenance', 'Sécurité', 'Partielle', 'Réservée'
+                // 3. État et Mode de Gestion
+                // On ajoute 'mode_gestion' car votre interface l'utilise (Auto/Manuel)
+                $table->string('mode_gestion')->default('Automatique'); 
                 $table->string('statut')->default('Libre')->index();
+                $table->string('statut_manuel')->nullable();
 
-                // 4. Informations techniques (La colonne qui manquait !)
+                // 4. Informations techniques
                 $table->text('commentaire_technique')->nullable();
 
                 // 5. Métadonnées
                 $table->timestamps();
-                $table->softDeletes(); // Important pour l'historique des visites
+                $table->softDeletes(); 
             });
         }
     }

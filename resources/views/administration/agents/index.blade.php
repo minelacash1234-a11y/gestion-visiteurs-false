@@ -20,7 +20,6 @@
     .text-primary { color: var(--fcpb-green) !important; }
     .bg-primary-subtle { background-color: rgba(45, 138, 66, 0.1) !important; }
 
-    /* Customisation Select2 - Design Arrondi */
     .select2-container--bootstrap-5 { z-index: 1090 !important; }
     .select2-container--bootstrap-5 .select2-selection {
         border-radius: 50px !important;
@@ -139,6 +138,7 @@
                             <th class="border-0 text-uppercase small fw-bold text-muted">Contact</th>
                             <th class="border-0 text-uppercase small fw-bold text-muted">Service & Bureau</th>
                             <th class="border-0 text-uppercase small fw-bold text-muted">Statut</th>
+                            <th class="border-0 text-uppercase small fw-bold text-muted">Disponibilité</th>
                             <th class="pe-4 border-0 text-uppercase small fw-bold text-muted text-end">Actions</th>
                         </tr>
                     </thead>
@@ -150,10 +150,10 @@
                             </td>
                             <td>
                                 <div class="d-flex align-items-center">
-                                    <img src="{{ $agent->photo ? asset('storage/'.$agent->photo) : 'https://ui-avatars.com/api/?name='.urlencode($agent->nom_complet).'&background=2d8a42&color=fff' }}" 
+                                    <img src="{{ $agent->photo ? asset('storage/'.$agent->photo) : 'https://ui-avatars.com/api/?name='.urlencode($agent->name).'&background=2d8a42&color=fff' }}" 
                                          class="rounded-circle shadow-sm border" width="40" height="40" style="object-fit: cover;">
                                     <div class="ms-3">
-                                        <div class="fw-bold text-dark mb-0 small">{{ $agent->nom_complet }}</div>
+                                        <div class="fw-bold text-dark mb-0 small">{{ $agent->name }}</div>
                                         <code class="x-small text-primary fw-bold">{{ $agent->matricule ?? 'N/A' }}</code>
                                     </div>
                                 </div>
@@ -173,6 +173,13 @@
                                     {{ $agent->statut }}
                                 </span>
                             </td>
+                            <td>
+                                @if($agent->is_occupied)
+                                    <span class="badge bg-danger px-3 py-2 rounded-pill x-small"><i class="bi bi-person-dash me-1"></i>Occupé</span>
+                                @else
+                                    <span class="badge bg-success px-3 py-2 rounded-pill x-small"><i class="bi bi-person-check me-1"></i>Libre</span>
+                                @endif
+                            </td>
                             <td class="pe-4 text-end">
                                 <div class="dropdown">
                                     <button class="btn btn-light btn-sm rounded-circle border shadow-sm" data-bs-toggle="dropdown">
@@ -182,13 +189,13 @@
                                         <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick='voirAgent(@json($agent->load(["service", "salle"])))'><i class="bi bi-eye me-2 text-info"></i> Voir</a></li>
                                         <li><a class="dropdown-item py-2 btn-edit" href="javascript:void(0)" data-agent='@json($agent)' data-url="{{ route('agents.update', $agent->id) }}"><i class="bi bi-pencil me-2 text-warning"></i> Modifier</a></li>
                                         <li><hr class="dropdown-divider"></li>
-                                        <li><button onclick="confirmerSuppression('{{ $agent->id }}', '{{ addslashes($agent->nom_complet) }}')" class="dropdown-item py-2 text-danger"><i class="bi bi-trash me-2"></i> Supprimer</button></li>
+                                        <li><button onclick="confirmerSuppression('{{ $agent->id }}', '{{ addslashes($agent->name) }}')" class="dropdown-item py-2 text-danger"><i class="bi bi-trash me-2"></i> Supprimer</button></li>
                                     </ul>
                                 </div>
                             </td>
                         </tr>
                         @empty
-                        <tr><td colspan="6" class="text-center py-5 text-muted">Aucun agent trouvé.</td></tr>
+                        <tr><td colspan="7" class="text-center py-5 text-muted">Aucun agent trouvé.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -200,7 +207,7 @@
     </div>
 </div>
 
-{{-- MODAL AGENT --}}
+{{-- MODAL AGENT (AJOUT/MODIF) --}}
 <div class="modal fade" id="modalAgent" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
@@ -208,12 +215,11 @@
                 <h5 class="fw-bold mb-0" id="modalTitle">Nouvel Agent</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="formAgent" enctype="multipart/form-data">
+            <form id="formAgent" enctype="multipart/form-data" method="POST">
                 @csrf
                 <div id="methodField"></div>
                 <div class="modal-body p-4">
                     
-                    {{-- ZONE ERREURS AJAX --}}
                     <div id="error-container" class="alert alert-danger border-0 shadow-sm rounded-4 mb-4 p-3 d-none">
                         <div class="d-flex align-items-center">
                             <i class="bi bi-exclamation-octagon-fill fs-4 me-3"></i>
@@ -227,7 +233,7 @@
                     <div class="row g-3">
                         <div class="col-md-7">
                             <label class="small fw-bold mb-1">Nom Complet <span class="text-danger">*</span></label>
-                            <input type="text" name="nom_complet" class="form-control rounded-pill" placeholder="Ex: OUEDRAOGO Fatoumata" required>
+                            <input type="text" name="name" class="form-control rounded-pill" placeholder="Ex: OUEDRAOGO Fatoumata" required>
                         </div>
                         <div class="col-md-5">
                             <label class="small fw-bold mb-1">Téléphone <span class="text-danger">*</span></label>
@@ -273,6 +279,12 @@
                                 <label class="form-check-label text-danger fw-bold" for="statutInactif">Inactif</label>
                             </div>
                         </div>
+                        <div class="col-md-12">
+                            <div class="form-check form-switch p-3 bg-light rounded-pill border ms-2">
+                                <input class="form-check-input" type="checkbox" name="is_occupied" value="1" id="is_occupied">
+                                <label class="form-check-label fw-bold small ms-2" for="is_occupied">Marquer comme actuellement occupé (En réunion/visite)</label>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 p-4 pt-0">
@@ -290,7 +302,6 @@
 <script src="{{ asset('js/sweetalert2.all.min.js') }}"></script>
 
 <script>
-    // Initialisation des éléments globaux
     const modalAgentElement = document.getElementById('modalAgent');
     const bModalAgent = new bootstrap.Modal(modalAgentElement);
     const agentForm = document.getElementById('formAgent');
@@ -312,39 +323,30 @@
             allowClear: true
         });
 
-        // --- GESTION SOUMISSION AJAX (CORRECTION PRINCIPALE) ---
         $('#formAgent').on('submit', function(e) {
             e.preventDefault();
-            
             let formData = new FormData(this);
-            let submitBtn = $('#btnSubmitAgent');
+            formData.set('is_occupied', $('#is_occupied').is(':checked') ? 1 : 0);
             
-            // UI : On désactive le bouton et on cache les erreurs précédentes
+            let submitBtn = $('#btnSubmitAgent');
             submitBtn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement...');
-            $('#error-container').addClass('d-none');
-            $('#error-list').empty();
-
+            
             $.ajax({
                 url: this.action,
                 type: 'POST',
                 data: formData,
                 processData: false,
                 contentType: false,
-                success: function(response) {
-                    // Si succès : rechargement propre pour afficher les données
-                    window.location.reload();
-                },
+                success: function(response) { window.location.reload(); },
                 error: function(xhr) {
                     submitBtn.prop('disabled', false).html('ENREGISTRER');
-                    
-                    if (xhr.status === 422) { // Erreurs de validation Laravel
+                    if (xhr.status === 422) {
                         let errors = xhr.responseJSON.errors;
                         $('#error-container').removeClass('d-none');
+                        $('#error-list').empty();
                         $.each(errors, function(key, value) {
                             $('#error-list').append('<li>' + value[0] + '</li>');
                         });
-                    } else {
-                        Swal.fire('Erreur', 'Une erreur système est survenue.', 'error');
                     }
                 }
             });
@@ -356,7 +358,7 @@
         agentForm.action = "{{ route('agents.store') }}";
         agentForm.reset();
         document.getElementById('methodField').innerHTML = '';
-        $('#error-container').addClass('d-none');
+        $('#is_occupied').prop('checked', false);
         $('.select2-search').val(null).trigger('change');
         bModalAgent.show();
     }
@@ -365,16 +367,16 @@
         const agent = $(this).data('agent');
         document.getElementById('modalTitle').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Modifier l\'agent';
         agentForm.action = $(this).data('url');
-        document.getElementById('methodField').innerHTML = '@method("PUT")';
-        $('#error-container').addClass('d-none');
+        document.getElementById('methodField').innerHTML = '<input type="hidden" name="_method" value="PUT">';
         
-        agentForm.querySelector('[name="nom_complet"]').value = agent.nom_complet;
+        agentForm.querySelector('[name="name"]').value = agent.name;
         agentForm.querySelector('[name="email"]').value = agent.email || '';
         agentForm.querySelector('[name="telephone"]').value = agent.telephone;
         agentForm.querySelector('[name="fonction"]').value = agent.fonction;
         
         $('#service_id').val(agent.service_id).trigger('change');
         $('#salle_id').val(agent.salle_id).trigger('change');
+        $('#is_occupied').prop('checked', agent.is_occupied == 1);
         
         document.getElementById('statutActif').checked = (agent.statut === 'Actif');
         document.getElementById('statutInactif').checked = (agent.statut === 'Inactif');
@@ -386,15 +388,16 @@
             title: `<span style="color:#2d8a42">Fiche Agent</span>`,
             html: `
                 <div class="text-start p-3 bg-light rounded-3 border small">
-                    <div class="mb-2"><b>Nom:</b> ${agent.nom_complet}</div>
+                    <div class="mb-2"><b>Nom:</b> ${agent.name}</div>
                     <div class="mb-2"><b>Matricule:</b> <code class="text-primary">${agent.matricule || 'N/A'}</code></div>
                     <div class="mb-2"><b>Service:</b> ${agent.service ? agent.service.nom : 'N/A'}</div>
                     <div class="mb-2"><b>Bureau:</b> ${agent.salle ? agent.salle.nom : 'N/A'}</div>
+                    <div class="mb-2"><b>État:</b> ${agent.is_occupied ? '<span class="text-danger">En occupation</span>' : '<span class="text-success">Disponible</span>'}</div>
                     <hr>
                     <div class="alert alert-warning py-2 mb-0 x-small border-0 shadow-sm">
-                        <i class="bi bi-clock-fill me-1"></i> <b>Disponibilité FCPB :</b><br>
+                        <i class="bi bi-clock-fill me-1"></i> <b>Horaires FCPB :</b><br>
                         Pause : 12h30 - 13h30<br>
-                        Fermeture : 16h00 (Lundi au Vendredi)<br>
+                        Service : 08h00 - 16h00 (Lun-Ven)<br>
                         <b>Fermé Samedi et Dimanche.</b>
                     </div>
                 </div>`,
@@ -406,7 +409,7 @@
     function confirmerSuppression(id, nom) {
         Swal.fire({
             title: 'Supprimer ' + nom + ' ?',
-            text: "Cette action est irréversible !",
+            text: "Cette action est irréversible.",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc3545',
@@ -417,7 +420,7 @@
                 let formDel = document.createElement('form');
                 formDel.action = `{{ url('administration/agents') }}/${id}`;
                 formDel.method = 'POST';
-                formDel.innerHTML = `@csrf @method('DELETE')`;
+                formDel.innerHTML = `<input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="_method" value="DELETE">`;
                 document.body.appendChild(formDel);
                 formDel.submit();
             }

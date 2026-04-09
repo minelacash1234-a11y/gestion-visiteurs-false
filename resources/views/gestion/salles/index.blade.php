@@ -5,8 +5,18 @@
 @section('contenu')
 <div class="container-fluid py-4">
 
-    {{-- 1. MESSAGES D'ERREURS --}}
+    {{-- 1. NOTIFICATIONS --}}
     <div id="notification-area">
+        @if (session('success'))
+            <div class="alert alert-success border-0 shadow-sm rounded-4 alert-dismissible fade show" role="alert">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-check-circle-fill fs-4 me-3"></i>
+                    <div>{{ session('success') }}</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        @endif
+        
         @if ($errors->any())
             <div class="alert alert-danger border-0 shadow-sm rounded-4 alert-dismissible fade show" role="alert">
                 <div class="d-flex align-items-center">
@@ -28,7 +38,7 @@
     {{-- 2. CARTES DE STATISTIQUES --}}
     <div class="row g-3 mb-4">
         <div class="col-md-3">
-            <div class="card border-0 shadow-sm text-white h-100" style="background: linear-gradient(135deg, #084298, #0d6efd); border-radius: 15px;">
+            <div class="card border-0 shadow-sm text-white h-100 card-stat-blue">
                 <div class="card-body d-flex align-items-center justify-content-between">
                     <div>
                         <h6 class="small text-uppercase opacity-75 mb-1">Total Salles</h6>
@@ -39,7 +49,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card border-0 shadow-sm text-white h-100" style="background: linear-gradient(135deg, #0a7e3d, #086331); border-radius: 15px;">
+            <div class="card border-0 shadow-sm text-white h-100 card-stat-green">
                 <div class="card-body d-flex align-items-center justify-content-between">
                     <div>
                         <h6 class="small text-uppercase opacity-75 mb-1">Disponibles</h6>
@@ -50,7 +60,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card border-0 shadow-sm text-white h-100" style="background: linear-gradient(135deg, #dc3545, #b02a37); border-radius: 15px;">
+            <div class="card border-0 shadow-sm text-white h-100 card-stat-red">
                 <div class="card-body d-flex align-items-center justify-content-between">
                     <div>
                         <h6 class="small text-uppercase opacity-75 mb-1">Occupées</h6>
@@ -61,13 +71,13 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card border-0 shadow-sm text-white h-100" style="background: linear-gradient(135deg, #4b5563, #1f2937); border-radius: 15px;">
+            <div class="card border-0 shadow-sm text-white h-100 card-stat-dark">
                 <div class="card-body d-flex align-items-center justify-content-between">
                     <div>
                         <h6 class="small text-uppercase opacity-75 mb-1">Maintenance</h6>
                         <h2 class="fw-bold mb-0">{{ $stats['maintenance'] ?? 0 }}</h2>
                     </div>
-                    <i class="bi bi-shield-lock fs-2 opacity-50"></i>
+                    <i class="bi bi-tools fs-2 opacity-50"></i>
                 </div>
             </div>
         </div>
@@ -75,25 +85,27 @@
 
     {{-- 3. TABLEAU DE BORD --}}
     <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-header bg-white py-3 border-0">
+        <div class="card-header bg-white py-3 border-0 rounded-top-4">
             <div class="row align-items-center g-3">
                 <div class="col-md-4">
-                    <h5 class="fw-bold m-0 text-dark">Planning & Disponibilité</h5>
+                    <h5 class="fw-bold m-0 text-fcpb">Gestion du Patrimoine Salles</h5>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <form action="{{ route('salles.index') }}" method="GET" class="input-group input-group-sm border rounded-pill px-2 bg-light">
                         <span class="input-group-text bg-transparent border-0"><i class="bi bi-search text-muted"></i></span>
                         <input type="text" name="search" class="form-control bg-transparent border-0 shadow-none text-dark" 
-                               placeholder="Rechercher une salle..." value="{{ request('search') }}">
+                               placeholder="Rechercher..." value="{{ request('search') }}">
                     </form>
                 </div>
-                <div class="col-md-4 text-md-end text-center">
-                    <a href="{{ route('reservations.index') }}" class="btn btn-outline-fcpb btn-sm rounded-pill px-3 shadow-sm me-2 fw-bold">
-                        <i class="bi bi-calendar-event me-1"></i> Réservations
-                    </a>
-                    <button class="btn btn-fcpb btn-sm rounded-pill px-3 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalAddSalle">
-                        <i class="bi bi-plus-lg me-1"></i> Nouvelle Salle
-                    </button>
+                <div class="col-md-5 text-md-end text-center">
+                    <div class="d-flex justify-content-md-end justify-content-center gap-2">
+                        <a href="{{ route('reservations.create') }}" class="btn btn-outline-fcpb btn-sm rounded-pill px-3 fw-bold shadow-sm">
+                            <i class="bi bi-calendar-event me-1"></i> Réserver
+                        </a>
+                        <button class="btn btn-fcpb btn-sm rounded-pill px-3 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalAddSalle">
+                            <i class="bi bi-plus-lg me-1"></i> Nouvelle Salle
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -102,209 +114,163 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr class="small text-uppercase text-muted">
-                        <th class="ps-4 text-center">N°</th> 
+                        <th class="ps-4 text-center" style="width: 50px;">N°</th> 
                         <th>Salle / Type</th>
                         <th>Localisation</th>
-                        <th class="text-center">VISITEURS</th>
-                        <th class="text-center">PROCHAIN RDV</th>
-                        <th class="text-center">STATUT ACTUEL</th>
+                        <th class="text-center">OCCUPATION</th>
+                        <th class="text-center">STATUT RÉEL</th>
                         <th class="text-end pe-4">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="text-dark">
                     @forelse($salles as $salle)
-                    <tr>
-                        <td class="ps-4 fw-bold text-muted text-center">
-                            {{ $salles->total() - (($salles->currentPage() - 1) * $salles->perPage() + $loop->index) }}
-                        </td>
-                        <td>
-                            <div class="fw-bold text-dark">{{ $salle->nom }}</div>
-                            <span class="badge badge-fcpb-soft small px-2 rounded-pill border">{{ strtoupper($salle->type) }}</span>
-                        </td>
-                        <td>
-                            <div class="small fw-bold">Bât. {{ $salle->batiment }}</div>
-                            <span class="badge bg-light text-dark border fw-normal">
-                                <i class="bi bi-geo-alt me-1 text-fcpb"></i>{{ $salle->etage == 0 ? 'RDC' : $salle->etage . 'e étage' }}
-                            </span>
-                        </td>
-                        <td class="text-center">
-                            @php $nbVisiteurs = $salle->visites->whereNull('heure_sortie')->count(); @endphp
-                            <span class="badge {{ $nbVisiteurs >= $salle->capacite_max ? 'bg-danger' : 'bg-light text-muted' }} rounded-pill">
-                                <i class="bi bi-people-fill me-1"></i> {{ $nbVisiteurs }} / {{ $salle->capacite_max }}
-                            </span>
-                        </td>
-                        <td class="text-center">
-                            @php
-                                $resaAuj = $salle->reservations
-                                            ->where('date_reservation', now()->toDateString())
-                                            ->where('heure_fin', '>=', now()->format('H:i:s'))
-                                            ->sortBy('heure_debut')
-                                            ->first();
-                            @endphp
-                            @if($resaAuj)
-                                <div class="d-flex flex-column align-items-center">
-                                    <span class="badge bg-primary text-white rounded-pill px-3 shadow-sm">
-                                        <i class="bi bi-clock-history me-1"></i> {{ \Carbon\Carbon::parse($resaAuj->heure_debut)->format('H:i') }}
+                        <tr>
+                            <td class="ps-4 fw-bold text-muted text-center">
+                                {{ ($salles->currentPage() - 1) * $salles->perPage() + $loop->iteration }}
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">{{ $salle->nom }}</div>
+                                <span class="badge badge-fcpb-soft small px-2 rounded-pill border">{{ strtoupper($salle->type) }}</span>
+                            </td>
+                            <td>
+                                <div class="small fw-bold">Bât. {{ $salle->batiment }}</div>
+                                <span class="badge bg-light text-dark border fw-normal">
+                                    <i class="bi bi-geo-alt me-1 text-fcpb"></i>{{ $salle->etage == 0 ? 'RDC' : $salle->etage . 'e étage' }}
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                @if($salle->type === 'Bureau')
+                                    <span class="badge bg-light text-dark border rounded-pill">
+                                        <i class="bi bi-person-badge me-1 text-fcpb"></i> 
+                                        <strong class="{{ $salle->nombre_agents_occupes >= $salle->nombre_personnel_total && ($salle->nombre_personnel_total ?? 0) > 0 ? 'text-danger' : 'text-success' }}">
+                                            {{ $salle->nombre_agents_occupes ?? 0 }} / {{ $salle->nombre_personnel_total ?? 0 }}
+                                        </strong>
                                     </span>
-                                    <small class="text-dark fw-bold mt-1" style="font-size: 0.75rem;">{{ Str::limit($resaAuj->titre, 15) }}</small>
-                                </div>
-                            @else
-                                <span class="text-muted small opacity-50 fst-italic">Aucun RDV</span>
-                            @endif
-                        </td>
-                        <td class="text-center">
-                            @php
-                                $statusRaw = trim($salle->statut);
-                                $statusKey = Str::ucfirst($statusRaw);
-                                $heureActuelle = now()->format('H:i:s');
-                                $enCours = $salle->reservations
-                                            ->where('date_reservation', now()->toDateString())
-                                            ->where('heure_debut', '<=', $heureActuelle)
-                                            ->where('heure_fin', '>=', $heureActuelle)
-                                            ->isNotEmpty();
-                                
-                                if($nbVisiteurs >= $salle->capacite_max && !in_array($statusKey, ['Maintenance', 'Sécurité'])) {
-                                    $statusConfig = ['bg' => 'bg-danger animate-pulse', 'icon' => 'bi-dash-circle-fill', 'label' => 'OCCUPÉE (Pleine)', 'title' => 'Capacité maximale atteinte'];
-                                } elseif($enCours && $statusKey == 'Libre') {
-                                    $statusConfig = ['bg' => 'bg-warning text-dark', 'icon' => 'bi-calendar2-event', 'label' => 'RÉSERVÉE', 'title' => 'Réservation en cours'];
-                                } else {
+                                @else
+                                    <span class="badge bg-light text-muted border rounded-pill">
+                                        <i class="bi bi-people-fill me-1"></i> {{ $salle->places_occupees ?? 0 }} / {{ $salle->capacite }}
+                                    </span>
+                                @endif
+                            </td>
+                            <td class="text-center">
+                                @php
+                                    $statusLabel = $salle->statut_reel ?? 'Libre';
                                     $config = [
-                                        'Libre'       => ['bg' => 'bg-fcpb', 'icon' => 'bi-check-circle-fill', 'label' => 'LIBRE', 'title' => 'Salle disponible'],
-                                        'Occupée'     => ['bg' => 'bg-danger', 'icon' => 'bi-dash-circle-fill', 'label' => 'OCCUPÉE', 'title' => 'Occupée manuellement'],
-                                        'Partielle'   => ['bg' => 'bg-info text-white', 'icon' => 'bi-pie-chart-fill', 'label' => 'PARTIELLE', 'title' => 'Occupation partielle'],
-                                        'Maintenance' => ['bg' => 'bg-warning text-dark', 'icon' => 'bi-tools', 'label' => 'MAINTENANCE', 'title' => $salle->commentaire_technique ?? 'En entretien'],
-                                        'Sécurité'    => ['bg' => 'bg-dark', 'icon' => 'bi-shield-lock-fill', 'label' => 'SÉCURITÉ', 'title' => $salle->commentaire_technique ?? 'Accès restreint'],
+                                        'Libre'       => ['bg' => 'bg-fcpb', 'icon' => 'bi-check-circle-fill'],
+                                        'Occupée'     => ['bg' => 'bg-danger', 'icon' => 'bi-dash-circle-fill'],
+                                        'Partielle'   => ['bg' => 'bg-info text-white', 'icon' => 'bi-people'],
+                                        'Maintenance' => ['bg' => 'bg-warning text-dark', 'icon' => 'bi-tools'],
+                                        'Sécurité'    => ['bg' => 'bg-dark', 'icon' => 'bi-shield-lock-fill'],
                                     ];
-                                    $statusConfig = $config[$statusKey] ?? [
-                                        'bg' => 'bg-secondary', 
-                                        'icon' => 'bi-question-circle', 
-                                        'label' => 'INCONNU', 
-                                        'title' => 'Statut : ' . $statusRaw
-                                    ];
-                                }
-                            @endphp
-
-                            <span class="badge {{ $statusConfig['bg'] }} w-100 py-2 rounded-pill shadow-sm"
-                                  data-bs-toggle="tooltip" title="{{ $statusConfig['title'] }}" style="cursor: help;">
-                                <i class="bi {{ $statusConfig['icon'] }} me-1"></i> {{ $statusConfig['label'] }}
-                            </span>
-                        </td>
-                        <td class="text-end pe-4">
-                            <div class="btn-group gap-2">
-                                <button class="btn btn-outline-fcpb-alt btn-sm rounded-circle shadow-sm" title="Modifier" data-bs-toggle="modal" data-bs-target="#modalEditSalle{{ $salle->id }}">
-                                    <i class="bi bi-pencil-square"></i>
-                                </button>
-                                <a href="{{ route('salles.show', $salle->id) }}" class="btn btn-outline-fcpb btn-sm rounded-circle shadow-sm" title="Détails & Audit">
-                                    <i class="bi bi-shield-check"></i>
-                                </a>
-                                <form action="{{ route('salles.destroy', $salle->id) }}" method="POST" class="d-inline">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-circle shadow-sm" onclick="return confirm('Supprimer définitivement cette salle ?')">
-                                        <i class="bi bi-trash"></i>
+                                    $st = $config[$statusLabel] ?? ['bg' => 'bg-secondary', 'icon' => 'bi-question-circle'];
+                                @endphp
+                                <span class="badge {{ $st['bg'] }} w-75 py-2 rounded-pill shadow-sm">
+                                    <i class="bi {{ $st['icon'] }} me-1"></i> {{ strtoupper($statusLabel) }}
+                                </span>
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="btn-group gap-2">
+                                    <a href="{{ route('salles.show', $salle->id) }}" class="btn btn-outline-secondary btn-sm rounded-circle" title="Voir les détails">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <button class="btn btn-outline-warning btn-sm rounded-circle" data-bs-toggle="modal" data-bs-target="#modalEditSalle{{ $salle->id }}" title="Modifier">
+                                        <i class="bi bi-pencil-square"></i>
                                     </button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-
-                    {{-- MODAL MODIFICATION --}}
-                    <div class="modal fade" id="modalEditSalle{{ $salle->id }}" tabindex="-1" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered modal-lg">
-                            <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
-                                <div class="modal-header bg-fcpb py-3 border-0 text-white">
-                                    <h5 class="fw-bold mb-0"><i class="bi bi-pencil-fill me-2"></i>Modifier : {{ $salle->nom }}</h5>
-                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                    <form action="{{ route('salles.destroy', $salle->id) }}" method="POST" class="d-inline">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-circle" onclick="return confirm('Confirmer la suppression de la salle ?')" title="Supprimer">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
                                 </div>
-                                <form action="{{ route('salles.update', $salle->id) }}" method="POST">
-                                    @csrf @method('PUT')
-                                    <div class="modal-body p-4 text-start">
-                                        <div class="row g-4">
-                                            <div class="col-md-7 border-end">
-                                                <h6 class="fw-bold text-muted mb-3 small text-uppercase"><i class="bi bi-info-circle me-1"></i> Informations</h6>
-                                                <div class="row g-3">
-                                                    <div class="col-12">
-                                                        <label class="form-label small fw-bold">Nom du Bureau / Salle</label>
-                                                        <input type="text" name="nom" class="form-control shadow-none border-fcpb-light" value="{{ $salle->nom }}" required>
-                                                    </div>
-                                                    <div class="col-md-6">
-                                                        <label class="form-label small fw-bold">Type</label>
-                                                        <select name="type" class="form-select shadow-none">
-                                                            <option value="Réunion" {{ $salle->type == 'Réunion' ? 'selected' : '' }}>Réunion</option>
-                                                            <option value="Conférence" {{ $salle->type == 'Conférence' ? 'selected' : '' }}>Conférence</option>
-                                                            <option value="Bureau" {{ $salle->type == 'Bureau' ? 'selected' : '' }}>Bureau</option>
-                                                            <option value="Sécurité" {{ $salle->type == 'Sécurité' ? 'selected' : '' }}>Sécurité</option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-md-6">
-                                                        <label class="form-label small fw-bold">Bâtiment</label>
-                                                        <input type="text" name="batiment" class="form-control shadow-none" value="{{ $salle->batiment }}" required>
-                                                    </div>
-                                                    <div class="col-md-6">
-                                                        <label class="form-label small fw-bold">Étage</label>
-                                                        <select name="etage" class="form-select shadow-none">
-                                                            @for($i=0; $i<=5; $i++) 
-                                                                <option value="{{ $i }}" {{ $salle->etage == $i ? 'selected' : '' }}>{{ $i == 0 ? 'RDC' : $i.'e étage' }}</option> 
-                                                            @endfor
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-md-3">
-                                                        <label class="form-label small fw-bold">Cap.</label>
-                                                        <input type="number" name="capacite" class="form-control shadow-none" value="{{ $salle->capacite }}" min="1">
-                                                    </div>
-                                                    <div class="col-md-3">
-                                                        <label class="form-label small fw-bold">Max</label>
-                                                        <input type="number" name="capacite_max" class="form-control shadow-none" value="{{ $salle->capacite_max }}" min="1">
+                            </td>
+                        </tr>
+
+                        {{-- MODAL MODIFICATION --}}
+                        <div class="modal fade" id="modalEditSalle{{ $salle->id }}" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content border-0 shadow-lg rounded-4">
+                                    <div class="modal-header bg-fcpb py-3 border-0 text-white rounded-top-4">
+                                        <h5 class="fw-bold mb-0"><i class="bi bi-pencil-fill me-2"></i>Modifier : {{ $salle->nom }}</h5>
+                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <form action="{{ route('salles.update', $salle->id) }}" method="POST">
+                                        @csrf @method('PUT')
+                                        <div class="modal-body p-4 text-start">
+                                            <div class="row g-3">
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold">Nom de la salle</label>
+                                                    <input type="text" name="nom" class="form-control" value="{{ $salle->nom }}" required>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-bold">Type</label>
+                                                    <select name="type" class="form-select" onchange="toggleFields(this, 'edit', {{ $salle->id }})">
+                                                        <option value="Bureau" {{ $salle->type == 'Bureau' ? 'selected' : '' }}>Bureau</option>
+                                                        <option value="Réunion" {{ $salle->type == 'Réunion' ? 'selected' : '' }}>Réunion</option>
+                                                        <option value="Conférence" {{ $salle->type == 'Conférence' ? 'selected' : '' }}>Conférence</option>
+                                                        <option value="Sécurité" {{ $salle->type == 'Sécurité' ? 'selected' : '' }}>Sécurité</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-bold">Bâtiment</label>
+                                                    <input type="text" name="batiment" class="form-control" value="{{ $salle->batiment }}" required>
+                                                </div>
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold">Étage (0 pour RDC)</label>
+                                                    <input type="number" name="etage" class="form-control" value="{{ $salle->etage }}" required>
+                                                </div>
+
+                                                <div class="col-12" id="edit-personnel-{{ $salle->id }}" style="display: {{ $salle->type == 'Bureau' ? 'block' : 'none' }};">
+                                                    <div class="alert alert-info border-0 small py-2 mb-0">
+                                                        <i class="bi bi-info-circle me-2"></i>Pour un bureau, la capacité est liée au nombre d'agents affectés.
                                                     </div>
                                                 </div>
-                                            </div>
-                                            <div class="col-md-5">
-                                                <h6 class="fw-bold text-muted mb-3 small text-uppercase"><i class="bi bi-gear-fill me-1"></i> État & Statut</h6>
-                                                <div class="row g-3">
-                                                    <div class="col-12">
-                                                        <label class="form-label small fw-bold text-primary">STATUT MANUEL</label>
-                                                        <select name="statut" class="form-select border-primary shadow-none fw-bold">
-                                                            <option value="Libre" {{ $salle->statut == 'Libre' ? 'selected' : '' }}>🟢 Libre (Auto)</option>
-                                                            <option value="Occupée" {{ $salle->statut == 'Occupée' ? 'selected' : '' }}>🔴 Occupée (Forcé)</option>
-                                                            <option value="Partielle" {{ $salle->statut == 'Partielle' ? 'selected' : '' }}>🔵 Partielle</option>
-                                                            <option value="Maintenance" {{ $salle->statut == 'Maintenance' ? 'selected' : '' }}>⚠️ Maintenance</option>
-                                                            <option value="Sécurité" {{ $salle->statut == 'Sécurité' ? 'selected' : '' }}>🔒 Sécurité</option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-12">
-                                                        <label class="form-label small fw-bold">Note / Commentaire</label>
-                                                        <textarea name="commentaire_technique" class="form-control shadow-none" rows="4">{{ $salle->commentaire_technique }}</textarea>
-                                                    </div>
+
+                                                <div class="col-12" id="edit-capacite-{{ $salle->id }}" style="display: {{ $salle->type != 'Bureau' ? 'block' : 'none' }};">
+                                                    <label class="form-label small fw-bold text-fcpb">Capacité d'accueil</label>
+                                                    <input type="number" name="capacite" class="form-control border-fcpb" value="{{ $salle->capacite }}">
+                                                </div>
+
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold">Mode de gestion</label>
+                                                    <select name="statut" class="form-select fw-bold">
+                                                        <option value="Auto" {{ $salle->statut == 'Auto' ? 'selected' : '' }}>⚙️ Automatique</option>
+                                                        <option value="Maintenance" {{ $salle->statut == 'Maintenance' ? 'selected' : '' }}>⚠️ Maintenance</option>
+                                                        <option value="Sécurité" {{ $salle->statut == 'Sécurité' ? 'selected' : '' }}>🔒 Sécurité</option>
+                                                    </select>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                    <div class="modal-footer border-0 bg-light" style="border-radius: 0 0 15px 15px;">
-                                        <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
-                                        <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Mettre à jour</button>
-                                    </div>
-                                </form>
+                                        <div class="modal-footer border-0 bg-light rounded-bottom-4">
+                                            <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
+                                            <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Mettre à jour</button>
+                                        </div>
+                                    </form>
+                                </div>
                             </div>
                         </div>
-                    </div>
                     @empty
-                    <tr>
-                        <td colspan="7" class="text-center py-5 text-muted fw-bold">Aucune salle ne correspond à votre recherche.</td>
-                    </tr>
+                        <tr>
+                            <td colspan="6" class="text-center py-5 text-muted fw-bold">
+                                <i class="bi bi-search fs-2 d-block mb-2"></i>
+                                Aucune salle trouvée.
+                            </td>
+                        </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
         <div class="card-footer bg-white border-0 py-3 d-flex justify-content-center">
-            {{ $salles->links() }}
+            {{ $salles->appends(request()->input())->links() }}
         </div>
     </div>
 </div>
 
-{{-- MODAL AJOUT SALLE --}}
+{{-- MODAL AJOUT --}}
 <div class="modal fade" id="modalAddSalle" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
-            <div class="modal-header bg-fcpb py-3 border-0 text-white">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-fcpb py-3 border-0 text-white rounded-top-4">
                 <h5 class="fw-bold mb-0"><i class="bi bi-plus-circle-fill me-2"></i>Nouvelle Salle</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -313,60 +279,110 @@
                 <div class="modal-body p-4">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label small fw-bold">Nom du Bureau / Salle</label>
-                            <input type="text" name="nom" class="form-control shadow-none" placeholder="Ex: Bureau 101" required>
+                            <label class="form-label small fw-bold">Nom de la salle / Bureau</label>
+                            <input type="text" name="nom" class="form-control" placeholder="Ex: Salle de Conférence A" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Type</label>
-                            <select name="type" class="form-select shadow-none">
+                            <select name="type" class="form-select" id="add-type-select" onchange="toggleFields(this, 'add')">
+                                <option value="Bureau" selected>Bureau</option>
                                 <option value="Réunion">Réunion</option>
                                 <option value="Conférence">Conférence</option>
-                                <option value="Bureau">Bureau</option>
                                 <option value="Sécurité">Sécurité</option>
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Bâtiment</label>
-                            <input type="text" name="batiment" class="form-control shadow-none" placeholder="A" required>
+                            <input type="text" name="batiment" class="form-control" placeholder="Siège" required>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold">Étage</label>
-                            <select name="etage" class="form-select shadow-none">
-                                @for($i=0; $i<=5; $i++) 
-                                    <option value="{{ $i }}">{{ $i == 0 ? 'RDC' : $i.'e étage' }}</option> 
-                                @endfor
-                            </select>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Étage (0 = RDC)</label>
+                            <input type="number" name="etage" class="form-control" value="0" required>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-bold">Capacité</label>
-                            <input type="number" name="capacite" class="form-control shadow-none" value="1" min="1" required>
+
+                        <div class="col-12" id="add-field-personnel">
+                             <div class="alert alert-success border-0 small py-2">
+                                <i class="bi bi-info-circle-fill me-2"></i>Les bureaux sont limités par le nombre de places physiques des agents.
+                            </div>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-bold">Max</label>
-                            <input type="number" name="capacite_max" class="form-control shadow-none" value="1" min="1" required>
+                        <div class="col-12" id="add-field-capacite" style="display: none;">
+                            <label class="form-label small fw-bold text-fcpb">Capacité d'accueil</label>
+                            <input type="number" name="capacite" class="form-control border-fcpb" value="10">
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Fermer</button>
-                    <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Enregistrer</button>
+                <div class="modal-footer border-0 rounded-bottom-4 bg-light">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Fermer</button>
+                    <button type="submit" class="btn btn-fcpb rounded-pill px-4 fw-bold shadow-sm">Créer la salle</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
+<script>
+/**
+ * Alterne l'affichage des champs entre Bureau (Automatique) et Autres (Capacité manuelle)
+ */
+function toggleFields(selectElement, mode, id = null) {
+    const type = selectElement.value;
+    let divPersonnel, divCapacite;
+
+    if (mode === 'add') {
+        divPersonnel = document.getElementById('add-field-personnel');
+        divCapacite = document.getElementById('add-field-capacite');
+    } else {
+        divPersonnel = document.getElementById(`edit-personnel-${id}`);
+        divCapacite = document.getElementById(`edit-capacite-${id}`);
+    }
+
+    if (divPersonnel && divCapacite) {
+        if (type === 'Bureau') {
+            divPersonnel.style.display = 'block';
+            divCapacite.style.display = 'none';
+        } else {
+            divPersonnel.style.display = 'none';
+            divCapacite.style.display = 'block';
+        }
+    }
+}
+</script>
+
 <style>
-    :root { --fcpb-green: #0a7e3d; --fcpb-green-dark: #086331; }
-    .btn-fcpb { background-color: var(--fcpb-green) !important; color: white !important; }
+    :root { 
+        --fcpb-green: #0a7e3d; 
+        --fcpb-green-dark: #086331; 
+        --fcpb-white: #ffffff;
+    }
+
+    /* Style général FCPB */
+    .btn-fcpb { background-color: var(--fcpb-green) !important; color: var(--fcpb-white) !important; border: none; }
     .btn-fcpb:hover { background-color: var(--fcpb-green-dark) !important; transform: translateY(-1px); }
-    .btn-outline-fcpb { color: var(--fcpb-green) !important; border-color: var(--fcpb-green) !important; }
-    .btn-outline-fcpb-alt { color: #f59e0b !important; border-color: #f59e0b !important; }
+    
+    .btn-outline-fcpb { border: 1.5px solid var(--fcpb-green); color: var(--fcpb-green); background: white; }
+    .btn-outline-fcpb:hover { background-color: var(--fcpb-green); color: white; }
+
+    .border-fcpb { border-color: var(--fcpb-green) !important; }
     .badge-fcpb-soft { background-color: rgba(10, 126, 61, 0.1); color: var(--fcpb-green); border: 1px solid var(--fcpb-green); }
-    .bg-fcpb { background-color: var(--fcpb-green) !important; }
+    .bg-fcpb { background-color: var(--fcpb-green) !important; color: white !important; }
     .text-fcpb { color: var(--fcpb-green) !important; }
-    .border-fcpb-light { border-color: rgba(10, 126, 61, 0.2) !important; }
-    .animate-pulse { animation: pulse 2s infinite; }
-    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+    
+    /* Cartes Stats */
+    .card-stat-blue { background: linear-gradient(135deg, #084298, #0d6efd); }
+    .card-stat-green { background: linear-gradient(135deg, #0a7e3d, #146c43); }
+    .card-stat-red { background: linear-gradient(135deg, #dc3545, #b02a37); }
+    .card-stat-dark { background: linear-gradient(135deg, #4b5563, #1f2937); }
+    
+    /* UI Table */
+    .table-hover tbody tr:hover { background-color: rgba(10, 126, 61, 0.03); }
+    .pagination .page-link { color: var(--fcpb-green); }
+    .pagination .active .page-link { background-color: var(--fcpb-green); border-color: var(--fcpb-green); }
+    
+    .form-control:focus, .form-select:focus { 
+        border-color: var(--fcpb-green); 
+        box-shadow: 0 0 0 0.25rem rgba(10, 126, 61, 0.2); 
+    }
+
+    .rounded-4 { border-radius: 1rem !important; }
 </style>
 @endsection

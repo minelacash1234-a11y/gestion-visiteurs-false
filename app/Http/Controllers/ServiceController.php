@@ -8,6 +8,7 @@ use App\Models\Agent;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ServiceController extends Controller
 {
@@ -16,7 +17,7 @@ class ServiceController extends Controller
      */
     public function index()
     {
-        $services = Service::with(['direction.entite', 'agent'])->get();
+        $services = Service::with(['direction', 'agent'])->get();
         return view('services.index', compact('services'));
     }
 
@@ -27,9 +28,9 @@ class ServiceController extends Controller
     {
         $directions = Direction::orderBy('nom')->get();
         
-        // CORRECTION : On trie par 'nom_complet' (ou 'id' si la colonne est générée dynamiquement)
-        // Si votre base de données n'a pas non plus 'nom_complet', utilisez 'id'
-        $agents = Agent::orderBy('nom_complet')->get(); 
+        // CORRECTION : L'erreur SQL 1054 indique que 'name' n'existe pas dans la table 'agents'.
+        // On utilise donc 'nom_complet' qui est le champ réel de votre table Agents.
+        $agents = Agent::orderBy('nom_complet', 'asc')->get(); 
         
         return view('services.create', compact('directions', 'agents'));
     }
@@ -44,7 +45,7 @@ class ServiceController extends Controller
             'nom'          => 'required|string|max:255|unique:services,nom',
             'agent_id'     => 'nullable|exists:agents,id', 
         ], [
-            'nom.unique'   => 'Ce service est déjà enregistré dans le système.',
+            'nom.unique'            => 'Ce service est déjà enregistré dans le système.',
             'direction_id.required' => 'La direction parente est obligatoire.'
         ]);
 
@@ -53,7 +54,8 @@ class ServiceController extends Controller
             return redirect()->route('services.index')
                 ->with('success', 'Le service a été créé avec succès.');
         } catch (\Exception $e) {
-            return back()->withInput()->with('error', 'Erreur lors de la création.');
+            Log::error("Erreur Store Service: " . $e->getMessage());
+            return back()->withInput()->with('error', 'Erreur lors de la création du service.');
         }
     }
 
@@ -64,8 +66,8 @@ class ServiceController extends Controller
     {
         $directions = Direction::orderBy('nom')->get();
         
-        // CORRECTION : Utilisation de 'nom_complet' pour le tri
-        $agents = Agent::orderBy('nom_complet')->get();
+        // CORRECTION : Utilisation de 'nom_complet' pour correspondre à la structure SQL
+        $agents = Agent::orderBy('nom_complet', 'asc')->get();
         
         return view('services.edit', compact('service', 'directions', 'agents'));
     }
@@ -85,7 +87,7 @@ class ServiceController extends Controller
             ],
             'agent_id'     => 'nullable|exists:agents,id',
         ], [
-            'nom.unique'   => 'Ce nom de service est déjà utilisé par un autre enregistrement.'
+            'nom.unique' => 'Ce nom de service est déjà utilisé par un autre enregistrement.'
         ]);
 
         try {
@@ -93,6 +95,7 @@ class ServiceController extends Controller
             return redirect()->route('services.index')
                 ->with('success', 'Le service a été mis à jour avec succès.');
         } catch (\Exception $e) {
+            Log::error("Erreur Update Service ID {$service->id}: " . $e->getMessage());
             return back()->withInput()->with('error', 'Erreur lors de la mise à jour.');
         }
     }
@@ -102,20 +105,19 @@ class ServiceController extends Controller
      */
     public function destroy(Service $service)
     {
-        /** * SÉCURITÉ : On vérifie si des agents appartiennent à ce service.
-         * Note : Assurez-vous que la relation 'agents' est définie dans le modèle Service.
-         * Si vous n'avez pas encore défini cette relation, commentez ce bloc 'if'.
-         */
-        if ($service->relationLoaded('agents') && $service->agents()->exists()) {
-            return redirect()->route('services.index')
-                ->with('error', 'Impossible de supprimer : ce service contient encore des agents.');
-        }
-
         try {
+            // SÉCURITÉ : Vérification si le service est vide
+            if ($service->agents && $service->agents()->exists()) {
+                return redirect()->route('services.index')
+                    ->with('error', 'Impossible de supprimer : ce service contient encore des agents actifs.');
+            }
+
             $service->delete();
             return redirect()->route('services.index')->with('success', 'Service supprimé avec succès.');
+            
         } catch (\Exception $e) {
-            return redirect()->route('services.index')->with('error', 'Erreur lors de la suppression.');
+            Log::error("Erreur Delete Service ID {$service->id}: " . $e->getMessage());
+            return redirect()->route('services.index')->with('error', 'Une erreur technique empêche la suppression.');
         }
     }
 }

@@ -16,7 +16,6 @@ class RegisterController extends Controller
      */
     public function showRegistrationForm()
     {
-        // Empêcher un utilisateur déjà connecté de créer un compte
         if (Auth::check()) {
             return redirect()->route('tableau_de_bord.index');
         }
@@ -29,25 +28,25 @@ class RegisterController extends Controller
     public function register(Request $request)
     {
         // 1. Validation des données
-        // Restriction : Seul le rôle 'agent' est désormais valide
         $request->validate([
-            'nom_complet' => ['required', 'string', 'max:255'], 
+            'name' => ['required', 'string', 'max:255'], 
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
-            'role' => ['required', 'in:agent'], // Sécurité : n'accepte que 'agent'
+            // CORRECTION : On accepte "Agent d'accueil" car c'est ce que votre formulaire envoie
+            'role' => ['required', 'in:agent,Agent d\'accueil'], 
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [
-            'nom_complet.required' => 'Le nom complet est obligatoire.',
+            'name.required' => 'Le nom complet est obligatoire.',
             'email.unique' => 'Cette adresse email est déjà utilisée.',
             'password.confirmed' => 'Les deux mots de passe ne correspondent pas.',
             'password.min' => 'Le mot de passe doit contenir au moins 8 caractères.',
-            'role.in' => 'Seule la création d\'un compte agent est autorisée.'
+            'role.required' => 'Veuillez sélectionner un rôle.'
         ]);
 
         try {
             // 2. Création de l'utilisateur
-            // On force 'agent' et 'active' conformément à vos fichiers de migration
+            // On force la valeur 'agent' en base de données peu importe le texte du formulaire
             $user = User::create([
-                'nom_complet' => $request->nom_complet,
+                'name' => $request->name,
                 'email' => $request->email,
                 'role' => 'agent', 
                 'password' => Hash::make($request->password),
@@ -57,7 +56,7 @@ class RegisterController extends Controller
             // 3. Connexion automatique
             Auth::login($user);
 
-            // 4. Régénération de la session
+            // 4. Sécurité session
             $request->session()->regenerate();
 
             // 5. Redirection
@@ -65,11 +64,10 @@ class RegisterController extends Controller
                 ->with('success', 'Votre compte agent a été créé avec succès. Bienvenue à la FCPB !');
 
         } catch (\Exception $e) {
-            // Log de l'erreur pour le débogage
-            Log::error("Erreur lors de l'inscription agent : " . $e->getMessage());
+            Log::error("Erreur lors de l'inscription agent FCPB : " . $e->getMessage());
             
             return back()->withInput()->withErrors([
-                'email' => 'Une erreur est survenue lors de la création du compte.'
+                'email' => 'Erreur technique : ' . $e->getMessage()
             ]);
         }
     }

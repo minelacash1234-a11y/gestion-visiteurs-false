@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Notifications\Notifiable;
@@ -20,7 +19,7 @@ class Agent extends Model
 
     protected $fillable = [
         'matricule',
-        'nom_complet',
+        'name', 
         'fonction',
         'telephone',
         'email',
@@ -31,13 +30,14 @@ class Agent extends Model
         'salle_id',
         'disponible',
         'user_id'
+        // 'is_occupied' a été supprimé car absent de la base de données
     ];
 
     protected $casts = [
-        'disponible' => 'boolean',
-        'service_id' => 'integer',
-        'salle_id'   => 'integer',
-        'user_id'    => 'integer',
+        'disponible'  => 'boolean',
+        'service_id'  => 'integer',
+        'salle_id'    => 'integer',
+        'user_id'     => 'integer',
     ];
 
     /**
@@ -65,56 +65,43 @@ class Agent extends Model
             }
         });
 
-        // 2. JOURNAL D'AUDIT (ACTIONS SUR LES AGENTS)
+        // 2. JOURNAL D'AUDIT
         static::created(function ($agent) {
-            self::logAction('CRÉATION', "Nouvel agent créé : {$agent->nom_complet} ({$agent->matricule})");
+            self::logAction('CRÉATION', "Nouvel agent créé : {$agent->name} ({$agent->matricule})");
         });
 
         static::updated(function ($agent) {
             $changes = array_keys($agent->getChanges());
-            if (!empty($changes) && !($count = 1 && $changes[0] == 'updated_at')) {
-                self::logAction('MODIFICATION', "Agent {$agent->matricule} modifié. Champs : " . implode(', ', $changes));
+            if (!empty($changes)) {
+                // On retire 'is_occupied' de la liste des champs ignorés puisqu'il n'existe plus
+                $ignoredFields = ['updated_at'];
+                $realChanges = array_diff($changes, $ignoredFields);
+
+                if (!empty($realChanges)) {
+                    self::logAction('MODIFICATION', "Agent {$agent->matricule} modifié. Champs : " . implode(', ', $realChanges));
+                }
             }
         });
 
         static::deleted(function ($agent) {
-            self::logAction('SUPPRESSION', "Agent supprimé : {$agent->nom_complet} ({$agent->matricule})");
+            self::logAction('SUPPRESSION', "Agent supprimé : {$agent->name} ({$agent->matricule})");
         });
     }
 
-    /**
-     * Enregistrement dans la table audit_logs
-     */
     protected static function logAction($action, $details)
     {
         DB::table('audit_logs')->insert([
             'user_id'    => Auth::id(),
             'action'     => $action,
             'details'    => $details,
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
+            'ip_address' => request()->ip() ?? '127.0.0.1',
+            'user_agent' => request()->userAgent() ?? 'System',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONS
-    |--------------------------------------------------------------------------
-    */
-
-    public function direction(): HasOneThrough
-    {
-        return $this->hasOneThrough(
-            Direction::class, 
-            Service::class, 
-            'id',           // Clé étrangère sur services
-            'id',           // Clé étrangère sur directions
-            'service_id',   // Clé locale sur agents
-            'direction_id'  // Clé locale sur services
-        );
-    }
+    /* RELATIONS */
 
     public function service(): BelongsTo
     {
@@ -149,18 +136,7 @@ class Agent extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | ACCESSEURS
-    |--------------------------------------------------------------------------
-    */
-
-    protected function nom(): Attribute
-    {
-        return Attribute::make(
-            get: fn () => $this->nom_complet,
-        );
-    }
+    /* ACCESSEURS */
 
     protected function photoUrl(): Attribute
     {
@@ -169,16 +145,12 @@ class Agent extends Model
                 if ($this->photo && Storage::disk('public')->exists($this->photo)) {
                     return asset('storage/' . $this->photo);
                 }
-                return "https://ui-avatars.com/api/?name=" . urlencode($this->nom_complet) . "&background=2d8a42&color=fff";
+                return "https://ui-avatars.com/api/?name=" . urlencode($this->name) . "&background=2d8a42&color=fff";
             }
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | LOGIQUE MÉTIER FCPB (08h-16h / Pause : 12h30-13h30 / Week-end fermé)
-    |--------------------------------------------------------------------------
-    */
+    /* LOGIQUE MÉTIER FCPB */
 
     public function estDansLesHeuresDeTravail(): bool
     {
@@ -202,6 +174,7 @@ class Agent extends Model
 
     public function peutRecevoirVisiteur(): bool
     {
+        // Correction : On utilise uniquement 'disponible' car 'is_occupied' n'existe pas
         return $this->statut === 'Actif' 
                && $this->disponible 
                && $this->estDansLesHeuresDeTravail();

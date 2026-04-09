@@ -68,7 +68,6 @@
                         <div class="mb-3 d-flex flex-column align-items-center">
                             <div class="g-recaptcha" data-sitekey="{{ env('RECAPTCHA_SITE_KEY') }}"></div>
                         </div>
-                        {{-- -------------------------------------------- --}}
 
                         {{-- Se souvenir de moi --}}
                         <div class="mb-4 form-check">

@@ -4,9 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth, Hash, Mail, Http, Log};
+use Illuminate\Support\Facades\{Auth, Hash, Http, Log};
 use App\Models\{User, Setting};
-use App\Mail\LoginConfirmationCode; 
 use Carbon\Carbon;
 
 class LoginController extends Controller
@@ -23,7 +22,8 @@ class LoginController extends Controller
     }
 
     /**
-     * Gère la tentative de connexion (reCAPTCHA + Identifiants).
+     * Gère la tentative de connexion directe (reCAPTCHA + Identifiants).
+     * L'envoi de code par mail a été supprimé pour simplifier l'accès.
      */
     public function login(Request $request)
     {
@@ -56,108 +56,39 @@ class LoginController extends Controller
         if ($user && Hash::check($request->password, $user->password)) {
             
             // --- PROTECTION COMPTE INACTIF ---
-            // On refuse l'envoi du code si le compte est déjà marqué comme inactif
             if (!$user->isActive()) {
                 return back()->withErrors([
                     'email' => 'Votre compte est inactif. L\'accès vous est refusé.',
                 ])->onlyInput('email');
             }
 
-            // --- ÉTAPE DOUBLE AUTHENTIFICATION (2FA) ---
+            // --- CONNEXION DIRECTE (SANS MAIL) ---
             
-            // Génération d'un code à 6 chiffres
-            $code = str_pad(random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+            // On connecte l'utilisateur immédiatement
+            Auth::login($user, $request->boolean('remember'));
             
-            // Mise à jour des colonnes
+            // Mise à jour de la date de dernière connexion
             $user->update([
-                'login_code' => $code,
-                'login_code_expires_at' => now()->addMinutes(15),
+                'last_login_at' => now(),
+                'login_code' => null, // Nettoyage par sécurité
+                'login_code_expires_at' => null
             ]);
+            
+            // Régénération de la session pour la sécurité
+            $request->session()->regenerate();
 
-            // Envoi du mail
-            try {
-                Mail::to($user->email)->send(new LoginConfirmationCode($code));
-            } catch (\Exception $e) {
-                Log::error("Erreur SMTP FCPB : " . $e->getMessage());
-                return back()->withErrors(['email' => "Erreur d'envoi du mail. Vérifiez votre configuration SMTP."]);
-            }
+            // Récupération du nom de l'application
+            $appName = Setting::where('key', 'app_name')->first()?->value ?? 'FCPB-Gestion-Visiteurs';
 
-            // Stockage temporaire en session
-            session([
-                'pending_user_id' => $user->id,
-                'remember_me' => $request->boolean('remember')
-            ]);
-
-            return redirect()->route('login.verify')
-                ->with('info', 'Un code de confirmation a été envoyé à votre adresse email.');
+            // Redirection vers le tableau de bord avec message de bienvenue
+            return redirect()->route('tableau_de_bord.index')
+                ->with('success', "Bienvenue " . $user->name . " sur $appName.");
         }
 
+        // Si les identifiants sont faux
         return back()->withErrors([
             'email' => 'Les identifiants fournis ne correspondent pas.',
         ])->onlyInput('email');
-    }
-
-    /**
-     * Affiche le formulaire de saisie du code (2FA).
-     */
-    public function showVerifyForm()
-    {
-        if (!session()->has('pending_user_id')) {
-            return redirect()->route('login');
-        }
-        return view('auth.verify-code');
-    }
-
-    /**
-     * Vérifie le code mail et connecte l'utilisateur.
-     */
-    public function verifyCode(Request $request)
-    {
-        $request->validate([
-            'code' => 'required|string|size:6'
-        ], [
-            'code.required' => 'Le code de vérification est requis.',
-            'code.size' => 'Le code doit comporter exactement 6 chiffres.'
-        ]);
-
-        if (!session()->has('pending_user_id')) {
-            return redirect()->route('login');
-        }
-
-        $user = User::findOrFail(session('pending_user_id'));
-
-        // --- DOUBLE VÉRIFICATION DU STATUT ---
-        // Sécurité au cas où le compte a été désactivé entre l'envoi du mail et la saisie du code
-        if (!$user->isActive()) {
-            session()->forget(['pending_user_id', 'remember_me']);
-            return redirect()->route('login')->withErrors([
-                'email' => 'Ce compte vient d\'être désactivé. Accès refusé.',
-            ]);
-        }
-
-        // Vérification du code et de l'expiration
-        if ($user->login_code === $request->code && $user->isLoginCodeValid()) {
-            
-            // Connexion officielle
-            Auth::login($user, session('remember_me', false));
-            
-            // Nettoyage des codes et mise à jour de la dernière connexion
-            $user->update([
-                'login_code' => null, 
-                'login_code_expires_at' => null,
-                'last_login_at' => now() 
-            ]);
-            
-            session()->forget(['pending_user_id', 'remember_me']);
-            $request->session()->regenerate();
-
-            $appName = Setting::where('key', 'app_name')->first()?->value ?? 'FCPB-Gestion-Visiteurs';
-
-            return redirect()->route('tableau_de_bord.index')
-                ->with('success', "Authentification réussie. Bienvenue sur $appName.");
-        }
-
-        return back()->withErrors(['code' => 'Le code est invalide ou a expiré.']);
     }
 
     /**
